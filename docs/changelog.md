@@ -64,6 +64,14 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   - Deliberately not implemented: Hessenberg reduction as a pre-step (an
     `O(n^3)` -> `O(n^2)` per-iteration speedup, not a correctness gap;
     NuMojo's own real-only `eig` also skips it).
+- **`scijo.interpolate.RegularGridInterpolator`** and **`interpn`**, N-D
+  interpolation on a regular (rectilinear) grid:
+  - `method="linear"` (multilinear) or `"nearest"`.
+  - Supports ascending or descending axes, singleton axes, and batched
+    queries of arbitrary leading shape (`xi.shape == (..., ndim)`).
+  - Out-of-bounds control via `bounds_error`/`fill_value` (default `nan`);
+    `fill_value=None` extrapolates through the nearest boundary interval
+    instead of raising or filling.
 
 ## [v0.4.0] - 2026-10-26
 ### Added
