@@ -2,13 +2,13 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0=0
+  - __unix=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
 - name: osx-arm64
   virtual-packages:
-  - __unix=0=0
+  - __unix=0
   - __osx=13.0
   - __archspec=0=m1
 environments:
@@ -71,7 +71,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.7.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-      - conda_source: numojo[040e2f67] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+      - conda_source: numojo[de6c39fc] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_2.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.2.25-hbd8a1cb_0.conda
@@ -118,7 +118,7 @@ environments:
       - conda: https://conda.modular.com/max/osx-arm64/max-core-26.7.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.2.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda
-      - conda_source: numojo[58d9e1bf] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+      - conda_source: numojo[eda14366] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
   test:
     channels:
     - url: https://conda.modular.com/max/
@@ -186,7 +186,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.7.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-      - conda_source: numojo[040e2f67] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+      - conda_source: numojo[de6c39fc] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_2.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.2.25-hbd8a1cb_0.conda
@@ -244,7 +244,7 @@ environments:
       - conda: https://conda.modular.com/max/osx-arm64/max-core-26.7.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.2.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda
-      - conda_source: numojo[58d9e1bf] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+      - conda_source: numojo[eda14366] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -2434,15 +2434,15 @@ packages:
   run_exports: {}
   size: 63449264
   timestamp: 1792188854801
-- conda_source: numojo[040e2f67] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+- conda_source: numojo[de6c39fc] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
   version: 0.12.0
   build: hb0f4dca_0
   subdir: linux-64
   variants:
     target_platform: linux-64
   depends:
-  - mojo ==1.2.0
   - max-core ==26.7.0
+  - mojo ==1.2.0
   build_packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
@@ -2549,15 +2549,15 @@ packages:
   - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mblack-26.7.0-release.conda
   - conda: https://conda.modular.com/max/noarch/mojo-python-1.2.0-release.conda
-- conda_source: numojo[58d9e1bf] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
+- conda_source: numojo[eda14366] @ git+https://github.com/mojo-numerics-and-algorithms-group/numojo?tag=v0.12.0#c9b3f07d4cb7600002d4c9bf79d4617aec32304b
   version: 0.12.0
   build: h60d57d3_0
   subdir: osx-arm64
   variants:
     target_platform: osx-arm64
   depends:
-  - mojo ==1.2.0
   - max-core ==26.7.0
+  - mojo ==1.2.0
   build_packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
   - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.10.23-hbd8a1cb_0.conda
