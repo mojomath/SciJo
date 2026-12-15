@@ -18,6 +18,12 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   since every length was rounded up to a power of 2 beforehand).
 
 ### Added
+- **`scijo.signal`**, a new module for basic 1-D signal processing:
+  `convolve`/`correlate` (direct, `O(n*m)`), `fftconvolve` (FFT-based,
+  via `scijo.fft`), `detrend` (`type="constant"`/`"linear"`), and
+  `find_peaks` (`height`/`threshold`/`distance`/`prominence` selectors,
+  plateau-aware). 2-D convolution, filter design/application, windowing,
+  and spectral estimation are not yet implemented.
 - **`scijo.interpolate.PchipInterpolator`** and **`pchip_interpolate`**,
   a shape-preserving piecewise cubic Hermite interpolator (Fritsch-Carlson
   slopes): unlike `CubicSpline`, it never overshoots or introduces a local
