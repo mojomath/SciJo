@@ -18,6 +18,7 @@ Available Modules
 - `interpolate`   - Interpolation methods for estimating values between data points.
 - `linalg`        - Matrix decompositions, linear system solvers, and norms.
 - `optimize`      - Optimization algorithms for minimization and root-finding.
+- `signal`        - Convolution/correlation, trend removal, and peak finding.
 - `special`       - Gamma, error, beta, digamma, Bessel, and related special functions.
 - `types`         - `Numeric` trait and its conformers (`Primal`, `Complex`, `Dual`).
 
