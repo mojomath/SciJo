@@ -343,6 +343,16 @@ def newton[
     var fx = f(x, args)
     var nfev = 1
 
+    if fx == 0:
+        return RootResult[dtype](
+            root=x,
+            nit=0,
+            nfev=nfev,
+            success=True,
+            message="converged",
+            method="newton",
+        )
+
     for i in range(maxiter):
         var dfx = fprime(x, args)
         nfev += 1
@@ -404,7 +414,7 @@ def bisect[
 
     Args:
         args: Optional arguments forwarded to `f`.
-        bracket: Bracketing interval `(a, b)`.
+        bracket: Bracketing interval `(a, b)` in either order.
         atol: Absolute convergence tolerance.
         rtol: Relative convergence tolerance.
         maxiter: Maximum solver iterations.
@@ -417,6 +427,8 @@ def bisect[
     """
     var lo: Scalar[dtype] = bracket[0]
     var hi: Scalar[dtype] = bracket[1]
+    if lo > hi:
+        lo, hi = hi, lo
     var flo = f(lo, args)
     var fhi = f(hi, args)
     var nfev = 2
@@ -497,7 +509,7 @@ def bisect[
         f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
 
     Args:
-        bracket: Bracketing interval `(a, b)`.
+        bracket: Bracketing interval `(a, b)` in either order.
         atol: Absolute convergence tolerance.
         rtol: Relative convergence tolerance.
         maxiter: Maximum solver iterations.
