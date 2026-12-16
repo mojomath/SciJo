@@ -35,9 +35,7 @@ def main() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def f_linear[
-    dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def f_linear[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
     var b = nm.fromstring[dtype]("[9, 8]")
     return matmul(A, x) - b
@@ -45,7 +43,7 @@ def f_linear[
 
 def linear_system() raises:
     var x0 = nm.fromstring[f64]("[0, 0]")
-    var result = root[f64, f_linear](x0)
+    var result = root[f64](f_linear[f64], x0)
     print(result)
 
 
@@ -54,9 +52,7 @@ def linear_system() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def f_nonlinear[
-    dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def f_nonlinear[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     var out = nm.zeros[dtype](nm.Shape(2))
     out.store(0, x.item(0) * x.item(0) + x.item(1) * x.item(1) - 4.0)
     out.store(1, x.item(0) * x.item(1) - 1.0)
@@ -65,7 +61,7 @@ def f_nonlinear[
 
 def nonlinear_system() raises:
     var x0 = nm.fromstring[f64]("[1.5, 1.0]")
-    var result = root[f64, f_nonlinear](x0)
+    var result = root[f64](f_nonlinear[f64], x0)
     print(result)
 
 
@@ -74,9 +70,7 @@ def nonlinear_system() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def jac_linear[
-    dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def jac_linear[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     return nm.fromstring[dtype]("[[3, 1], [1, 2]]")
 
 
@@ -84,7 +78,7 @@ def analytic_jacobian() raises:
     var x0 = nm.fromstring[f64]("[0, 0]")
     # An analytic Jacobian skips the finite-difference estimate every
     # iteration, and converges in a single Newton step on a linear system.
-    var result = root[f64, f_linear, jac_linear](x0)
+    var result = root[f64](f_linear[f64], jac_linear[f64], x0)
     print(result)
 
 
@@ -98,5 +92,5 @@ def broyden_no_jacobian() raises:
     # method="broyden1": maintains a running approximation of the inverse
     # Jacobian from successive steps instead, so `f` is the only function
     # ever evaluated (no finite-difference columns, no analytic derivative).
-    var result = root[f64, f_linear, method="broyden1"](x0)
+    var result = root[f64, method="broyden1"](f_linear[f64], x0)
     print(result)

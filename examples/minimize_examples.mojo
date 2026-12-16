@@ -40,7 +40,7 @@ def main() raises:
 
 def quadratic_bowl_f[
     dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> Scalar[dtype]:
+](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
     var a = x.item(0) - 3.0
     var b = x.item(1) + 1.0
     return a * a + b * b
@@ -52,7 +52,7 @@ def quadratic_bowl() raises:
     print("=" * 80)
 
     var x0 = nm.fromstring[f64]("[0, 0]")
-    var result = minimize[f64, quadratic_bowl_f](x0)
+    var result = minimize[f64](quadratic_bowl_f[f64], x0)
     print(result)
 
 
@@ -61,9 +61,7 @@ def quadratic_bowl() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def rosenbrock[
-    dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> Scalar[dtype]:
+def rosenbrock[dtype: DType](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
     var a = 1.0 - x.item(0)
     var b = x.item(1) - x.item(0) * x.item(0)
     return a * a + 100.0 * b * b
@@ -76,7 +74,7 @@ def rosenbrock_example() raises:
     print("=" * 80)
 
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
-    var result = minimize[f64, rosenbrock](x0, maxiter=2000)
+    var result = minimize[f64](rosenbrock[f64], x0, maxiter=2000)
     print(result)
 
 
@@ -87,9 +85,9 @@ def rosenbrock_example() raises:
 
 def scaled_sphere[
     dtype: DType
-](
-    x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-) capturing raises -> Scalar[dtype]:
+](x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[
+    dtype
+]:
     var a = args.value()[0]
     return a * (x.item(0) * x.item(0) + x.item(1) * x.item(1))
 
@@ -102,7 +100,7 @@ def with_args_example() raises:
 
     var x0 = nm.fromstring[f64]("[1, 1]")
     var arglist: List[Scalar[f64]] = [2.0]
-    var result = minimize[f64, scaled_sphere](x0, args=arglist^)
+    var result = minimize[f64](scaled_sphere[f64], x0, args=arglist^)
     print("With args=[2.0]:", result.x, " fun =", result.fun)
 
 
@@ -119,10 +117,10 @@ def bfgs_vs_cg_example() raises:
 
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
 
-    var r_bfgs = minimize[f64, rosenbrock, method="BFGS"](x0, maxiter=200)
+    var r_bfgs = minimize[f64, method="BFGS"](rosenbrock[f64], x0, maxiter=200)
     print("BFGS:", r_bfgs.x, " fun =", r_bfgs.fun, " nit =", r_bfgs.nit)
 
-    var r_cg = minimize[f64, rosenbrock, method="CG"](x0, maxiter=2000)
+    var r_cg = minimize[f64, method="CG"](rosenbrock[f64], x0, maxiter=2000)
     print("CG:  ", r_cg.x, " fun =", r_cg.fun, " nit =", r_cg.nit)
 
 
@@ -139,8 +137,8 @@ def powell_and_lbfgsb_example() raises:
 
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
 
-    var r_powell = minimize[f64, rosenbrock, method="Powell"](
-        x0, maxiter=500
+    var r_powell = minimize[f64, method="Powell"](
+        rosenbrock[f64], x0, maxiter=500
     )
     print(
         "Powell:  ",
@@ -151,8 +149,8 @@ def powell_and_lbfgsb_example() raises:
         r_powell.nit,
     )
 
-    var r_lbfgsb = minimize[f64, rosenbrock, method="L-BFGS-B"](
-        x0, maxiter=2000
+    var r_lbfgsb = minimize[f64, method="L-BFGS-B"](
+        rosenbrock[f64], x0, maxiter=2000
     )
     print(
         "L-BFGS-B:",
@@ -180,12 +178,12 @@ def bounded_example() raises:
     var lo = nm.fromstring[f64]("[0, -5]")
     var hi = nm.fromstring[f64]("[2, 5]")
 
-    var r_powell = minimize[f64, quadratic_bowl_f, method="Powell"](
-        x0, bounds=(lo.copy(), hi.copy())
+    var r_powell = minimize[f64, method="Powell"](
+        quadratic_bowl_f[f64], x0, bounds=(lo.copy(), hi.copy())
     )
     print("Powell (bounded):  ", r_powell.x, " fun =", r_powell.fun)
 
-    var r_lbfgsb = minimize[f64, quadratic_bowl_f, method="L-BFGS-B"](
-        x0, bounds=(lo.copy(), hi.copy())
+    var r_lbfgsb = minimize[f64, method="L-BFGS-B"](
+        quadratic_bowl_f[f64], x0, bounds=(lo.copy(), hi.copy())
     )
     print("L-BFGS-B (bounded):", r_lbfgsb.x, " fun =", r_lbfgsb.fun)

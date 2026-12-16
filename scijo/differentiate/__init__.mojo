@@ -19,10 +19,10 @@ Examples
     ```mojo
     from scijo.differentiate import derivative
 
-    def f[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
+    def f(x: Float64) -> Float64:
         return x * x
 
-    var res = derivative[f64, f](1.0)
+    var res = derivative[DType.float64](f, 1.0)
     ```
 """
 

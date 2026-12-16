@@ -16,12 +16,11 @@ from scijo.optimize.utility import RootResult
 
 def root_scalar[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     method: String = "bisect",
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]] = None,
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
@@ -34,11 +33,12 @@ def root_scalar[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
+        F: Inferred callable type of `f`.
         method: Root-finding method. Supported: `"bisect"`,
             `"brent"`, `"secant"`.
 
     Args:
+        f: Scalar objective function.
         args: Optional arguments forwarded to `f`.
         x0: First initial guess (used by secant).
         x1: Second initial guess (used by secant).
@@ -61,7 +61,7 @@ def root_scalar[
                 "Scijo [root_scalar]: Bracket must be provided for bisection"
                 " method."
             )
-        return bisect[dtype, f](args, bracket.value(), atol, rtol, maxiter)
+        return bisect[dtype](f, args, bracket.value(), atol, rtol, maxiter)
 
     elif method == "brent":
         if not bracket:
@@ -69,7 +69,7 @@ def root_scalar[
                 "Scijo [root_scalar]: Bracket must be provided for brent"
                 " method."
             )
-        return brent[dtype, f](args, bracket.value(), atol, rtol, maxiter)
+        return brent[dtype](f, args, bracket.value(), atol, rtol, maxiter)
 
     elif method == "secant":
         if not (x0 and x1):
@@ -77,14 +77,14 @@ def root_scalar[
                 "Scijo [root_scalar]: Initial guesses x0 and x1 must be"
                 " provided for secant method."
             )
-        return secant[dtype, f](
-            args, x0.value(), x1.value(), atol, rtol, maxiter
+        return secant[dtype](
+            f, args, x0.value(), x1.value(), atol, rtol, maxiter
         )
 
     elif method == "newton":
         raise Error(
             "Scijo [root_scalar]: Newton method requires the overload"
-            " root_scalar[dtype, f, fprime](...)."
+            " root_scalar[dtype](f, fprime, ...)."
         )
 
     else:
@@ -95,12 +95,11 @@ def root_scalar[
 
 def root_scalar[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
     *,
     method: String = "bisect",
 ](
+    f: F,
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
@@ -113,16 +112,17 @@ def root_scalar[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `root_scalar[dtype, f](args=..., ...)` for a function reused across
+    `root_scalar[dtype](f, args=..., ...)` for a function reused across
     call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
         method: Root-finding method. Supported: `"bisect"`,
             `"brent"`, `"secant"`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
         x0: First initial guess (used by secant).
         x1: Second initial guess (used by secant).
         bracket: Bracketing interval `(a, b)` (used by bisect).
@@ -139,29 +139,31 @@ def root_scalar[
         Error: If an unsupported method is requested.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return root_scalar[dtype, _with_args, method=method](
-        x0=x0, x1=x1, bracket=bracket, atol=atol, rtol=rtol, maxiter=maxiter
+    return root_scalar[dtype, method=method](
+        _with_args,
+        x0=x0,
+        x1=x1,
+        bracket=bracket,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
     )
 
 
 def root_scalar[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
-    fprime: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
+    FPrime: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     method: String = "newton",
 ](
+    f: F,
+    fprime: FPrime,
     args: Optional[List[Scalar[dtype]]] = None,
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
@@ -174,12 +176,14 @@ def root_scalar[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
-        fprime: Derivative of `f`.
+        F: Inferred callable type of `f`.
+        FPrime: Inferred callable type of `fprime`.
         method: Root-finding method. Supported: `"newton"`,
             `"bisect"`, `"brent"`, `"secant"`.
 
     Args:
+        f: Scalar objective function.
+        fprime: Derivative of `f`.
         args: Optional arguments forwarded to `f` and `fprime`.
         x0: Initial guess for Newton; first guess for secant.
         x1: Second initial guess for secant.
@@ -196,7 +200,7 @@ def root_scalar[
         Error: If an unsupported method is requested.
     """
     comptime if method == "newton":
-        return newton[dtype, f, fprime](args, x0, atol, rtol, maxiter)
+        return newton[dtype](f, fprime, args, x0, atol, rtol, maxiter)
 
     elif method == "bisect":
         if not bracket:
@@ -204,7 +208,7 @@ def root_scalar[
                 "Scijo [root_scalar]: Bracket must be provided for bisection"
                 " method."
             )
-        return bisect[dtype, f](args, bracket.value(), atol, rtol, maxiter)
+        return bisect[dtype](f, args, bracket.value(), atol, rtol, maxiter)
 
     elif method == "brent":
         if not bracket:
@@ -212,7 +216,7 @@ def root_scalar[
                 "Scijo [root_scalar]: Bracket must be provided for brent"
                 " method."
             )
-        return brent[dtype, f](args, bracket.value(), atol, rtol, maxiter)
+        return brent[dtype](f, args, bracket.value(), atol, rtol, maxiter)
 
     elif method == "secant":
         if not (x0 and x1):
@@ -220,8 +224,8 @@ def root_scalar[
                 "Scijo [root_scalar]: Initial guesses x0 and x1 must be"
                 " provided for secant method."
             )
-        return secant[dtype, f](
-            args, x0.value(), x1.value(), atol, rtol, maxiter
+        return secant[dtype](
+            f, args, x0.value(), x1.value(), atol, rtol, maxiter
         )
 
     else:
@@ -232,15 +236,13 @@ def root_scalar[
 
 def root_scalar[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    fprime: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+    FPrime: def(Scalar[dtype]) -> Scalar[dtype],
     *,
     method: String = "newton",
 ](
+    f: F,
+    fprime: FPrime,
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
@@ -253,17 +255,19 @@ def root_scalar[
     For functions that do not need `args`: `f` and `fprime` take only `x`,
     so extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the `args`-taking
-    overload `root_scalar[dtype, f, fprime](args=..., ...)` for functions
+    overload `root_scalar[dtype](f, fprime, args=..., ...)` for functions
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
-        fprime: Derivative of `f`, with the same signature.
+        F: Inferred callable type of `f`.
+        FPrime: Inferred callable type of `fprime`.
         method: Root-finding method. Supported: `"newton"`,
             `"bisect"`, `"brent"`, `"secant"`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        fprime: Derivative of `f`, with the same signature.
         x0: Initial guess for Newton; first guess for secant.
         x1: Second initial guess for secant.
         bracket: Bracketing interval `(a, b)` for bisect.
@@ -279,34 +283,35 @@ def root_scalar[
         Error: If an unsupported method is requested.
     """
 
-    def _f_with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _f_with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    def _fprime_with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _fprime_with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {fprime} -> Scalar[dtype]:
         return fprime(x)
 
-    return root_scalar[dtype, _f_with_args, _fprime_with_args, method=method](
-        x0=x0, x1=x1, bracket=bracket, atol=atol, rtol=rtol, maxiter=maxiter
+    return root_scalar[dtype, method=method](
+        _f_with_args,
+        _fprime_with_args,
+        x0=x0,
+        x1=x1,
+        bracket=bracket,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
     )
 
 
 def newton[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
-    fprime: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
+    FPrime: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
+    fprime: FPrime,
     args: Optional[List[Scalar[dtype]]],
     x0: Optional[Scalar[dtype]] = None,
     atol: Scalar[dtype] = 1e-8,
@@ -317,10 +322,12 @@ def newton[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
-        fprime: Derivative of `f`.
+        F: Inferred callable type of `f`.
+        FPrime: Inferred callable type of `fprime`.
 
     Args:
+        f: Scalar objective function.
+        fprime: Derivative of `f`.
         args: Optional arguments forwarded to `f` and `fprime`.
         x0: Initial guess for Newton's method.
         atol: Absolute convergence tolerance.
@@ -396,10 +403,9 @@ def newton[
 
 def bisect[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
     atol: Scalar[dtype] = 1e-8,
@@ -410,9 +416,10 @@ def bisect[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function.
         args: Optional arguments forwarded to `f`.
         bracket: Bracketing interval `(a, b)` in either order.
         atol: Absolute convergence tolerance.
@@ -487,10 +494,9 @@ def bisect[
 
 def bisect[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    f: F,
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -501,14 +507,15 @@ def bisect[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `bisect[dtype, f](args, bracket, ...)` for a function reused across
+    `bisect[dtype](f, args, bracket, ...)` for a function reused across
     call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
         bracket: Bracketing interval `(a, b)` in either order.
         atol: Absolute convergence tolerance.
         rtol: Relative convergence tolerance.
@@ -518,22 +525,19 @@ def bisect[
         RootResult[dtype] containing convergence and diagnostic fields.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return bisect[dtype, _with_args](None, bracket, atol, rtol, maxiter)
+    return bisect[dtype](_with_args, None, bracket, atol, rtol, maxiter)
 
 
 def brent[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
     atol: Scalar[dtype] = 1e-8,
@@ -544,9 +548,10 @@ def brent[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function.
         args: Optional arguments forwarded to `f`.
         bracket: Bracketing interval `(a, b)`.
         atol: Absolute convergence tolerance.
@@ -680,10 +685,9 @@ def brent[
 
 def brent[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    f: F,
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -694,14 +698,15 @@ def brent[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `brent[dtype, f](args, bracket, ...)` for a function reused across
+    `brent[dtype](f, args, bracket, ...)` for a function reused across
     call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
         bracket: Bracketing interval `(a, b)`.
         atol: Absolute convergence tolerance.
         rtol: Relative convergence tolerance.
@@ -711,22 +716,19 @@ def brent[
         RootResult[dtype] containing convergence and diagnostic fields.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return brent[dtype, _with_args](None, bracket, atol, rtol, maxiter)
+    return brent[dtype](_with_args, None, bracket, atol, rtol, maxiter)
 
 
 def secant[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     x0: Scalar[dtype],
     x1: Scalar[dtype],
@@ -738,9 +740,10 @@ def secant[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function.
         args: Optional arguments forwarded to `f`.
         x0: First initial guess.
         x1: Second initial guess.
@@ -818,10 +821,9 @@ def secant[
 
 def secant[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    f: F,
     x0: Scalar[dtype],
     x1: Scalar[dtype],
     atol: Scalar[dtype] = 1e-8,
@@ -833,14 +835,15 @@ def secant[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `secant[dtype, f](args, x0, x1, ...)` for a function reused across
+    `secant[dtype](f, args, x0, x1, ...)` for a function reused across
     call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
         x0: First initial guess.
         x1: Second initial guess.
         atol: Absolute convergence tolerance.
@@ -851,25 +854,21 @@ def secant[
         RootResult[dtype] containing convergence and diagnostic fields.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return secant[dtype, _with_args](None, x0, x1, atol, rtol, maxiter)
+    return secant[dtype](_with_args, None, x0, x1, atol, rtol, maxiter)
 
 
 def newton[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    fprime: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+    FPrime: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    f: F,
+    fprime: FPrime,
     x0: Optional[Scalar[dtype]] = None,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -880,15 +879,17 @@ def newton[
     For functions that do not need `args`: `f` and `fprime` take only `x`,
     so extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the `args`-taking
-    overload `newton[dtype, f, fprime](args, x0=..., ...)` for functions
+    overload `newton[dtype](f, fprime, args, x0=..., ...)` for functions
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
-        fprime: Derivative of `f`, with the same signature.
+        F: Inferred callable type of `f`.
+        FPrime: Inferred callable type of `fprime`.
 
     Args:
+        f: Scalar objective function with signature `def(x) -> Scalar[dtype]`.
+        fprime: Derivative of `f`, with the same signature.
         x0: Initial guess for Newton's method.
         atol: Absolute convergence tolerance.
         rtol: Relative convergence tolerance.
@@ -901,20 +902,16 @@ def newton[
         Error: If `x0` is not provided.
     """
 
-    def _f_with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _f_with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    def _fprime_with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _fprime_with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {fprime} -> Scalar[dtype]:
         return fprime(x)
 
-    return newton[dtype, _f_with_args, _fprime_with_args](
-        None, x0, atol, rtol, maxiter
+    return newton[dtype](
+        _f_with_args, _fprime_with_args, None, x0, atol, rtol, maxiter
     )

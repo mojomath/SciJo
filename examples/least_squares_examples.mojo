@@ -37,7 +37,7 @@ def residual[
     dtype: DType
 ](
     params: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-) capturing raises -> nm.NDArray[dtype] where dtype.is_floating_point():
+) raises -> nm.NDArray[dtype] where dtype.is_floating_point():
     # Five noisy measurements of a line y = a*x + b (a=2, b=1).
     var xdata = nm.fromstring[dtype]("[0, 1, 2, 3, 4]")
     var ydata = nm.fromstring[dtype]("[1.1, 2.9, 5.1, 6.9, 9.2]")
@@ -49,11 +49,13 @@ def residual[
 def overdetermined_linear_system() raises:
     print()
     print("=" * 80)
-    print("LEAST_SQUARES: fit y = a*x + b to 5 noisy points (expect a~=2, b~=1)")
+    print(
+        "LEAST_SQUARES: fit y = a*x + b to 5 noisy points (expect a~=2, b~=1)"
+    )
     print("=" * 80)
 
     var p0 = nm.fromstring[f64]("[0, 0]")
-    var result = least_squares[f64, residual](p0)
+    var result = least_squares[f64](residual[f64], p0)
     print(result)
 
 
@@ -64,9 +66,9 @@ def overdetermined_linear_system() raises:
 
 def exponential_model[
     dtype: DType
-](
-    xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]
-) capturing raises -> nm.NDArray[dtype] where dtype.is_floating_point():
+](xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]) raises -> nm.NDArray[
+    dtype
+] where dtype.is_floating_point():
     return params.item(0) * nm.exp(params.item(1) * xdata)
 
 
@@ -80,5 +82,5 @@ def exponential_curve_fit() raises:
     var ydata = 2.0 * nm.exp(0.5 * xdata)
     var p0 = nm.fromstring[f64]("[1, 1]")
 
-    var result = curve_fit[f64, exponential_model](xdata, ydata, p0)
+    var result = curve_fit[f64](exponential_model[f64], xdata, ydata, p0)
     print(result)

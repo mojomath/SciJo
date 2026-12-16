@@ -13,10 +13,10 @@ Examples
     from scijo.prelude import *
     from scijo.optimize import minimize_scalar
 
-    def objective[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[dtype]:
+    def objective[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
         return (x - 2) * (x - 2) + 1
 
-    var result = minimize_scalar[f64, objective, method="Brent"](
+    var result = minimize_scalar[f64, method="Brent"](objective[f64],
         bracket=(0.0, 4.0),
         atol=1e-8,
         maxiter=100
@@ -130,10 +130,9 @@ struct OptimizeResult[dtype: DType](ImplicitlyCopyable, Writable):
 
 def _brent_minimize[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
     tol: Scalar[dtype],
@@ -270,10 +269,9 @@ def _brent_minimize[
 
 def _golden_minimize[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     bounds: Tuple[Scalar[dtype], Scalar[dtype]],
     tol: Scalar[dtype],
@@ -338,10 +336,9 @@ def _golden_minimize[
 
 def _bounded_minimize[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    f: F,
     args: Optional[List[Scalar[dtype]]],
     bounds: Tuple[Scalar[dtype], Scalar[dtype]],
     tol: Scalar[dtype],
@@ -453,12 +450,11 @@ def _bounded_minimize[
 
 def minimize_scalar[
     dtype: DType,
-    f: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     method: String = "Brent",
 ](
+    f: F,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     bounds: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     args: Optional[List[Scalar[dtype]]] = None,
@@ -469,11 +465,12 @@ def minimize_scalar[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Function f(x, args) -> Scalar[dtype] to minimize.
+        F: Inferred callable type of `f`.
         method: Optimization algorithm: "Brent", "Golden", or
             "Bounded".
 
     Args:
+        f: Function f(x, args) -> Scalar[dtype] to minimize.
         bracket: (a, b) tuple specifying an initial interval for Brent and Golden methods.
         bounds: (lower, upper) tuple specifying the search interval for Bounded method.
         args: Optional arguments forwarded to f.
@@ -492,10 +489,10 @@ def minimize_scalar[
         from scijo.prelude import *
         from scijo.optimize import minimize_scalar
 
-        def objective[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[dtype]:
+        def objective[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
             return (x - 2) * (x - 2) + 1
 
-        var result = minimize_scalar[f64, objective, method="Brent"](
+        var result = minimize_scalar[f64, method="Brent"](objective[f64],
             bracket=(0.0, 4.0),
             atol=1e-8,
             maxiter=100
@@ -505,30 +502,30 @@ def minimize_scalar[
     """
     comptime if method == "Brent" or method == "brent":
         if bracket:
-            return _brent_minimize[dtype, f](
-                args, bracket.value(), atol, maxiter
+            return _brent_minimize[dtype](
+                f, args, bracket.value(), atol, maxiter
             )
         if bounds:
-            return _brent_minimize[dtype, f](
-                args, bounds.value(), atol, maxiter
+            return _brent_minimize[dtype](
+                f, args, bounds.value(), atol, maxiter
             )
         raise Error("bracket or bounds must be provided for Brent method.")
 
     elif method == "Golden" or method == "golden":
         if bracket:
-            return _golden_minimize[dtype, f](
-                args, bracket.value(), atol, maxiter
+            return _golden_minimize[dtype](
+                f, args, bracket.value(), atol, maxiter
             )
         if bounds:
-            return _golden_minimize[dtype, f](
-                args, bounds.value(), atol, maxiter
+            return _golden_minimize[dtype](
+                f, args, bounds.value(), atol, maxiter
             )
         raise Error("bracket or bounds must be provided for Golden method.")
 
     elif method == "Bounded" or method == "bounded":
         if not bounds:
             raise Error("bounds must be provided for bounded method.")
-        return _bounded_minimize[dtype, f](args, bounds.value(), atol, maxiter)
+        return _bounded_minimize[dtype](f, args, bounds.value(), atol, maxiter)
 
     else:
         raise Error(
@@ -540,12 +537,11 @@ def minimize_scalar[
 
 def minimize_scalar[
     dtype: DType,
-    f: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
     *,
     method: String = "Brent",
 ](
+    f: F,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     bounds: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     atol: Scalar[dtype] = 1e-8,
@@ -556,16 +552,17 @@ def minimize_scalar[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `minimize_scalar[dtype, f](..., args=...)` for a function reused
+    `minimize_scalar[dtype](f, ..., args=...)` for a function reused
     across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Function f(x) -> Scalar[dtype] to minimize.
+        F: Inferred callable type of `f`.
         method: Optimization algorithm: "Brent", "Golden", or
             "Bounded".
 
     Args:
+        f: Function f(x) -> Scalar[dtype] to minimize.
         bracket: (a, b) tuple specifying an initial interval for Brent and Golden methods.
         bounds: (lower, upper) tuple specifying the search interval for Bounded method.
         atol: Absolute tolerance for convergence.
@@ -583,10 +580,10 @@ def minimize_scalar[
         from scijo.prelude import *
         from scijo.optimize import minimize_scalar
 
-        def objective[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+        def objective[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
             return (x - 2) * (x - 2) + 1
 
-        var result = minimize_scalar[f64, objective, method="Brent"](
+        var result = minimize_scalar[f64, method="Brent"](objective[f64],
             bracket=(0.0, 4.0),
             atol=1e-8,
             maxiter=100
@@ -595,13 +592,11 @@ def minimize_scalar[
         ```
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return minimize_scalar[dtype, _with_args, method=method](
-        bracket=bracket, bounds=bounds, atol=atol, maxiter=maxiter
+    return minimize_scalar[dtype, method=method](
+        _with_args, bracket=bracket, bounds=bounds, atol=atol, maxiter=maxiter
     )

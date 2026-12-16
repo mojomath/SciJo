@@ -109,10 +109,9 @@ def _gauss_legendre_nodes_weights[
 
 def fixed_quad[
     dtype: DType,
-    integrand_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    integrand_func: F,
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
@@ -120,7 +119,7 @@ def fixed_quad[
 ) raises -> Scalar[dtype] where dtype.is_floating_point():
     """Computes a definite integral using fixed-order Gauss-Legendre quadrature.
 
-    Example: result = fixed_quad[f64, integrand](0.0, 1.0, n=5)
+    Example: result = fixed_quad[f64](integrand, 0.0, 1.0, n=5)
 
     Unlike `quad`, this applies a single `n`-point Gauss-Legendre rule over
     the whole interval with no adaptive subdivision and no error estimate -
@@ -131,13 +130,56 @@ def fixed_quad[
 
     Parameters:
         dtype: The floating-point data type.
-        integrand_func: Integrand function with signature
-            `def(x, args) -> Scalar[dtype]`.
+        F: Inferred callable type of `integrand_func`.
 
     Args:
+        integrand_func: Integrand function with signature
+            `def(x, args) -> Scalar[dtype]`.
         a: Lower integration limit.
         b: Upper integration limit.
         args: Optional arguments to pass to the integrand function.
+        n: The order of the Gauss-Legendre rule (number of points), n >= 1.
+
+    Returns:
+        The estimated integral value.
+
+    Raises:
+        Error: If n < 1.
+    """
+
+    def bound(x: Scalar[dtype]) {integrand_func, args} -> Scalar[dtype]:
+        return integrand_func(x, args)
+
+    return fixed_quad[dtype](bound, a, b, n=n)
+
+
+def fixed_quad[
+    dtype: DType,
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](
+    integrand_func: F,
+    a: Scalar[dtype],
+    b: Scalar[dtype],
+    n: Int = 5,
+) raises -> Scalar[dtype] where dtype.is_floating_point():
+    """Computes a definite integral using fixed-order Gauss-Legendre
+    quadrature (args-free overload).
+
+    Example: result = fixed_quad[f64](integrand, 0.0, 1.0, n=5)
+
+    See the `args`-taking overload for the algorithm. For integrands that
+    do not need `args`: `integrand_func` takes only `x`, so extra
+    parameters (if any) are captured directly from the enclosing scope.
+
+    Parameters:
+        dtype: The floating-point data type.
+        F: Inferred callable type of `integrand_func`.
+
+    Args:
+        integrand_func: Integrand function with signature
+            `def(x) -> Scalar[dtype]`.
+        a: Lower integration limit.
+        b: Upper integration limit.
         n: The order of the Gauss-Legendre rule (number of points), n >= 1.
 
     Returns:
@@ -156,57 +198,9 @@ def fixed_quad[
     var total: Scalar[dtype] = 0.0
     for i in range(n):
         var x = center + half * nodes[i]
-        total += weights[i] * integrand_func(x, args)
+        total += weights[i] * integrand_func(x)
 
     return total * half
-
-
-def fixed_quad[
-    dtype: DType,
-    integrand_func: def[dtype: DType](x: Scalar[dtype]) capturing[_] -> Scalar[
-        dtype
-    ],
-](
-    a: Scalar[dtype],
-    b: Scalar[dtype],
-    n: Int = 5,
-) raises -> Scalar[
-    dtype
-] where dtype.is_floating_point():
-    """Computes a definite integral using fixed-order Gauss-Legendre
-    quadrature (args-free overload).
-
-    Example: result = fixed_quad[f64, integrand](0.0, 1.0, n=5)
-
-    See the `args`-taking overload for the algorithm. For integrands that
-    do not need `args`: `integrand_func` takes only `x`, so extra
-    parameters (if any) are captured directly from the enclosing scope.
-
-    Parameters:
-        dtype: The floating-point data type.
-        integrand_func: Integrand function with signature
-            `def(x) -> Scalar[dtype]`.
-
-    Args:
-        a: Lower integration limit.
-        b: Upper integration limit.
-        n: The order of the Gauss-Legendre rule (number of points), n >= 1.
-
-    Returns:
-        The estimated integral value.
-
-    Raises:
-        Error: If n < 1.
-    """
-
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2]:
-        return integrand_func(x)
-
-    return fixed_quad[dtype, _with_args](a=a, b=b, args=None, n=n)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -216,16 +210,15 @@ def fixed_quad[
 
 def dblquad[
     dtype: DType,
-    func: def[dtype: DType](
-        y: Scalar[dtype], x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
-    gfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    hfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(
+        Scalar[dtype], Scalar[dtype], Optional[List[Scalar[dtype]]]
+    ) -> Scalar[dtype],
+    G: def(Scalar[dtype]) -> Scalar[dtype],
+    H: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    func: F,
+    gfun: G,
+    hfun: H,
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
@@ -233,7 +226,7 @@ def dblquad[
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a double integral over a region bounded by functions of x.
 
-    Example: result = dblquad[f64, func, gfun, hfun](0.0, 1.0)
+    Example: result = dblquad[f64](func, gfun, hfun, 0.0, 1.0)
 
     Integrates `func(y, x)` over `y` in `[gfun(x), hfun(x)]` and `x` in
     `[a, b]`, matching `scipy.integrate.dblquad`'s argument order (`y`
@@ -243,11 +236,14 @@ def dblquad[
 
     Parameters:
         dtype: The floating-point data type.
+        F: Inferred callable type of `func`.
+        G: Inferred callable type of `gfun`.
+        H: Inferred callable type of `hfun`.
+
+    Args:
         func: Integrand with signature `def(y, x, args) -> Scalar[dtype]`.
         gfun: Lower bound of y as a function of x.
         hfun: Upper bound of y as a function of x.
-
-    Args:
         a: Lower integration limit for x.
         b: Upper integration limit for x.
         args: Optional arguments to pass to `func`.
@@ -261,6 +257,53 @@ def dblquad[
 
     Raises:
         Error: If n < 1.
+    """
+
+    def bound(y: Scalar[dtype], x: Scalar[dtype]) {func, args} -> Scalar[dtype]:
+        return func(y, x, args)
+
+    return dblquad[dtype](bound, gfun, hfun, a, b, n=n)
+
+
+def dblquad[
+    dtype: DType,
+    F: def(Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    G: def(Scalar[dtype]) -> Scalar[dtype],
+    H: def(Scalar[dtype]) -> Scalar[dtype],
+](
+    func: F,
+    gfun: G,
+    hfun: H,
+    a: Scalar[dtype],
+    b: Scalar[dtype],
+    n: Int = 30,
+) raises -> IntegralResult[dtype] where dtype.is_floating_point():
+    """Computes a double integral over a region bounded by functions of x
+    (args-free overload).
+
+    Example: result = dblquad[f64](func, gfun, hfun, 0.0, 1.0)
+
+    See the `args`-taking overload for the algorithm.
+
+    Parameters:
+        dtype: The floating-point data type.
+        F: Inferred callable type of `func`.
+        G: Inferred callable type of `gfun`.
+        H: Inferred callable type of `hfun`.
+
+    Args:
+        func: Integrand with signature `def(y, x) -> Scalar[dtype]`.
+        gfun: Lower bound of y as a function of x.
+        hfun: Upper bound of y as a function of x.
+        a: Lower integration limit for x.
+        b: Upper integration limit for x.
+        n: The order of the Gauss-Legendre rule (number of points per
+            axis), n >= 1.
+
+    Returns:
+        IntegralResult[dtype] containing the integral value and the total
+        function evaluation count. `abserr` is not estimated (left at 0);
+        `ier` is 0 on success.
     """
     var nw_x = _gauss_legendre_nodes_weights[dtype](n)
     ref nodes_x = nw_x[0]
@@ -283,68 +326,13 @@ def dblquad[
         var inner_total: Scalar[dtype] = 0.0
         for j in range(n):
             var y = center_y + half_y * nodes_y[j]
-            inner_total += weights_y[j] * func(y, x, args)
+            inner_total += weights_y[j] * func(y, x)
 
         total += weights_x[i] * (inner_total * half_y)
 
     return IntegralResult[dtype](
         integral=total * half_x, abserr=0, nfev=n * n, ier=0
     )
-
-
-def dblquad[
-    dtype: DType,
-    func: def[dtype: DType](y: Scalar[dtype], x: Scalar[dtype]) capturing[
-        _
-    ] -> Scalar[dtype],
-    gfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    hfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-](
-    a: Scalar[dtype],
-    b: Scalar[dtype],
-    n: Int = 30,
-) raises -> IntegralResult[
-    dtype
-] where dtype.is_floating_point():
-    """Computes a double integral over a region bounded by functions of x
-    (args-free overload).
-
-    Example: result = dblquad[f64, func, gfun, hfun](0.0, 1.0)
-
-    See the `args`-taking overload for the algorithm.
-
-    Parameters:
-        dtype: The floating-point data type.
-        func: Integrand with signature `def(y, x) -> Scalar[dtype]`.
-        gfun: Lower bound of y as a function of x.
-        hfun: Upper bound of y as a function of x.
-
-    Args:
-        a: Lower integration limit for x.
-        b: Upper integration limit for x.
-        n: The order of the Gauss-Legendre rule (number of points per
-            axis), n >= 1.
-
-    Returns:
-        IntegralResult[dtype] containing the integral value and the total
-        function evaluation count. `abserr` is not estimated (left at 0);
-        `ier` is 0 on success.
-    """
-
-    def _with_args[
-        dtype2: DType
-    ](
-        y: Scalar[dtype2],
-        x: Scalar[dtype2],
-        args: Optional[List[Scalar[dtype2]]],
-    ) capturing -> Scalar[dtype2]:
-        return func(y, x)
-
-    return dblquad[dtype, _with_args, gfun, hfun](a=a, b=b, args=None, n=n)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -354,25 +342,22 @@ def dblquad[
 
 def tplquad[
     dtype: DType,
-    func: def[dtype: DType](
-        z: Scalar[dtype],
-        y: Scalar[dtype],
-        x: Scalar[dtype],
-        args: Optional[List[Scalar[dtype]]],
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
-    qfun: def[dtype: DType](x: Scalar[dtype], y: Scalar[dtype]) thin capturing[
-        _
-    ] -> Scalar[dtype] where dtype.is_floating_point(),
-    rfun: def[dtype: DType](x: Scalar[dtype], y: Scalar[dtype]) thin capturing[
-        _
-    ] -> Scalar[dtype] where dtype.is_floating_point(),
-    gfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    hfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(
+        Scalar[dtype],
+        Scalar[dtype],
+        Scalar[dtype],
+        Optional[List[Scalar[dtype]]],
+    ) -> Scalar[dtype],
+    Q: def(Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    R: def(Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    G: def(Scalar[dtype]) -> Scalar[dtype],
+    H: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    func: F,
+    qfun: Q,
+    rfun: R,
+    gfun: G,
+    hfun: H,
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
@@ -380,7 +365,7 @@ def tplquad[
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a triple integral over a region bounded by functions of x and y.
 
-    Example: result = tplquad[f64, func, qfun, rfun, gfun, hfun](0.0, 1.0)
+    Example: result = tplquad[f64](func, qfun, rfun, gfun, hfun, 0.0, 1.0)
 
     Integrates `func(z, y, x)` over `z` in `[qfun(x, y), rfun(x, y)]`, `y`
     in `[gfun(x), hfun(x)]`, and `x` in `[a, b]` - matching
@@ -391,13 +376,18 @@ def tplquad[
 
     Parameters:
         dtype: The floating-point data type.
+        F: Inferred callable type of `func`.
+        Q: Inferred callable type of `qfun`.
+        R: Inferred callable type of `rfun`.
+        G: Inferred callable type of `gfun`.
+        H: Inferred callable type of `hfun`.
+
+    Args:
         func: Integrand with signature `def(z, y, x, args) -> Scalar[dtype]`.
         qfun: Lower bound of z as a function of (x, y).
         rfun: Upper bound of z as a function of (x, y).
         gfun: Lower bound of y as a function of x.
         hfun: Upper bound of y as a function of x.
-
-    Args:
         a: Lower integration limit for x.
         b: Upper integration limit for x.
         args: Optional arguments to pass to `func`.
@@ -411,6 +401,63 @@ def tplquad[
 
     Raises:
         Error: If n < 1.
+    """
+
+    def bound(
+        z: Scalar[dtype], y: Scalar[dtype], x: Scalar[dtype]
+    ) {func, args} -> Scalar[dtype]:
+        return func(z, y, x, args)
+
+    return tplquad[dtype](bound, qfun, rfun, gfun, hfun, a, b, n=n)
+
+
+def tplquad[
+    dtype: DType,
+    F: def(Scalar[dtype], Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    Q: def(Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    R: def(Scalar[dtype], Scalar[dtype]) -> Scalar[dtype],
+    G: def(Scalar[dtype]) -> Scalar[dtype],
+    H: def(Scalar[dtype]) -> Scalar[dtype],
+](
+    func: F,
+    qfun: Q,
+    rfun: R,
+    gfun: G,
+    hfun: H,
+    a: Scalar[dtype],
+    b: Scalar[dtype],
+    n: Int = 20,
+) raises -> IntegralResult[dtype] where dtype.is_floating_point():
+    """Computes a triple integral over a region bounded by functions of x and y
+    (args-free overload).
+
+    Example: result = tplquad[f64](func, qfun, rfun, gfun, hfun, 0.0, 1.0)
+
+    See the `args`-taking overload for the algorithm.
+
+    Parameters:
+        dtype: The floating-point data type.
+        F: Inferred callable type of `func`.
+        Q: Inferred callable type of `qfun`.
+        R: Inferred callable type of `rfun`.
+        G: Inferred callable type of `gfun`.
+        H: Inferred callable type of `hfun`.
+
+    Args:
+        func: Integrand with signature `def(z, y, x) -> Scalar[dtype]`.
+        qfun: Lower bound of z as a function of (x, y).
+        rfun: Upper bound of z as a function of (x, y).
+        gfun: Lower bound of y as a function of x.
+        hfun: Upper bound of y as a function of x.
+        a: Lower integration limit for x.
+        b: Upper integration limit for x.
+        n: The order of the Gauss-Legendre rule (number of points per
+            axis), n >= 1.
+
+    Returns:
+        IntegralResult[dtype] containing the integral value and the total
+        function evaluation count. `abserr` is not estimated (left at 0);
+        `ier` is 0 on success.
     """
     var nw_x = _gauss_legendre_nodes_weights[dtype](n)
     ref nodes_x = nw_x[0]
@@ -445,7 +492,7 @@ def tplquad[
             var inner_total: Scalar[dtype] = 0.0
             for k in range(n):
                 var z = center_z + half_z * nodes_z[k]
-                inner_total += weights_z[k] * func(z, y, x, args)
+                inner_total += weights_z[k] * func(z, y, x)
 
             mid_total += weights_y[j] * (inner_total * half_z)
 
@@ -456,72 +503,6 @@ def tplquad[
     )
 
 
-def tplquad[
-    dtype: DType,
-    func: def[dtype: DType](
-        z: Scalar[dtype], y: Scalar[dtype], x: Scalar[dtype]
-    ) capturing[_] -> Scalar[dtype],
-    qfun: def[dtype: DType](x: Scalar[dtype], y: Scalar[dtype]) thin capturing[
-        _
-    ] -> Scalar[dtype] where dtype.is_floating_point(),
-    rfun: def[dtype: DType](x: Scalar[dtype], y: Scalar[dtype]) thin capturing[
-        _
-    ] -> Scalar[dtype] where dtype.is_floating_point(),
-    gfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-    hfun: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
-](
-    a: Scalar[dtype],
-    b: Scalar[dtype],
-    n: Int = 20,
-) raises -> IntegralResult[
-    dtype
-] where dtype.is_floating_point():
-    """Computes a triple integral over a region bounded by functions of x and y
-    (args-free overload).
-
-    Example: result = tplquad[f64, func, qfun, rfun, gfun, hfun](0.0, 1.0)
-
-    See the `args`-taking overload for the algorithm.
-
-    Parameters:
-        dtype: The floating-point data type.
-        func: Integrand with signature `def(z, y, x) -> Scalar[dtype]`.
-        qfun: Lower bound of z as a function of (x, y).
-        rfun: Upper bound of z as a function of (x, y).
-        gfun: Lower bound of y as a function of x.
-        hfun: Upper bound of y as a function of x.
-
-    Args:
-        a: Lower integration limit for x.
-        b: Upper integration limit for x.
-        n: The order of the Gauss-Legendre rule (number of points per
-            axis), n >= 1.
-
-    Returns:
-        IntegralResult[dtype] containing the integral value and the total
-        function evaluation count. `abserr` is not estimated (left at 0);
-        `ier` is 0 on success.
-    """
-
-    def _with_args[
-        dtype2: DType
-    ](
-        z: Scalar[dtype2],
-        y: Scalar[dtype2],
-        x: Scalar[dtype2],
-        args: Optional[List[Scalar[dtype2]]],
-    ) capturing -> Scalar[dtype2]:
-        return func(z, y, x)
-
-    return tplquad[dtype, _with_args, qfun, rfun, gfun, hfun](
-        a=a, b=b, args=None, n=n
-    )
-
-
 # ===----------------------------------------------------------------------=== #
 # nquad
 # ===----------------------------------------------------------------------=== #
@@ -529,15 +510,13 @@ def tplquad[
 
 def _nquad_rec[
     dtype: DType,
-    func: def[dtype: DType](
-        x: List[Scalar[dtype]], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(List[Scalar[dtype]]) -> Scalar[dtype],
 ](
+    func: F,
     ranges: List[Tuple[Scalar[dtype], Scalar[dtype]]],
     coords: List[Scalar[dtype]],
     dim: Int,
     ndim: Int,
-    args: Optional[List[Scalar[dtype]]],
     n: Int,
 ) raises -> Scalar[dtype] where dtype.is_floating_point():
     """Recursively integrates `func` over `ranges[dim:]`, holding
@@ -545,7 +524,7 @@ def _nquad_rec[
     tensor-product axis per remaining dimension.
     """
     if dim == ndim:
-        return func(coords, args)
+        return func(coords)
 
     var bounds = ranges[dim]
     var nw = _gauss_legendre_nodes_weights[dtype](n)
@@ -559,8 +538,8 @@ def _nquad_rec[
         var x = center + half * nodes[i]
         var next_coords = coords.copy()
         next_coords.append(x)
-        total += weights[i] * _nquad_rec[dtype, func](
-            ranges, next_coords, dim + 1, ndim, args, n
+        total += weights[i] * _nquad_rec[dtype](
+            func, ranges, next_coords, dim + 1, ndim, n
         )
 
     return total * half
@@ -568,17 +547,16 @@ def _nquad_rec[
 
 def nquad[
     dtype: DType,
-    func: def[dtype: DType](
-        x: List[Scalar[dtype]], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(List[Scalar[dtype]], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    func: F,
     ranges: List[Tuple[Scalar[dtype], Scalar[dtype]]],
     args: Optional[List[Scalar[dtype]]] = None,
     n: Int = 20,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Integrates a scalar function of N variables over a hyperrectangle.
 
-    Example: result = nquad[f64, func](ranges)
+    Example: result = nquad[f64](func, ranges)
 
     Integrates `func(x, args)`, where `x` has length `len(ranges)`, over
     the hyperrectangle `ranges[0] x ranges[1] x ... x ranges[-1]`, via
@@ -594,10 +572,11 @@ def nquad[
 
     Parameters:
         dtype: The floating-point data type.
-        func: Integrand with signature `def(x, args) -> Scalar[dtype]`,
-            where `x` is a list of length `len(ranges)`.
+        F: Inferred callable type of `func`.
 
     Args:
+        func: Integrand with signature `def(x, args) -> Scalar[dtype]`,
+            where `x` is a list of length `len(ranges)`.
         ranges: A list of `(lo, hi)` bounds, one per integration variable.
         args: Optional arguments to pass to `func`.
         n: The order of the Gauss-Legendre rule (number of points per
@@ -611,10 +590,26 @@ def nquad[
     Raises:
         Error: If ranges is empty.
     """
+
+    def bound(x: List[Scalar[dtype]]) {func, args} -> Scalar[dtype]:
+        return func(x, args)
+
+    return nquad[dtype](bound, ranges, n=n)
+
+
+def nquad[
+    dtype: DType,
+    F: def(List[Scalar[dtype]]) -> Scalar[dtype],
+](
+    func: F,
+    ranges: List[Tuple[Scalar[dtype], Scalar[dtype]]],
+    n: Int = 20,
+) raises -> IntegralResult[dtype] where dtype.is_floating_point():
+    """Integrates a function of the coordinate list over constant bounds."""
     var ndim = len(ranges)
     if ndim == 0:
         raise Error("nquad requires at least one integration range")
 
     var coords = List[Scalar[dtype]]()
-    var integral = _nquad_rec[dtype, func](ranges, coords, 0, ndim, args, n)
+    var integral = _nquad_rec[dtype](func, ranges, coords, 0, ndim, n)
     return IntegralResult[dtype](integral=integral, abserr=0, nfev=0, ier=0)

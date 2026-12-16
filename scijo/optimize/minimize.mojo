@@ -53,12 +53,13 @@ comptime _lbfgs_m: Int = 10
 
 def minimize[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
     *,
     method: String = "Nelder-Mead",
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
@@ -104,11 +105,12 @@ def minimize[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar-valued function with signature `def(x, args) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
         method: Minimization method: `"Nelder-Mead"`, `"BFGS"`, `"CG"`,
             `"Powell"`, or `"L-BFGS-B"`.
 
     Args:
+        f: Scalar-valued function with signature `def(x, args) -> Scalar[dtype]`.
         x0: Initial guess, of shape `(n,)`.
         args: Optional arguments forwarded to `f`.
         bounds: Optional `(lo, hi)` box constraints, each of shape `(n,)`
@@ -147,40 +149,39 @@ def minimize[
             dtype: DType
         ](
             x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-        ) capturing raises -> Scalar[dtype]:
+        ) raises -> Scalar[dtype]:
             var a = 1.0 - x.item(0)
             var b = x.item(1) - x.item(0) * x.item(0)
             return a * a + 100.0 * b * b
 
         var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
-        var result = minimize[f64, rosenbrock, method="BFGS"](x0)
+        var result = minimize[f64, method="BFGS"](rosenbrock[f64], x0)
         # result.x ~= [1, 1]
         ```
     """
     comptime if method == "Nelder-Mead":
-        return _nelder_mead[dtype, f](
-            x0, args, xatol, fatol, maxiter, initial_step
+        return _nelder_mead[dtype](
+            f, x0, args, xatol, fatol, maxiter, initial_step
         )
     elif method == "BFGS":
-        return _bfgs[dtype, f](x0, args, gtol, maxiter, fd_step)
+        return _bfgs[dtype](f, x0, args, gtol, maxiter, fd_step)
     elif method == "CG":
-        return _cg[dtype, f](x0, args, gtol, maxiter, fd_step)
+        return _cg[dtype](f, x0, args, gtol, maxiter, fd_step)
     elif method == "Powell":
-        return _powell[dtype, f](x0, args, bounds, xatol, fatol, maxiter)
+        return _powell[dtype](f, x0, args, bounds, xatol, fatol, maxiter)
     elif method == "L-BFGS-B":
-        return _lbfgsb[dtype, f](x0, args, bounds, gtol, maxiter, fd_step)
+        return _lbfgsb[dtype](f, x0, args, bounds, gtol, maxiter, fd_step)
     else:
         raise Error("Scijo [minimize]: Unsupported method: " + String(method))
 
 
 def minimize[
     dtype: DType,
-    f: def[dtype: DType](x: NDArray[dtype]) raises thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(NDArray[dtype]) raises -> Scalar[dtype],
     *,
     method: String = "Nelder-Mead",
 ](
+    f: F,
     x0: NDArray[dtype],
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
     xatol: Scalar[dtype] = 1e-4,
@@ -195,16 +196,17 @@ def minimize[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `minimize[dtype, f](..., args=...)` for a function reused across call
+    `minimize[dtype](f, ..., args=...)` for a function reused across call
     sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Scalar-valued function with signature `def(x) -> Scalar[dtype]`.
+        F: Inferred callable type of `f`.
         method: Minimization method: `"Nelder-Mead"`, `"BFGS"`, `"CG"`,
             `"Powell"`, or `"L-BFGS-B"`.
 
     Args:
+        f: Scalar-valued function with signature `def(x) -> Scalar[dtype]`.
         x0: Initial guess, of shape `(n,)`.
         bounds: Optional `(lo, hi)` box constraints, each of shape `(n,)`
             (only used by `method="Powell"` or `method="L-BFGS-B"`).
@@ -231,14 +233,13 @@ def minimize[
         Error: If an unsupported method is requested.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {f} -> Scalar[dtype]:
         return f(x)
 
-    return minimize[dtype, _with_args, method=method](
+    return minimize[dtype, method=method](
+        _with_args,
         x0=x0,
         bounds=bounds,
         xatol=xatol,
@@ -265,10 +266,11 @@ def _max_abs_diff[
 
 def _nelder_mead[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     xatol: Scalar[dtype],
@@ -433,10 +435,11 @@ def _matvec[
 
 def _fd_gradient[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     step: Scalar[dtype],
@@ -455,10 +458,11 @@ def _fd_gradient[
 
 def _armijo_line_search[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x: NDArray[dtype],
     fx: Scalar[dtype],
     g: NDArray[dtype],
@@ -534,10 +538,11 @@ def _bfgs_update[
 
 def _bfgs[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     gtol: Scalar[dtype],
@@ -552,7 +557,7 @@ def _bfgs[
     var x = x0.copy()
     var fx = f(x, args)
     var nfev = 1
-    var g = _fd_gradient[dtype, f](x, args, fd_step)
+    var g = _fd_gradient[dtype](f, x, args, fd_step)
     nfev += 2 * n
 
     # Inverse-Hessian approximation, initialized to the identity.
@@ -564,12 +569,12 @@ def _bfgs[
     var converged = norm(g) <= gtol
     while it < maxiter and not converged:
         var p = -_matvec(H, g, n)
-        var ls = _armijo_line_search[dtype, f](x, fx, g, p, args)
+        var ls = _armijo_line_search[dtype](f, x, fx, g, p, args)
         var alpha = ls[0]
         nfev += ls[2]
 
         var x_new = x + alpha * p
-        var g_new = _fd_gradient[dtype, f](x_new, args, fd_step)
+        var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
 
         var s = x_new - x
@@ -600,10 +605,11 @@ def _bfgs[
 
 def _cg[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     gtol: Scalar[dtype],
@@ -620,19 +626,19 @@ def _cg[
     var x = x0.copy()
     var fx = f(x, args)
     var nfev = 1
-    var g = _fd_gradient[dtype, f](x, args, fd_step)
+    var g = _fd_gradient[dtype](f, x, args, fd_step)
     nfev += 2 * n
     var p = -g
 
     var it = 0
     var converged = norm(g) <= gtol
     while it < maxiter and not converged:
-        var ls = _armijo_line_search[dtype, f](x, fx, g, p, args)
+        var ls = _armijo_line_search[dtype](f, x, fx, g, p, args)
         var alpha = ls[0]
         nfev += ls[2]
 
         var x_new = x + alpha * p
-        var g_new = _fd_gradient[dtype, f](x_new, args, fd_step)
+        var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
 
         # Polak-Ribiere+ coefficient, clamped to zero (which restarts
@@ -733,10 +739,11 @@ def _alpha_box_bounds[
 
 def _brent_line_1d[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x: NDArray[dtype],
     direction: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
@@ -841,10 +848,11 @@ def _brent_line_1d[
 
 def _powell_line_search[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x: NDArray[dtype],
     direction: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
@@ -882,16 +890,17 @@ def _powell_line_search[
         alo = -span
         ahi = span
 
-    var res = _brent_line_1d[dtype, f](x, direction, args, alo, ahi, tol, 100)
+    var res = _brent_line_1d[dtype](f, x, direction, args, alo, ahi, tol, 100)
     return (res[1].copy(), res[2], res[3])
 
 
 def _powell[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]],
@@ -930,8 +939,8 @@ def _powell[
 
         for i in range(n):
             var f_before = fx
-            var res = _powell_line_search[dtype, f](
-                x, directions[i], args, bounds, n, xatol
+            var res = _powell_line_search[dtype](
+                f, x, directions[i], args, bounds, n, xatol
             )
             x = res[0].copy()
             fx = res[1]
@@ -969,8 +978,8 @@ def _powell[
             )
             if t < 0:
                 var new_direction = extrap_dir.copy()
-                var res2 = _powell_line_search[dtype, f](
-                    x, new_direction, args, bounds, n, xatol
+                var res2 = _powell_line_search[dtype](
+                    f, x, new_direction, args, bounds, n, xatol
                 )
                 x = res2[0].copy()
                 fx = res2[1]
@@ -1061,10 +1070,11 @@ def _lbfgs_Hg[
 
 def _lbfgsb[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]],
@@ -1089,7 +1099,7 @@ def _lbfgsb[
 
     var fx = f(x, args)
     var nfev = 1
-    var g = _fd_gradient[dtype, f](x, args, fd_step)
+    var g = _fd_gradient[dtype](f, x, args, fd_step)
     nfev += 2 * n
 
     var s_hist = List[NDArray[dtype]]()
@@ -1124,7 +1134,7 @@ def _lbfgsb[
             nfev += 1
             ls_it += 1
 
-        var g_new = _fd_gradient[dtype, f](x_new, args, fd_step)
+        var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
 
         var s = x_new - x

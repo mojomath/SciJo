@@ -31,12 +31,11 @@ from scijo.differentiate.utility import (
 
 def derivative[
     dtype: DType,
-    deriv_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     step_direction: Int = 0,
 ](
+    deriv_func: F,
     x0: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     atol: Scalar[dtype] = 1e-6,
@@ -50,10 +49,11 @@ def derivative[
 
     Parameters:
         dtype: The floating-point data type.
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
+        F: Inferred callback type.
         step_direction: Direction of finite difference: central=0, forward=1, backward=-1.
 
     Args:
+        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
         x0: Point at which to evaluate the derivative.
         args: Optional arguments to pass to the function.
         atol: Absolute convergence tolerance (default 1e-6).
@@ -84,15 +84,16 @@ def derivative[
         def f[dtype: DType](
             x: Scalar[dtype],
             args: Optional[List[Scalar[dtype]]]
-        ) capturing -> Scalar[dtype]:
+        ) -> Scalar[dtype]:
             return x * x
 
-        var res = derivative[f64, f](1.0)
+        var res = derivative[f64](f[f64], 1.0)
         ```
     """
 
     comptime if step_direction == 0:
-        return _derivative_central_difference[dtype, deriv_func](
+        return _derivative_central_difference[dtype](
+            deriv_func,
             x0=x0,
             args=args,
             atol=atol,
@@ -103,7 +104,8 @@ def derivative[
             max_iter=max_iter,
         )
     elif step_direction == 1:
-        return _derivative_forward_difference[dtype, deriv_func](
+        return _derivative_forward_difference[dtype](
+            deriv_func,
             x0=x0,
             args=args,
             atol=atol,
@@ -114,7 +116,8 @@ def derivative[
             max_iter=max_iter,
         )
     elif step_direction == -1:
-        return _derivative_backward_difference[dtype, deriv_func](
+        return _derivative_backward_difference[dtype](
+            deriv_func,
             x0=x0,
             args=args,
             atol=atol,
@@ -140,12 +143,11 @@ def derivative[
 
 def derivative[
     dtype: DType,
-    deriv_func: def[dtype: DType](x: Scalar[dtype]) thin capturing[_] -> Scalar[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype]) -> Scalar[dtype],
     *,
     step_direction: Int = 0,
 ](
+    deriv_func: F,
     x0: Scalar[dtype],
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
@@ -159,15 +161,16 @@ def derivative[
     For functions that do not need `args`: `deriv_func` takes only `x`, so
     extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the two-parameter
-    overload `derivative[dtype, deriv_func](..., args=...)` for a function
+    overload `derivative[dtype](deriv_func, ..., args=...)` for a function
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        deriv_func: Function to differentiate with signature def(x) -> Scalar[dtype].
+        F: Inferred callback type.
         step_direction: Direction of finite difference: central=0, forward=1, backward=-1.
 
     Args:
+        deriv_func: Function to differentiate with signature def(x) -> Scalar[dtype].
         x0: Point at which to evaluate the derivative.
         atol: Absolute convergence tolerance (default 1e-6).
         rtol: Relative convergence tolerance (default 1e-6).
@@ -190,21 +193,20 @@ def derivative[
         from scijo.differentiate import derivative
         from scijo.prelude import *
 
-        def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+        def f[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
             return x * x
 
-        var res = derivative[f64, f](1.0)
+        var res = derivative[f64](f[f64], 1.0)
         ```
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) {deriv_func} -> Scalar[dtype]:
         return deriv_func(x)
 
-    return derivative[dtype, _with_args, step_direction=step_direction](
+    return derivative[dtype, step_direction=step_direction](
+        _with_args,
         x0=x0,
         atol=atol,
         rtol=rtol,
@@ -222,10 +224,9 @@ def derivative[
 
 def _derivative_central_difference[
     dtype: DType,
-    deriv_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    deriv_func: F,
     x0: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype] = 1e-6,
@@ -242,9 +243,10 @@ def _derivative_central_difference[
 
     Parameters:
         dtype: The floating-point data type.
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
+        F: Inferred callback type.
 
     Args:
+        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
         x0: Point at which to evaluate the derivative.
         args: Optional arguments to pass to the function.
         atol: Absolute convergence tolerance.
@@ -371,10 +373,9 @@ def _derivative_central_difference[
 
 def _derivative_forward_difference[
     dtype: DType,
-    deriv_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    deriv_func: F,
     x0: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype] = 1e-6,
@@ -392,9 +393,10 @@ def _derivative_forward_difference[
 
     Parameters:
         dtype: The floating-point data type.
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
+        F: Inferred callback type.
 
     Args:
+        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
         x0: Point at which to evaluate the derivative.
         args: Optional arguments to pass to the function.
         atol: Absolute convergence tolerance.
@@ -521,10 +523,9 @@ def _derivative_forward_difference[
 
 def _derivative_backward_difference[
     dtype: DType,
-    deriv_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
 ](
+    deriv_func: F,
     x0: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype] = 1e-6,
@@ -542,9 +543,10 @@ def _derivative_backward_difference[
 
     Parameters:
         dtype: The floating-point data type.
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
+        F: Inferred callback type.
 
     Args:
+        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
         x0: Point at which to evaluate the derivative.
         args: Optional arguments to pass to the function.
         atol: Absolute convergence tolerance.

@@ -13,11 +13,11 @@ Examples
     from scijo.prelude import *
     from scijo.differentiate import jacobian
 
-    def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) capturing raises -> NDArray[dtype]:
+    def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> NDArray[dtype]:
         return x * x
 
     var x = nm.array[f64]([1.0, 2.0])
-    var J = jacobian[f64, f](x)
+    var J = jacobian[f64](f[f64], x)
     ```
 """
 
@@ -38,12 +38,11 @@ from max.algorithm.backend.cpu import parallelize
 
 def jacobian[
     dtype: DType,
-    jacob_func: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    jacob_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     step: Scalar[dtype] = 0.5,
@@ -57,9 +56,10 @@ def jacobian[
 
     Parameters:
         dtype: The floating-point data type.
-        jacob_func: Vector-valued function with signature def(x, args) -> NDArray[dtype].
+        F: Inferred callback type.
 
     Args:
+        jacob_func: Vector-valued function with signature def(x, args) -> NDArray[dtype].
         x: Input vector of shape (n,) at which to evaluate the Jacobian.
         args: Optional arguments to pass to the function.
         step: Finite difference step size. Defaults to 0.5.
@@ -78,11 +78,11 @@ def jacobian[
         from scijo.differentiate import jacobian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) capturing raises -> NDArray[dtype]:
+        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> NDArray[dtype]:
             return x * x
 
         var x = nm.array[f64]([1.0, 2.0])
-        var J = jacobian[f64, f](x)
+        var J = jacobian[f64](f[f64], x)
         ```
     """
     var n: Int = len(x)
@@ -95,7 +95,9 @@ def jacobian[
     # Each worker owns one slot. Never resize the list during parallel work.
     var errors = List[Optional[String]](length=n, fill=None)
 
-    def closure(j: Int) {x, mut jacob, step, args, m, n, mut errors}:
+    def closure(
+        j: Int,
+    ) {jacob_func, x, mut jacob, step, args, m, n, mut errors}:
         try:
             var x_plus = x.copy()
             var x_minus = x.copy()
@@ -135,15 +137,12 @@ def jacobian[
 
 def jacobian[
     dtype: DType,
-    jacob_func: def[dtype: DType](x: NDArray[dtype]) raises thin capturing[
-        _
-    ] -> NDArray[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    jacob_func: F,
     x: NDArray[dtype],
     step: Scalar[dtype] = 0.5,
-) raises -> NDArray[
-    dtype
-] where dtype.is_floating_point():
+) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Jacobian matrix of a vector-valued function (args-free overload).
 
     The callback must be safe to call concurrently and return a vector
@@ -152,14 +151,15 @@ def jacobian[
     For functions that do not need `args`: `jacob_func` takes only `x`, so
     extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the two-parameter
-    overload `jacobian[dtype, jacob_func](..., args=...)` for a function
+    overload `jacobian[dtype](jacob_func, ..., args=...)` for a function
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        jacob_func: Vector-valued function with signature def(x) -> NDArray[dtype].
+        F: Inferred callback type.
 
     Args:
+        jacob_func: Vector-valued function with signature def(x) -> NDArray[dtype].
         x: Input vector of shape (n,) at which to evaluate the Jacobian.
         step: Finite difference step size. Defaults to 0.5.
 
@@ -177,22 +177,20 @@ def jacobian[
         from scijo.differentiate import jacobian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+        def f[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
             return x * x
 
         var x = nm.array[f64]([1.0, 2.0])
-        var J = jacobian[f64, f](x)
+        var J = jacobian[f64](f[f64], x)
         ```
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {jacob_func} -> NDArray[dtype]:
         return jacob_func(x)
 
-    return jacobian[dtype, _with_args](x, step=step)
+    return jacobian[dtype](_with_args, x, step=step)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -202,10 +200,11 @@ def jacobian[
 
 def hessian[
     dtype: DType,
-    hess_func: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
 ](
+    hess_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     step: Scalar[dtype] = 1e-5,
@@ -224,10 +223,11 @@ def hessian[
 
     Parameters:
         dtype: The floating-point data type.
-        hess_func: Scalar-valued function with signature
-            ``def(x: NDArray[dtype], args) -> Scalar[dtype]``.
+        F: Inferred callback type.
 
     Args:
+        hess_func: Scalar-valued function with signature
+            ``def(x: NDArray[dtype], args) -> Scalar[dtype]``.
         x: Input vector of shape (n,) at which to evaluate the Hessian.
         args: Optional arguments to pass to the function.
         step: Finite difference step size. Defaults to 1e-5.
@@ -244,11 +244,11 @@ def hessian[
         from scijo.differentiate import hessian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) capturing raises -> Scalar[dtype]:
+        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[dtype]:
             return x.item(0) * x.item(0) + x.item(1) * x.item(1)
 
         var x = nm.array[f64]([1.0, 2.0])
-        var H = hessian[f64, f](x)
+        var H = hessian[f64](f[f64], x)
         # H ≈ [[2, 0], [0, 2]]
         ```
     """
@@ -294,29 +294,27 @@ def hessian[
 
 def hessian[
     dtype: DType,
-    hess_func: def[dtype: DType](x: NDArray[dtype]) raises capturing[
-        _
-    ] -> Scalar[dtype],
+    F: def(NDArray[dtype]) raises -> Scalar[dtype],
 ](
+    hess_func: F,
     x: NDArray[dtype],
     step: Scalar[dtype] = 1e-5,
-) raises -> NDArray[
-    dtype
-] where dtype.is_floating_point():
+) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian matrix of a scalar-valued function (args-free overload).
 
     For functions that do not need `args`: `hess_func` takes only `x`, so
     extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the two-parameter
-    overload `hessian[dtype, hess_func](..., args=...)` for a function
+    overload `hessian[dtype](hess_func, ..., args=...)` for a function
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        hess_func: Scalar-valued function with signature
-            ``def(x: NDArray[dtype]) -> Scalar[dtype]``.
+        F: Inferred callback type.
 
     Args:
+        hess_func: Scalar-valued function with signature
+            ``def(x: NDArray[dtype]) -> Scalar[dtype]``.
         x: Input vector of shape (n,) at which to evaluate the Hessian.
         step: Finite difference step size. Defaults to 1e-5.
 
@@ -332,33 +330,30 @@ def hessian[
         from scijo.differentiate import hessian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype]) capturing raises -> Scalar[dtype]:
+        def f[dtype: DType](x: NDArray[dtype]) raises -> Scalar[dtype]:
             return x.item(0) * x.item(0) + x.item(1) * x.item(1)
 
         var x = nm.array[f64]([1.0, 2.0])
-        var H = hessian[f64, f](x)
+        var H = hessian[f64](f[f64], x)
         # H ≈ [[2, 0], [0, 2]]
         ```
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> Scalar[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {hess_func} -> Scalar[dtype]:
         return hess_func(x)
 
-    return hessian[dtype, _with_args](x, step=step)
+    return hessian[dtype](_with_args, x, step=step)
 
 
 def hessian[
     dtype: DType,
-    hess_func: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    hess_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     step: Scalar[dtype] = 1e-5,
@@ -374,10 +369,11 @@ def hessian[
 
     Parameters:
         dtype: The floating-point data type.
-        hess_func: Vector-valued function with signature
-            ``def(x: NDArray[dtype], args) -> NDArray[dtype]``.
+        F: Inferred callback type.
 
     Args:
+        hess_func: Vector-valued function with signature
+            ``def(x: NDArray[dtype], args) -> NDArray[dtype]``.
         x: Input vector of shape (n,) at which to evaluate the Hessian.
         args: Optional arguments to pass to the function.
         step: Finite difference step size. Defaults to 1e-5.
@@ -395,11 +391,11 @@ def hessian[
         from scijo.differentiate import hessian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) capturing raises -> NDArray[dtype]:
+        def f[dtype: DType](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> NDArray[dtype]:
             return x * x  # f_0 = x0^2, f_1 = x1^2
 
         var x = nm.array[f64]([1.0, 2.0])
-        var H = hessian[f64, f](x)
+        var H = hessian[f64](f[f64], x)
         # H[0] ≈ [[2, 0], [0, 0]], H[1] ≈ [[0, 0], [0, 2]]
         ```
     """
@@ -452,29 +448,27 @@ def hessian[
 
 def hessian[
     dtype: DType,
-    hess_func: def[dtype: DType](x: NDArray[dtype]) raises capturing[
-        _
-    ] -> NDArray[dtype],
+    F: def(NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    hess_func: F,
     x: NDArray[dtype],
     step: Scalar[dtype] = 1e-5,
-) raises -> NDArray[
-    dtype
-] where dtype.is_floating_point():
+) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian tensor of a vector-valued function (args-free overload).
 
     For functions that do not need `args`: `hess_func` takes only `x`, so
     extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the two-parameter
-    overload `hessian[dtype, hess_func](..., args=...)` for a function
+    overload `hessian[dtype](hess_func, ..., args=...)` for a function
     reused across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        hess_func: Vector-valued function with signature
-            ``def(x: NDArray[dtype]) -> NDArray[dtype]``.
+        F: Inferred callback type.
 
     Args:
+        hess_func: Vector-valued function with signature
+            ``def(x: NDArray[dtype]) -> NDArray[dtype]``.
         x: Input vector of shape (n,) at which to evaluate the Hessian.
         step: Finite difference step size. Defaults to 1e-5.
 
@@ -491,19 +485,17 @@ def hessian[
         from scijo.differentiate import hessian
         from scijo.prelude import *
 
-        def f[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+        def f[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
             return x * x
 
         var x = nm.array[f64]([1.0, 2.0])
-        var H = hessian[f64, f](x)
+        var H = hessian[f64](f[f64], x)
         ```
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {hess_func} -> NDArray[dtype]:
         return hess_func(x)
 
-    return hessian[dtype, _with_args](x, step=step)
+    return hessian[dtype](_with_args, x, step=step)

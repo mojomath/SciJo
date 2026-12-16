@@ -26,14 +26,13 @@ from scijo.optimize.utility import RootResultVector
 
 def root[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
     *,
     method: String = "newton",
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     atol: Scalar[dtype] = 1e-8,
@@ -48,7 +47,7 @@ def root[
 
     With `method="newton"` (the default), the Jacobian is estimated with
     central finite differences at every iteration (via
-    `scijo.differentiate.jacobian`); use the `root[dtype, f, jac](...)`
+    `scijo.differentiate.jacobian`); use the `root[dtype](f, jac, ...)`
     overload to supply an analytic Jacobian instead and skip that cost.
 
     With `method="broyden1"`, no Jacobian (finite-difference or analytic)
@@ -59,10 +58,11 @@ def root[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued function with signature `def(x, args) -> NDArray[dtype]`.
+        F: Inferred callable type of `f`.
         method: Root-finding method: `"newton"` or `"broyden1"`.
 
     Args:
+        f: Vector-valued function with signature `def(x, args) -> NDArray[dtype]`.
         x0: Initial guess, of shape `(n,)`.
         args: Optional arguments forwarded to `f`.
         atol: Absolute convergence tolerance on `||f(x)||`.
@@ -79,28 +79,26 @@ def root[
         Error: If an unsupported method is requested.
     """
     comptime if method == "newton":
-        return _newton_fd[dtype, f](x0, args, atol, rtol, maxiter, fd_step)
+        return _newton_fd[dtype](f, x0, args, atol, rtol, maxiter, fd_step)
     elif method == "broyden1":
-        return _broyden1[dtype, f](x0, args, atol, rtol, maxiter)
+        return _broyden1[dtype](f, x0, args, atol, rtol, maxiter)
     else:
         raise Error("Scijo [root]: Unsupported method: " + String(method))
 
 
 def root[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
-    jac: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    ],
+    Jac: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
     *,
     method: String = "newton",
 ](
+    f: F,
+    jac: Jac,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     atol: Scalar[dtype] = 1e-8,
@@ -111,11 +109,13 @@ def root[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued function with signature `def(x, args) -> NDArray[dtype]`.
-        jac: Jacobian of `f`, returning an `(n, n)` matrix.
+        F: Inferred callable type of `f`.
+        Jac: Inferred callable type of `jac`.
         method: Root-finding method. Only `"newton"` is currently supported.
 
     Args:
+        f: Vector-valued function with signature `def(x, args) -> NDArray[dtype]`.
+        jac: Jacobian of `f`, returning an `(n, n)` matrix.
         x0: Initial guess, of shape `(n,)`.
         args: Optional arguments forwarded to `f` and `jac`.
         atol: Absolute convergence tolerance on `||f(x)||`.
@@ -130,19 +130,18 @@ def root[
         Error: If an unsupported method is requested.
     """
     comptime if method == "newton":
-        return _newton_jac[dtype, f, jac](x0, args, atol, rtol, maxiter)
+        return _newton_jac[dtype](f, jac, x0, args, atol, rtol, maxiter)
     else:
         raise Error("Scijo [root]: Unsupported method: " + String(method))
 
 
 def root[
     dtype: DType,
-    f: def[dtype: DType](x: NDArray[dtype]) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(NDArray[dtype]) raises -> NDArray[dtype],
     *,
     method: String = "newton",
 ](
+    f: F,
     x0: NDArray[dtype],
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -154,15 +153,16 @@ def root[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `root[dtype, f](..., args=...)` for a function reused across call
+    `root[dtype](f, ..., args=...)` for a function reused across call
     sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued function with signature `def(x) -> NDArray[dtype]`.
+        F: Inferred callable type of `f`.
         method: Root-finding method: `"newton"` or `"broyden1"`.
 
     Args:
+        f: Vector-valued function with signature `def(x) -> NDArray[dtype]`.
         x0: Initial guess, of shape `(n,)`.
         atol: Absolute convergence tolerance on `||f(x)||`.
         rtol: Relative convergence tolerance on the step size.
@@ -178,29 +178,30 @@ def root[
         Error: If an unsupported method is requested.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {f} -> NDArray[dtype]:
         return f(x)
 
-    return root[dtype, _with_args, method=method](
-        x0=x0, atol=atol, rtol=rtol, maxiter=maxiter, fd_step=fd_step
+    return root[dtype, method=method](
+        _with_args,
+        x0=x0,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
+        fd_step=fd_step,
     )
 
 
 def root[
     dtype: DType,
-    f: def[dtype: DType](x: NDArray[dtype]) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
-    jac: def[dtype: DType](x: NDArray[dtype]) raises capturing[_] -> NDArray[
-        dtype
-    ],
+    F: def(NDArray[dtype]) raises -> NDArray[dtype],
+    Jac: def(NDArray[dtype]) raises -> NDArray[dtype],
     *,
     method: String = "newton",
 ](
+    f: F,
+    jac: Jac,
     x0: NDArray[dtype],
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -211,16 +212,18 @@ def root[
     For functions that do not need `args`: `f` and `jac` take only `x`, so
     extra parameters (if any) are captured directly from the enclosing
     scope instead of threaded through `args`. See the `args`-taking
-    overload `root[dtype, f, jac](..., args=...)` for functions reused
+    overload `root[dtype](f, jac, ..., args=...)` for functions reused
     across call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued function with signature `def(x) -> NDArray[dtype]`.
-        jac: Jacobian of `f`, returning an `(n, n)` matrix.
+        F: Inferred callable type of `f`.
+        Jac: Inferred callable type of `jac`.
         method: Root-finding method. Only `"newton"` is currently supported.
 
     Args:
+        f: Vector-valued function with signature `def(x) -> NDArray[dtype]`.
+        jac: Jacobian of `f`, returning an `(n, n)` matrix.
         x0: Initial guess, of shape `(n,)`.
         atol: Absolute convergence tolerance on `||f(x)||`.
         rtol: Relative convergence tolerance on the Newton step size.
@@ -234,33 +237,33 @@ def root[
         Error: If an unsupported method is requested.
     """
 
-    def _f_with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _f_with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {f} -> NDArray[dtype]:
         return f(x)
 
-    def _jac_with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _jac_with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {jac} -> NDArray[dtype]:
         return jac(x)
 
-    return root[dtype, _f_with_args, _jac_with_args, method=method](
-        x0=x0, atol=atol, rtol=rtol, maxiter=maxiter
+    return root[dtype, method=method](
+        _f_with_args,
+        _jac_with_args,
+        x0=x0,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
     )
 
 
 def _newton_fd[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
@@ -291,7 +294,7 @@ def _newton_fd[
                 x^, fx^, it, nfev, True, "converged", "newton"
             )
 
-        var J = jacobian[dtype, f](x, args, step=fd_step)
+        var J = jacobian[dtype](f, x, args, step=fd_step)
         nfev += 2 * n
         var dx = solve(J, fx)
         x = x - dx
@@ -316,17 +319,15 @@ def _newton_fd[
 
 def _newton_jac[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
-    jac: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    ],
+    Jac: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    f: F,
+    jac: Jac,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
@@ -380,12 +381,11 @@ def _newton_jac[
 
 def _broyden1[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],

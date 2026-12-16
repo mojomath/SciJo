@@ -27,14 +27,13 @@ from scijo.optimize.utility import LeastSquaresResult
 
 def least_squares[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
     *,
     method: String = "lm",
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
     atol: Scalar[dtype] = 1e-8,
@@ -56,11 +55,12 @@ def least_squares[
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued residual function with signature
-            `def(x, args) -> NDArray[dtype]`.
+        F: Inferred callable type of `f`.
         method: Least-squares method. Only `"lm"` is currently supported.
 
     Args:
+        f: Vector-valued residual function with signature
+            `def(x, args) -> NDArray[dtype]`.
         x0: Initial guess for the parameters, of shape `(n,)`.
         args: Optional arguments forwarded to `f`.
         atol: Absolute convergence tolerance on `||J^T f||` (the gradient
@@ -76,8 +76,8 @@ def least_squares[
         Error: If an unsupported method is requested.
     """
     comptime if method == "lm":
-        return _levenberg_marquardt[dtype, f](
-            x0, args, atol, rtol, maxiter, fd_step
+        return _levenberg_marquardt[dtype](
+            f, x0, args, atol, rtol, maxiter, fd_step
         )
     else:
         raise Error(
@@ -87,12 +87,11 @@ def least_squares[
 
 def least_squares[
     dtype: DType,
-    f: def[dtype: DType](x: NDArray[dtype]) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(NDArray[dtype]) raises -> NDArray[dtype],
     *,
     method: String = "lm",
 ](
+    f: F,
     x0: NDArray[dtype],
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
@@ -104,16 +103,17 @@ def least_squares[
     For functions that do not need `args`: `f` takes only `x`, so extra
     parameters (if any) are captured directly from the enclosing scope
     instead of threaded through `args`. See the `args`-taking overload
-    `least_squares[dtype, f](..., args=...)` for a function reused across
+    `least_squares[dtype](f, ..., args=...)` for a function reused across
     call sites with different `args` values.
 
     Parameters:
         dtype: The floating-point data type.
-        f: Vector-valued residual function with signature
-            `def(x) -> NDArray[dtype]`.
+        F: Inferred callable type of `f`.
         method: Least-squares method. Only `"lm"` is currently supported.
 
     Args:
+        f: Vector-valued residual function with signature
+            `def(x) -> NDArray[dtype]`.
         x0: Initial guess for the parameters, of shape `(n,)`.
         atol: Absolute convergence tolerance on `||J^T f||` (the gradient
             of the cost).
@@ -128,26 +128,28 @@ def least_squares[
         Error: If an unsupported method is requested.
     """
 
-    def _with_args[
-        dtype2: DType
-    ](
-        x: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
+    def _with_args(
+        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
+    ) raises {f} -> NDArray[dtype]:
         return f(x)
 
-    return least_squares[dtype, _with_args, method=method](
-        x0=x0, atol=atol, rtol=rtol, maxiter=maxiter, fd_step=fd_step
+    return least_squares[dtype, method=method](
+        _with_args,
+        x0=x0,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
+        fd_step=fd_step,
     )
 
 
 def _levenberg_marquardt[
     dtype: DType,
-    f: def[dtype: DType](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
-    ] where dtype.is_floating_point(),
+    ],
 ](
+    f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
@@ -172,7 +174,7 @@ def _levenberg_marquardt[
 
     var it = 0
     while it < maxiter:
-        var J = jacobian[dtype, f](x, args, step=fd_step)
+        var J = jacobian[dtype](f, x, args, step=fd_step)
         nfev += 2 * n
         var Jt = transpose(J)
         var JTJ = matmul(Jt, J)

@@ -26,14 +26,13 @@ import scijo as sj
 from scijo.differentiate import (
     derivative,
     hessian,
+    jacobian,
 )
 
 
 def constant_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     """
     F(x) = 5, f'(x) = 0.
     """
@@ -42,9 +41,7 @@ def constant_function[
 
 def linear_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     """
     F(x) = 3x + 2, f'(x) = 3.
     """
@@ -53,9 +50,7 @@ def linear_function[
 
 def quadratic_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     """
     F(x) = 2x^2 + 3x + 1, f'(x) = 4x + 3.
     """
@@ -64,9 +59,7 @@ def quadratic_function[
 
 def cubic_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     """
     F(x) = x^3 - 2x^2 + x - 5, f'(x) = 3x^2 - 4x + 1.
     """
@@ -75,7 +68,7 @@ def cubic_function[
 
 def sin_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[
     dtype
 ] where dtype.is_floating_point():
     """
@@ -86,7 +79,7 @@ def sin_function[
 
 def cos_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[
     dtype
 ] where dtype.is_floating_point():
     """
@@ -97,7 +90,7 @@ def cos_function[
 
 def exp_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[
     dtype
 ] where dtype.is_floating_point():
     """
@@ -108,9 +101,7 @@ def exp_function[
 
 def parameterized_function[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     """
     F(x) = a*x^2 + b*x + c, f'(x) = 2*a*x + b.
     """
@@ -124,9 +115,9 @@ def test_basic_derivatives() raises:
     """Test derivatives of basic polynomial functions."""
 
     # Test constant function: F(x) = 5, f'(x) = 0
-    var result_const = derivative[
-        DType.float64, constant_function, step_direction=0
-    ](x0=2.0, args=None)
+    var result_const = derivative[DType.float64, step_direction=0](
+        constant_function[DType.float64], x0=2.0, args=None
+    )
     assert_true(
         result_const.success, "Constant function derivative should converge"
     )
@@ -138,9 +129,9 @@ def test_basic_derivatives() raises:
     )
 
     # Test linear function: F(x) = 3x + 2, f'(x) = 3
-    var result_linear = derivative[
-        DType.float64, linear_function, step_direction=0
-    ](x0=1.5, args=None)
+    var result_linear = derivative[DType.float64, step_direction=0](
+        linear_function[DType.float64], x0=1.5, args=None
+    )
     assert_true(
         result_linear.success, "Linear function derivative should converge"
     )
@@ -151,9 +142,9 @@ def test_basic_derivatives() raises:
     # Test quadratic function: F(x) = 2x^2 + 3x + 1, f'(x) = 4x + 3
     var x_quad = 2.0
     var expected_quad = 4.0 * x_quad + 3.0
-    var result_quad = derivative[
-        DType.float64, quadratic_function, step_direction=0
-    ](x0=x_quad, args=None)
+    var result_quad = derivative[DType.float64, step_direction=0](
+        quadratic_function[DType.float64], x0=x_quad, args=None
+    )
     assert_true(
         result_quad.success, "Quadratic function derivative should converge"
     )
@@ -165,6 +156,31 @@ def test_basic_derivatives() raises:
     )
 
 
+def test_derivative_captures_coefficient() raises:
+    var coefficient = Float32(3)
+
+    def f(x: Float32) {coefficient} -> Float32:
+        return coefficient * x * x
+
+    var result = derivative[sj.f32](f, Float32(2), order=2)
+    assert_true(result.success)
+    assert_almost_equal(result.df, Float32(12), atol=1e-5)
+
+
+def test_jacobian_captures_vector() raises:
+    var weights = nm.fromstring[sj.f64]("[2.0, -3.0]")
+
+    def f(x: NDArray[sj.f64]) raises {weights} -> NDArray[sj.f64]:
+        return weights * x
+
+    var x = nm.fromstring[sj.f64]("[1.0, 2.0]")
+    var J = jacobian[sj.f64](f, x)
+    assert_almost_equal(J.item(0, 0), 2.0, atol=1e-8)
+    assert_almost_equal(J.item(1, 1), -3.0, atol=1e-8)
+    assert_almost_equal(J.item(0, 1), 0.0, atol=1e-8)
+    assert_almost_equal(J.item(1, 0), 0.0, atol=1e-8)
+
+
 def test_cubic_derivatives() raises:
     """Test derivative of cubic function."""
 
@@ -174,9 +190,9 @@ def test_cubic_derivatives() raises:
     for i in range(len(test_points)):
         var x = test_points[i]
         var expected = 3.0 * x * x - 4.0 * x + 1.0
-        var result = derivative[
-            DType.float64, cubic_function, step_direction=0
-        ](x0=x, args=None)
+        var result = derivative[DType.float64, step_direction=0](
+            cubic_function[DType.float64], x0=x, args=None
+        )
         assert_true(result.success, "Cubic function derivative should converge")
         assert_almost_equal(
             result.df,
@@ -192,8 +208,8 @@ def test_trigonometric_derivatives() raises:
     # Test sin(x): f'(x) = cos(x)
     var x_sin = 0.5
     var expected_sin = cos(x_sin)
-    var result_sin = derivative[DType.float64, sin_function, step_direction=0](
-        x0=x_sin, args=None, order=6
+    var result_sin = derivative[DType.float64, step_direction=0](
+        sin_function[DType.float64], x0=x_sin, args=None, order=6
     )
     assert_true(result_sin.success, "Sin function derivative should converge")
     assert_almost_equal(
@@ -206,8 +222,8 @@ def test_trigonometric_derivatives() raises:
     # Test cos(x): f'(x) = -sin(x)
     var x_cos = 1.0
     var expected_cos = -sin(x_cos)
-    var result_cos = derivative[DType.float64, cos_function, step_direction=0](
-        x0=x_cos, args=None, order=6
+    var result_cos = derivative[DType.float64, step_direction=0](
+        cos_function[DType.float64], x0=x_cos, args=None, order=6
     )
     assert_true(result_cos.success, "Cos function derivative should converge")
     assert_almost_equal(
@@ -224,8 +240,8 @@ def test_exponential_derivative() raises:
     # Test exp(x): f'(x) = exp(x)
     var x_exp = 1.0
     var expected_exp = exp(x_exp)
-    var result_exp = derivative[DType.float64, exp_function, step_direction=0](
-        x0=x_exp, args=None, order=6
+    var result_exp = derivative[DType.float64, step_direction=0](
+        exp_function[DType.float64], x0=x_exp, args=None, order=6
     )
     assert_true(result_exp.success, "Exp function derivative should converge")
     assert_almost_equal(
@@ -244,9 +260,9 @@ def test_parameterized_function() raises:
     var args: List[Scalar[DType.float64]] = [2.0, 5.0, 3.0]
     var x_param = 1.5
     var expected_param = 4.0 * x_param + 5.0  # = 11.0
-    var result_param = derivative[
-        DType.float64, parameterized_function, step_direction=0
-    ](x0=x_param, args=args^)
+    var result_param = derivative[DType.float64, step_direction=0](
+        parameterized_function[DType.float64], x0=x_param, args=args^
+    )
     assert_true(
         result_param.success,
         "Parameterized function derivative should converge",
@@ -266,9 +282,9 @@ def test_different_step_directions() raises:
     var expected = 4.0 * x_test + 3.0
 
     # Central differences
-    var result_central = derivative[
-        DType.float64, quadratic_function, step_direction=0
-    ](x0=x_test, args=None)
+    var result_central = derivative[DType.float64, step_direction=0](
+        quadratic_function[DType.float64], x0=x_test, args=None
+    )
     assert_true(result_central.success, "Central difference should converge")
     assert_almost_equal(
         result_central.df,
@@ -278,9 +294,13 @@ def test_different_step_directions() raises:
     )
 
     # Forward differences
-    var result_forward = derivative[
-        DType.float64, quadratic_function, step_direction=1
-    ](x0=x_test, args=None, order=6, max_iter=50)
+    var result_forward = derivative[DType.float64, step_direction=1](
+        quadratic_function[DType.float64],
+        x0=x_test,
+        args=None,
+        order=6,
+        max_iter=50,
+    )
     assert_true(result_forward.success, "Forward difference should converge")
     assert_almost_equal(
         result_forward.df,
@@ -290,9 +310,13 @@ def test_different_step_directions() raises:
     )
 
     # Backward differences
-    var result_backward = derivative[
-        DType.float64, quadratic_function, step_direction=-1
-    ](x0=x_test, args=None, order=6, max_iter=50)
+    var result_backward = derivative[DType.float64, step_direction=-1](
+        quadratic_function[DType.float64],
+        x0=x_test,
+        args=None,
+        order=6,
+        max_iter=50,
+    )
     assert_true(result_backward.success, "Backward difference should converge")
     assert_almost_equal(
         result_backward.df,
@@ -312,9 +336,9 @@ def test_different_orders() raises:
 
     for i in range(len(orders)):
         var order = orders[i]
-        var result = derivative[
-            DType.float64, quadratic_function, step_direction=0
-        ](x0=x_test, args=None, order=order)
+        var result = derivative[DType.float64, step_direction=0](
+            quadratic_function[DType.float64], x0=x_test, args=None, order=order
+        )
         assert_true(result.success, "Higher order should converge")
         assert_almost_equal(
             result.df,
@@ -330,9 +354,13 @@ def test_tolerance_settings() raises:
     var x_test = 1.0
     var expected = 4.0 * x_test + 3.0
 
-    var result_strict = derivative[
-        DType.float64, quadratic_function, step_direction=0
-    ](x0=x_test, args=None, atol=1e-10, rtol=1e-10)
+    var result_strict = derivative[DType.float64, step_direction=0](
+        quadratic_function[DType.float64],
+        x0=x_test,
+        args=None,
+        atol=1e-10,
+        rtol=1e-10,
+    )
     assert_almost_equal(
         result_strict.df,
         expected,
@@ -340,9 +368,13 @@ def test_tolerance_settings() raises:
         msg="Strict tolerance should give accurate result",
     )
 
-    var result_loose = derivative[
-        DType.float64, quadratic_function, step_direction=0
-    ](x0=x_test, args=None, atol=1e-3, rtol=1e-3)
+    var result_loose = derivative[DType.float64, step_direction=0](
+        quadratic_function[DType.float64],
+        x0=x_test,
+        args=None,
+        atol=1e-3,
+        rtol=1e-3,
+    )
     assert_almost_equal(
         result_loose.df,
         expected,
@@ -354,9 +386,9 @@ def test_tolerance_settings() raises:
 def test_convergence_properties() raises:
     """Test convergence properties and diagnostic information."""
 
-    var result = derivative[
-        DType.float64, quadratic_function, step_direction=0
-    ](x0=1.0, args=None, max_iter=5)
+    var result = derivative[DType.float64, step_direction=0](
+        quadratic_function[DType.float64], x0=1.0, args=None, max_iter=5
+    )
 
     assert_true(result.nit > 0, "Number of iterations should be positive")
     assert_true(
@@ -373,8 +405,8 @@ def test_error_conditions() raises:
 
     var raised = False
     try:
-        var _ = derivative[DType.float64, quadratic_function, step_direction=5](
-            x0=1.0, args=None
+        var _ = derivative[DType.float64, step_direction=5](
+            quadratic_function[DType.float64], x0=1.0, args=None
         )
     except:
         raised = True
@@ -391,9 +423,12 @@ def test_step_size_parameters() raises:
 
     for i in range(len(step_sizes)):
         var step = step_sizes[i]
-        var result = derivative[
-            DType.float64, quadratic_function, step_direction=0
-        ](x0=x_test, args=None, initial_step=step)
+        var result = derivative[DType.float64, step_direction=0](
+            quadratic_function[DType.float64],
+            x0=x_test,
+            args=None,
+            initial_step=step,
+        )
         assert_true(result.success, "Different initial step sizes should work")
         assert_almost_equal(
             result.df,
@@ -406,9 +441,12 @@ def test_step_size_parameters() raises:
 
     for i in range(len(factors)):
         var factor = factors[i]
-        var result = derivative[
-            DType.float64, quadratic_function, step_direction=0
-        ](x0=x_test, args=None, step_factor=factor)
+        var result = derivative[DType.float64, step_direction=0](
+            quadratic_function[DType.float64],
+            x0=x_test,
+            args=None,
+            step_factor=factor,
+        )
         assert_true(result.success, "Different step factors should work")
         assert_almost_equal(
             result.df,
@@ -423,13 +461,13 @@ def test_hessian_quadratic() raises:
 
     def f[
         dtype: DType
-    ](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> Scalar[dtype]:
+    ](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ]:
         return x.item(0) * x.item(0) + x.item(1) * x.item(1)
 
     var x = nm.fromstring[sj.f64]("[1.0, 2.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_almost_equal(H.item(0), 2.0, atol=1e-6, msg="H[0,0]")
     assert_almost_equal(H.item(1), 0.0, atol=1e-6, msg="H[0,1]")
@@ -442,13 +480,13 @@ def test_hessian_cross_term() raises:
 
     def f[
         dtype: DType
-    ](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> Scalar[dtype]:
+    ](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ]:
         return x.item(0) * x.item(1)
 
     var x = nm.fromstring[sj.f64]("[1.0, 1.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_almost_equal(H.item(0), 0.0, atol=1e-5, msg="H[0,0]")
     assert_almost_equal(H.item(1), 1.0, atol=1e-5, msg="H[0,1]")
@@ -461,15 +499,15 @@ def test_hessian_cubic() raises:
 
     def f[
         dtype: DType
-    ](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> Scalar[dtype]:
+    ](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ]:
         return x.item(0) * x.item(0) * x.item(0) + x.item(1) * x.item(
             1
         ) * x.item(1)
 
     var x = nm.fromstring[sj.f64]("[2.0, 3.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_almost_equal(H.item(0), 12.0, atol=1e-4, msg="H[0,0] = 6*2")
     assert_almost_equal(H.item(1), 0.0, atol=1e-4, msg="H[0,1]")
@@ -482,9 +520,9 @@ def test_hessian_symmetric() raises:
 
     def f[
         dtype: DType
-    ](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> Scalar[dtype]:
+    ](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ]:
         return (
             x.item(0) * x.item(0)
             + 3.0 * x.item(0) * x.item(1)
@@ -492,7 +530,7 @@ def test_hessian_symmetric() raises:
         )
 
     var x = nm.fromstring[sj.f64]("[1.5, 2.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_almost_equal(
         H.item(1), H.item(2), atol=1e-8, msg="Hessian must be symmetric"
@@ -504,16 +542,16 @@ def test_hessian_vector_valued() raises:
 
     def f[
         dtype: DType
-    ](
-        x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> NDArray[dtype]:
+    ](x: NDArray[dtype], args: Optional[List[Scalar[dtype]]]) raises -> NDArray[
+        dtype
+    ]:
         var out = nm.zeros[dtype](nm.Shape(2))
         out.store(0, val=x.item(0) * x.item(0) + x.item(1) * x.item(1))
         out.store(1, val=x.item(0) * x.item(1))
         return out^
 
     var x = nm.fromstring[sj.f64]("[1.0, 1.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_equal(H.shape[0], 2)
     assert_equal(H.shape[1], 2)
@@ -535,11 +573,11 @@ def test_hessian_vector_valued() raises:
 def test_hessian_vector_valued_args_free() raises:
     """Args-free overload matches the args-taking one for f(x) = x * x."""
 
-    def f[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+    def f[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
         return x * x
 
     var x = nm.fromstring[sj.f64]("[1.0, 2.0]")
-    var H = hessian[sj.f64, f](x)
+    var H = hessian[sj.f64](f[sj.f64], x)
 
     assert_equal(H.shape[0], 2)
     # f_0 = x0^2 -> only H[0,0,0] nonzero (=2)

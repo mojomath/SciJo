@@ -128,8 +128,9 @@ def _rescale_error[
 
 def _gk_eval[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    fn_: F,
     nodes: List[Float64],
     kw: List[Float64],
     gw: List[Float64],
@@ -188,8 +189,8 @@ def _gk_eval[
 
 def _qk15[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
-](a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
     """7-point Gauss / 15-point Kronrod rule."""
@@ -208,13 +209,13 @@ def _qk15[
     gw[2] = gws[1]
     gw[4] = gws[2]
     gw[6] = gws[3]
-    return _gk_eval[dtype, fn_](nodes, kw, gw, a, b)
+    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
 
 
 def _qk21[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
-](a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
     """10-point Gauss / 21-point Kronrod rule."""
@@ -234,13 +235,13 @@ def _qk21[
     gw[5] = gws[2]
     gw[7] = gws[3]
     gw[9] = gws[4]
-    return _gk_eval[dtype, fn_](nodes, kw, gw, a, b)
+    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
 
 
 def _qk43[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
-](a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
     """21-point Gauss / 43-point Kronrod rule."""
@@ -257,13 +258,13 @@ def _qk43[
     # Gauss-21 has a center node: indices 0, 2, 4, ..., 20.
     for j in range(11):
         gw[2 * j] = gws[j]
-    return _gk_eval[dtype, fn_](nodes, kw, gw, a, b)
+    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
 
 
 def _qk87[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
-](a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
     """43-point Gauss / 87-point Kronrod rule."""
@@ -280,13 +281,13 @@ def _qk87[
     # Gauss-43 has a center node: indices 0, 2, 4, ..., 42.
     for j in range(22):
         gw[2 * j] = gws[j]
-    return _gk_eval[dtype, fn_](nodes, kw, gw, a, b)
+    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
 
 
 def _qk_dispatch[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
-](rule: Int, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](fn_: F, rule: Int, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
     """Maps a `qag_rule` value to the closest available Gauss-Kronrod rule.
@@ -298,13 +299,13 @@ def _qk_dispatch[
     for, so results still meet the requested tolerance.
     """
     if rule <= QAG_GK15:
-        return _qk15[dtype, fn_](a, b)
+        return _qk15[dtype](fn_, a, b)
     elif rule == QAG_GK21:
-        return _qk21[dtype, fn_](a, b)
+        return _qk21[dtype](fn_, a, b)
     elif rule == QAG_GK31 or rule == QAG_GK41:
-        return _qk43[dtype, fn_](a, b)
+        return _qk43[dtype](fn_, a, b)
     else:
-        return _qk87[dtype, fn_](a, b)
+        return _qk87[dtype](fn_, a, b)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -314,8 +315,9 @@ def _qk_dispatch[
 
 def _qng_impl[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    fn_: F,
     a: Scalar[dtype],
     b: Scalar[dtype],
     epsabs: Scalar[dtype],
@@ -328,20 +330,20 @@ def _qng_impl[
     reproduces QUADPACK's `qng` cascade exactly.
     """
 
-    var r1 = _qk21[dtype, fn_](a, b)
+    var r1 = _qk21[dtype](fn_, a, b)
     if r1.abserr <= _qag_tol(epsabs, epsrel, r1.result):
         return IntegralResult[dtype](
             integral=r1.result, abserr=r1.abserr, nfev=r1.nfev, ier=0
         )
 
-    var r2 = _qk43[dtype, fn_](a, b)
+    var r2 = _qk43[dtype](fn_, a, b)
     var nfev2 = r1.nfev + r2.nfev
     if r2.abserr <= _qag_tol(epsabs, epsrel, r2.result):
         return IntegralResult[dtype](
             integral=r2.result, abserr=r2.abserr, nfev=nfev2, ier=0
         )
 
-    var r3 = _qk87[dtype, fn_](a, b)
+    var r3 = _qk87[dtype](fn_, a, b)
     var nfev3 = nfev2 + r3.nfev
     var ier = 0 if r3.abserr <= _qag_tol(epsabs, epsrel, r3.result) else 1
     return IntegralResult[dtype](
@@ -356,8 +358,9 @@ def _qng_impl[
 
 def _qag_impl[
     dtype: DType,
-    fn_: def(x: Scalar[dtype]) capturing[_] -> Scalar[dtype],
+    F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
+    fn_: F,
     a: Scalar[dtype],
     b: Scalar[dtype],
     epsabs: Scalar[dtype],
@@ -375,7 +378,7 @@ def _qag_impl[
     are difficult for plain subdivision (e.g. those with a mild endpoint
     singularity).
     """
-    var r0 = _qk_dispatch[dtype, fn_](qag_rule, a, b)
+    var r0 = _qk_dispatch[dtype](fn_, qag_rule, a, b)
     var total_integral = r0.result
     var total_error = r0.abserr
     var nfev = r0.nfev
@@ -400,8 +403,8 @@ def _qag_impl[
         total_error -= Scalar[dtype](worst.error)
 
         var mid = Scalar[dtype]((worst.a + worst.b) * 0.5)
-        var r1 = _qk_dispatch[dtype, fn_](qag_rule, Scalar[dtype](worst.a), mid)
-        var r2 = _qk_dispatch[dtype, fn_](qag_rule, mid, Scalar[dtype](worst.b))
+        var r1 = _qk_dispatch[dtype](fn_, qag_rule, Scalar[dtype](worst.a), mid)
+        var r2 = _qk_dispatch[dtype](fn_, qag_rule, mid, Scalar[dtype](worst.b))
         nfev += r1.nfev + r2.nfev
 
         total_integral += r1.result + r2.result
@@ -510,13 +513,12 @@ def _wynn_epsilon[
 
 def quad[
     dtype: DType,
-    integrand_func: def[dtype: DType](
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) thin capturing[_] -> Scalar[dtype] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     method: String = "qng",
     qag_rule: Int = 2,
 ](
+    integrand_func: F,
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
@@ -528,12 +530,13 @@ def quad[
 
     Parameters:
         dtype: The floating-point data type.
-        integrand_func: Integrand function with signature
-            `def(x, args) -> Scalar[dtype]`.
+        F: Inferred callable type of `integrand_func`.
         method: Quadrature method name. Supports `"qng"`, `"qag"`, and `"qags"`.
         qag_rule: Gauss-Kronrod rule key used when `method="qag"`.
 
     Args:
+        integrand_func: Integrand function with signature
+            `def(x, args) -> Scalar[dtype]`.
         a: Lower integration limit.
         b: Upper integration limit.
         args: Optional arguments to pass to the integrand function.
@@ -554,6 +557,58 @@ def quad[
         Method `"qags"` performs adaptive integration with Wynn epsilon extrapolation.
     """
 
+    def bound(x: Scalar[dtype]) {integrand_func, args} -> Scalar[dtype]:
+        return integrand_func(x, args)
+
+    return quad[dtype, method=method, qag_rule=qag_rule](
+        bound, a, b, atol=atol, rtol=rtol, limit=limit
+    )
+
+
+def quad[
+    dtype: DType,
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+    *,
+    method: String = "qng",
+    qag_rule: Int = 2,
+](
+    integrand_func: F,
+    a: Scalar[dtype],
+    b: Scalar[dtype],
+    atol: Scalar[dtype] = 1.49e-8,
+    rtol: Scalar[dtype] = 1.49e-8,
+    limit: Int = 50,
+) raises -> IntegralResult[dtype] where dtype.is_floating_point():
+    """Computes the definite integral of a scalar function over [a, b] (args-free overload).
+
+    For integrands that do not need `args`: `integrand_func` takes only
+    `x`, so extra parameters (if any) are captured directly from the
+    enclosing scope instead of threaded through `args`. See the
+    two-parameter overload `quad[dtype](integrand_func, ..., args=...)`
+    for a function reused across call sites with different `args` values.
+
+    Parameters:
+        dtype: The floating-point data type.
+        F: Inferred callable type of `integrand_func`.
+        method: Quadrature method name. Supports `"qng"`, `"qag"`, and `"qags"`.
+        qag_rule: Gauss-Kronrod rule key used when `method="qag"`.
+
+    Args:
+        integrand_func: Integrand function with signature `def(x) -> Scalar[dtype]`.
+        a: Lower integration limit.
+        b: Upper integration limit.
+        atol: Absolute error tolerance.
+        rtol: Relative error tolerance.
+        limit: Maximum number of subintervals for adaptive methods (`qag`, `qags`).
+
+    Returns:
+        IntegralResult[dtype] containing integral value, absolute error
+        estimate, and status fields.
+
+    Raises:
+        Error: If an unsupported integration method is requested or if `limit <= 0`.
+    """
+
     if limit <= 0:
         raise Error(
             "Scijo [quad]: Invalid limit. Expected limit > 0, got "
@@ -572,11 +627,8 @@ def quad[
         hi = tmp
         sign = -1
 
-    def wrapped_fn(x: Scalar[dtype]) capturing -> Scalar[dtype]:
-        return integrand_func(x, args)
-
     comptime if method == "qng":
-        var result = _qng_impl[dtype, wrapped_fn](lo, hi, atol, rtol)
+        var result = _qng_impl[dtype](integrand_func, lo, hi, atol, rtol)
         return IntegralResult[dtype](
             integral=sign * result.integral,
             abserr=result.abserr,
@@ -584,8 +636,15 @@ def quad[
             ier=result.ier,
         )
     elif method == "qag":
-        var result = _qag_impl[dtype, wrapped_fn](
-            lo, hi, atol, rtol, limit, qag_rule, extrapolate=False
+        var result = _qag_impl[dtype](
+            integrand_func,
+            lo,
+            hi,
+            atol,
+            rtol,
+            limit,
+            qag_rule,
+            extrapolate=False,
         )
         return IntegralResult[dtype](
             integral=sign * result.integral,
@@ -594,8 +653,15 @@ def quad[
             ier=result.ier,
         )
     elif method == "qags":
-        var result = _qag_impl[dtype, wrapped_fn](
-            lo, hi, atol, rtol, limit, qag_rule, extrapolate=True
+        var result = _qag_impl[dtype](
+            integrand_func,
+            lo,
+            hi,
+            atol,
+            rtol,
+            limit,
+            qag_rule,
+            extrapolate=True,
         )
         return IntegralResult[dtype](
             integral=sign * result.integral,
@@ -609,59 +675,3 @@ def quad[
             + String(method)
             + ". Supported methods: 'qng', 'qag', 'qags'."
         )
-
-
-def quad[
-    dtype: DType,
-    integrand_func: def[dtype: DType](x: Scalar[dtype]) capturing[_] -> Scalar[
-        dtype
-    ],
-    *,
-    method: String = "qng",
-    qag_rule: Int = 2,
-](
-    a: Scalar[dtype],
-    b: Scalar[dtype],
-    atol: Scalar[dtype] = 1.49e-8,
-    rtol: Scalar[dtype] = 1.49e-8,
-    limit: Int = 50,
-) raises -> IntegralResult[dtype] where dtype.is_floating_point():
-    """Computes the definite integral of a scalar function over [a, b] (args-free overload).
-
-    For integrands that do not need `args`: `integrand_func` takes only
-    `x`, so extra parameters (if any) are captured directly from the
-    enclosing scope instead of threaded through `args`. See the
-    two-parameter overload `quad[dtype, integrand_func](..., args=...)`
-    for a function reused across call sites with different `args` values.
-
-    Parameters:
-        dtype: The floating-point data type.
-        integrand_func: Integrand function with signature `def(x) -> Scalar[dtype]`.
-        method: Quadrature method name. Supports `"qng"`, `"qag"`, and `"qags"`.
-        qag_rule: Gauss-Kronrod rule key used when `method="qag"`.
-
-    Args:
-        a: Lower integration limit.
-        b: Upper integration limit.
-        atol: Absolute error tolerance.
-        rtol: Relative error tolerance.
-        limit: Maximum number of subintervals for adaptive methods (`qag`, `qags`).
-
-    Returns:
-        IntegralResult[dtype] containing integral value, absolute error
-        estimate, and status fields.
-
-    Raises:
-        Error: If an unsupported integration method is requested or if `limit <= 0`.
-    """
-
-    def _with_args[
-        dtype2: DType
-    ](
-        x: Scalar[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing -> Scalar[dtype2]:
-        return integrand_func(x)
-
-    return quad[dtype, _with_args, method=method, qag_rule=qag_rule](
-        a=a, b=b, atol=atol, rtol=rtol, limit=limit
-    )

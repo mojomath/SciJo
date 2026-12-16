@@ -85,14 +85,13 @@ from scijo.integrate.utility import largest_positive_dtype
 
 def solve_ivp[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(
+        Scalar[dtype], NDArray[dtype], Optional[List[Scalar[dtype]]]
+    ) raises -> NDArray[dtype],
     *,
     method: String = "RK45",
 ](
+    rhs_func: F,
     t_span: Tuple[Scalar[dtype], Scalar[dtype]],
     y0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
@@ -122,10 +121,11 @@ def solve_ivp[
 
     Parameters:
         dtype: The floating-point data type.
-        rhs_func: The right-hand side, with signature `def(t, y, args) -> NDArray[dtype]`.
+        F: Inferred callable type of `rhs_func`.
         method: Integration method. Only `"RK45"` is currently supported.
 
     Args:
+        rhs_func: The right-hand side, with signature `def(t, y, args) -> NDArray[dtype]`.
         t_span: The integration interval `(t0, tf)`. `tf` may be less than
             `t0` to integrate backward in time.
         y0: Initial state, of shape `(n,)`.
@@ -157,27 +157,35 @@ def solve_ivp[
             return y * (-1.0)
 
         var y0 = nm.fromstring[f64]("[1.0]")
-        var result = solve_ivp[f64, decay]((0.0, 1.0), y0)
+        var result = solve_ivp[f64](decay[f64], (0.0, 1.0), y0)
         ```
     """
-    comptime if method == "RK45":
-        return _rk45_impl[dtype, rhs_func](
-            t_span, y0, args, t_eval, atol, rtol, max_step, first_step, maxiter
-        )
-    else:
-        raise Error("Scijo [solve_ivp]: Unsupported method: " + String(method))
+
+    def bound(
+        t: Scalar[dtype], y: NDArray[dtype]
+    ) raises {rhs_func, args} -> NDArray[dtype]:
+        return rhs_func(t, y, args)
+
+    return solve_ivp[dtype, method=method](
+        bound,
+        t_span,
+        y0,
+        t_eval=t_eval,
+        atol=atol,
+        rtol=rtol,
+        max_step=max_step,
+        first_step=first_step,
+        maxiter=maxiter,
+    )
 
 
 def solve_ivp[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
     *,
     method: String = "RK45",
 ](
+    rhs_func: F,
     t_span: Tuple[Scalar[dtype], Scalar[dtype]],
     y0: NDArray[dtype],
     t_eval: Optional[NDArray[dtype]] = None,
@@ -192,15 +200,16 @@ def solve_ivp[
     For right-hand sides that do not need `args`: `rhs_func` takes only
     `t` and `y`, so extra parameters (if any) are captured directly from
     the enclosing scope instead of threaded through `args`. See the
-    `args`-taking overload `solve_ivp[dtype, rhs_func](..., args=...)` for
+    `args`-taking overload `solve_ivp[dtype](rhs_func, ..., args=...)` for
     a right-hand side reused across call sites with different `args`.
 
     Parameters:
         dtype: The floating-point data type.
-        rhs_func: The right-hand side, with signature `def(t, y) -> NDArray[dtype]`.
+        F: Inferred callable type of `rhs_func`.
         method: Integration method. Only `"RK45"` is currently supported.
 
     Args:
+        rhs_func: The right-hand side, with signature `def(t, y) -> NDArray[dtype]`.
         t_span: The integration interval `(t0, tf)`.
         y0: Initial state, of shape `(n,)`.
         t_eval: Times at which to report the solution.
@@ -216,26 +225,20 @@ def solve_ivp[
     Raises:
         Error: If an unsupported method is requested.
     """
-
-    def _with_args[
-        dtype2: DType
-    ](
-        t: Scalar[dtype2],
-        y: NDArray[dtype2],
-        args: Optional[List[Scalar[dtype2]]],
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
-        return rhs_func(t, y)
-
-    return solve_ivp[dtype, _with_args, method=method](
-        t_span=t_span,
-        y0=y0,
-        t_eval=t_eval,
-        atol=atol,
-        rtol=rtol,
-        max_step=max_step,
-        first_step=first_step,
-        maxiter=maxiter,
-    )
+    comptime if method == "RK45":
+        return _rk45_impl[dtype](
+            rhs_func,
+            t_span,
+            y0,
+            t_eval,
+            atol,
+            rtol,
+            max_step,
+            first_step,
+            maxiter,
+        )
+    else:
+        raise Error("Scijo [solve_ivp]: Unsupported method: " + String(method))
 
 
 # ===----------------------------------------------------------------------=== #
@@ -283,17 +286,13 @@ struct _RK45StepResult[dtype: DType](Movable):
 
 def _rk45_attempt_step[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    rhs_func: F,
     t: Scalar[dtype],
     y: NDArray[dtype],
     k1: NDArray[dtype],
     h: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
 ) raises -> _RK45StepResult[dtype] where dtype.is_floating_point():
@@ -302,19 +301,19 @@ def _rk45_attempt_step[
     var n = len(y)
 
     var y2 = y + (h * Scalar[dtype](RK45_A21)) * k1
-    var k2 = rhs_func(t + Scalar[dtype](RK45_C2) * h, y2, args)
+    var k2 = rhs_func(t + Scalar[dtype](RK45_C2) * h, y2)
 
     var y3 = y + h * (
         Scalar[dtype](RK45_A31) * k1 + Scalar[dtype](RK45_A32) * k2
     )
-    var k3 = rhs_func(t + Scalar[dtype](RK45_C3) * h, y3, args)
+    var k3 = rhs_func(t + Scalar[dtype](RK45_C3) * h, y3)
 
     var y4 = y + h * (
         Scalar[dtype](RK45_A41) * k1
         + Scalar[dtype](RK45_A42) * k2
         + Scalar[dtype](RK45_A43) * k3
     )
-    var k4 = rhs_func(t + Scalar[dtype](RK45_C4) * h, y4, args)
+    var k4 = rhs_func(t + Scalar[dtype](RK45_C4) * h, y4)
 
     var y5 = y + h * (
         Scalar[dtype](RK45_A51) * k1
@@ -322,7 +321,7 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_A53) * k3
         + Scalar[dtype](RK45_A54) * k4
     )
-    var k5 = rhs_func(t + Scalar[dtype](RK45_C5) * h, y5, args)
+    var k5 = rhs_func(t + Scalar[dtype](RK45_C5) * h, y5)
 
     var y6 = y + h * (
         Scalar[dtype](RK45_A61) * k1
@@ -331,7 +330,7 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_A64) * k4
         + Scalar[dtype](RK45_A65) * k5
     )
-    var k6 = rhs_func(t + h, y6, args)
+    var k6 = rhs_func(t + h, y6)
 
     var y_new = y + h * (
         Scalar[dtype](RK45_B1) * k1
@@ -341,7 +340,7 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_B5) * k5
         + Scalar[dtype](RK45_B6) * k6
     )
-    var k7 = rhs_func(t + h, y_new, args)
+    var k7 = rhs_func(t + h, y_new)
 
     var y_err = h * (
         Scalar[dtype](RK45_E1) * k1
@@ -389,17 +388,13 @@ def _rk45_attempt_step[
 
 def _rk45_step[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    rhs_func: F,
     t: Scalar[dtype],
     y: NDArray[dtype],
     k1: NDArray[dtype],
     h_init: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
 ) raises -> _RK45StepResult[dtype] where dtype.is_floating_point():
@@ -411,8 +406,8 @@ def _rk45_step[
     var attempt = 0
     while attempt < 50:
         attempt += 1
-        var result = _rk45_attempt_step[dtype, rhs_func](
-            t, y, k1, h, args, atol, rtol
+        var result = _rk45_attempt_step[dtype](
+            rhs_func, t, y, k1, h, atol, rtol
         )
         var accepted = result.accepted
         var h_used = result.h_used
@@ -430,9 +425,7 @@ def _rk45_step[
             return _RK45StepResult[dtype](
                 False, y_candidate^, f_candidate^, h, h, nfev
             )
-    var failed = _rk45_attempt_step[dtype, rhs_func](
-        t, y, k1, h, args, atol, rtol
-    )
+    var failed = _rk45_attempt_step[dtype](rhs_func, t, y, k1, h, atol, rtol)
     var failed_nfev = failed.nfev
     var failed_y = failed.y_new.copy()
     var failed_f = failed.f_new.copy()
@@ -442,17 +435,13 @@ def _rk45_step[
 
 def _select_initial_step[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    rhs_func: F,
     t0: Scalar[dtype],
     y0: NDArray[dtype],
     f0: NDArray[dtype],
     direction: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
 ) raises -> Scalar[dtype] where dtype.is_floating_point():
@@ -479,7 +468,7 @@ def _select_initial_step[
         h0 = 0.01 * d0 / d1
 
     var y1 = y0 + (direction * h0) * f0
-    var f1 = rhs_func(t0 + direction * h0, y1, args)
+    var f1 = rhs_func(t0 + direction * h0, y1)
 
     var d2_sq: Scalar[dtype] = 0.0
     for i in range(n):
@@ -504,15 +493,11 @@ def _select_initial_step[
 
 def _rk45_impl[
     dtype: DType,
-    rhs_func: def[dtype: DType](
-        t: Scalar[dtype], y: NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    rhs_func: F,
     t_span: Tuple[Scalar[dtype], Scalar[dtype]],
     y0: NDArray[dtype],
-    args: Optional[List[Scalar[dtype]]],
     t_eval: Optional[NDArray[dtype]],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
@@ -527,15 +512,15 @@ def _rk45_impl[
 
     var t = t0
     var y = y0.copy()
-    var f = rhs_func(t, y, args)
+    var f = rhs_func(t, y)
     var nfev = 1
 
     var h: Scalar[dtype]
     if first_step:
         h = direction * abs(first_step.value())
     else:
-        h = _select_initial_step[dtype, rhs_func](
-            t, y, f, direction, args, atol, rtol
+        h = _select_initial_step[dtype](
+            rhs_func, t, y, f, direction, atol, rtol
         )
         nfev += 1
 
@@ -567,7 +552,7 @@ def _rk45_impl[
         if (t + h_try - tf) * direction > 0:
             h_try = tf - t
 
-        var step = _rk45_step[dtype, rhs_func](t, y, f, h_try, args, atol, rtol)
+        var step = _rk45_step[dtype](rhs_func, t, y, f, h_try, atol, rtol)
         var step_accepted = step.accepted
         var step_h_used = step.h_used
         var step_h_next = step.h_next

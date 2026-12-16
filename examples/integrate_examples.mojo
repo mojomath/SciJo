@@ -42,7 +42,7 @@ def main() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def integrand[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def integrand(x: Float64) -> Float64:
     return x * x
 
 
@@ -51,7 +51,7 @@ def quad_example() raises:
     print("QUAD: adaptive quadrature of x^2 over [0, 1]")
     print("=" * 80)
 
-    var result = quad[f64, integrand](a=0.0, b=1.0)
+    var result = quad[f64](integrand, a=0.0, b=1.0)
     print(
         "method='qng' (default):  integral =",
         result.integral,
@@ -59,12 +59,12 @@ def quad_example() raises:
         result.abserr,
     )
 
-    var result_hi = quad[f64, integrand, method="qag", qag_rule=QAG_GK61](
-        a=0.0, b=1.0, atol=1e-10, rtol=1e-10
+    var result_hi = quad[f64, method="qag", qag_rule=QAG_GK61](
+        integrand, a=0.0, b=1.0, atol=1e-10, rtol=1e-10
     )
     print("method='qag', GK61:      integral =", result_hi.integral)
 
-    var result_qags = quad[f64, integrand, method="qags"](a=0.0, b=1.0)
+    var result_qags = quad[f64, method="qags"](integrand, a=0.0, b=1.0)
     print("method='qags':           integral =", result_qags.integral)
 
 
@@ -82,7 +82,7 @@ def fixed_quad_example() raises:
     print("=" * 80)
 
     # x^2 is degree 2, so an n=2 Gauss-Legendre rule is already exact.
-    var result = fixed_quad[f64, integrand](a=0.0, b=1.0, n=2)
+    var result = fixed_quad[f64](integrand, a=0.0, b=1.0, n=2)
     print("fixed_quad(x^2, n=2) =", result, " (exact: 1/3)")
 
 
@@ -91,46 +91,32 @@ def fixed_quad_example() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def xy[
-    dtype: DType
-](y: Scalar[dtype], x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def xy(y: Float64, x: Float64) -> Float64:
     return x * y
 
 
-def lower_bound[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def lower_bound(x: Float64) -> Float64:
     return 0.0
 
 
-def upper_bound[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def upper_bound(x: Float64) -> Float64:
     return 1.0
 
 
-def xyz[
-    dtype: DType
-](z: Scalar[dtype], y: Scalar[dtype], x: Scalar[dtype]) capturing -> Scalar[
-    dtype
-]:
+def xyz(z: Float64, y: Float64, x: Float64) -> Float64:
     return x * y * z
 
 
-def q_bound[
-    dtype: DType
-](x: Scalar[dtype], y: Scalar[dtype]) capturing -> Scalar[dtype]:
+def q_bound(x: Float64, y: Float64) -> Float64:
     return 0.0
 
 
-def r_bound[
-    dtype: DType
-](x: Scalar[dtype], y: Scalar[dtype]) capturing -> Scalar[dtype]:
+def r_bound(x: Float64, y: Float64) -> Float64:
     return 1.0
 
 
-def nd_product[
-    dtype: DType
-](
-    x: List[Scalar[dtype]], args: Optional[List[Scalar[dtype]]]
-) capturing -> Scalar[dtype]:
-    var total: Scalar[dtype] = 1.0
+def nd_product(x: List[Float64]) -> Float64:
+    var total: Float64 = 1.0
     for v in x:
         total *= v
     return total
@@ -143,13 +129,13 @@ def multidim_quad_example() raises:
     print("=" * 80)
 
     # Integral of x*y over the unit square = 1/4.
-    var dbl_result = dblquad[f64, xy, lower_bound, upper_bound](0.0, 1.0)
+    var dbl_result = dblquad[f64](xy, lower_bound, upper_bound, 0.0, 1.0)
     print("dblquad(x*y, unit square) =", dbl_result.integral, " (exact: 1/4)")
 
     # Integral of x*y*z over the unit cube = 1/8.
-    var tpl_result = tplquad[
-        f64, xyz, q_bound, r_bound, lower_bound, upper_bound
-    ](0.0, 1.0)
+    var tpl_result = tplquad[f64](
+        xyz, q_bound, r_bound, lower_bound, upper_bound, 0.0, 1.0
+    )
     print("tplquad(x*y*z, unit cube) =", tpl_result.integral, " (exact: 1/8)")
 
     # nquad: same integral as tplquad, but as a general N-D hyperrectangle
@@ -159,7 +145,7 @@ def multidim_quad_example() raises:
         (Scalar[f64](0.0), Scalar[f64](1.0)),
         (Scalar[f64](0.0), Scalar[f64](1.0)),
     ]
-    var nd_result = nquad[f64, nd_product](ranges)
+    var nd_result = nquad[f64](nd_product, ranges)
     print("nquad(x*y*z, unit cube) =  ", nd_result.integral, " (exact: 1/8)")
 
 
