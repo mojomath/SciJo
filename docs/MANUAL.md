@@ -837,7 +837,7 @@ def main() raises:
     # pass fprime as the second argument.
     var r_newton = root_scalar[f64, method="newton"](f[f64], fprime[f64], x0=1.0)
 
-    print(r_bisect.root, r_bisect.success, r_bisect.method)
+    print(r_bisect.root, r_bisect.success(), r_bisect.info.nfev)
 ```
 
 `method` is a keyword-only compile-time parameter. Pass a bracket for
@@ -848,10 +848,31 @@ callback and one initial guess for Newton.
 importable and callable without going through `root_scalar` at all, if you
 already know which method you want.
 
-Every solver returns a `RootResult[dtype]`: `root`, `nit`, `nfev`,
-`success`, `message` (a short human-readable status, e.g. `"converged"` or
-`"maximum iterations exceeded"`) and `method` (the name of the algorithm
-that ran).
+Scalar solvers return a `RootResult[dtype]` with the estimate in `root`,
+the algorithm name in `method`, and a `SolverInfo` in `info`.
+Check `result.success()` before using the estimate. For programmatic
+decisions, import `SolverStatus` from `scijo.solver` and compare
+`result.info.status` with one of its named values.
+
+| Status | Meaning |
+|---|---|
+| `converged` | An exact root or the method's stopping criterion was reached. |
+| `max_iterations` | The iteration budget ran out. |
+| `zero_derivative` | Newton encountered a zero derivative away from a root. |
+| `stalled` | Secant obtained equal function values and could not take a step. |
+| `non_finite` | An evaluation or proposed iterate was not finite. |
+
+`result.message()` describes the status. On failure, `root` is an estimate
+without a convergence guarantee. The counters in `result.info` distinguish
+completed iterations (`nit`), objective calls (`nfev`) and derivative calls
+(`njev`). Initial evaluations count toward `nfev`. An exact initial Newton
+root costs one objective call, zero derivative calls and zero iterations.
+A failed derivative check counts toward `njev` but does not complete a step.
+
+All four solvers require finite starting values, a positive iteration budget
+and finite, nonnegative tolerances with at least one positive. A bracket
+may be reversed. Unless an endpoint is a root, finite endpoint values
+must have opposite signs. See [Errors](#errors) for validation failures.
 
 ### `minimize_scalar`
 
@@ -1155,10 +1176,31 @@ see the [Appendix](#appendix-what-is-not-here-yet).
 
 ## Errors
 
-SciJo functions are `raises` almost everywhere, since the checks that
-matter - array shape, dtype floating-point-ness, bracket validity, method
-names - are runtime facts. Two error-construction styles appear across the
-codebase:
+Scalar root solvers declare `raises InvalidArgumentError`. Unsupported
+methods and a Newton call without a derivative fail at compile time.
+Invalid runtime inputs raise before the first objective call, except that
+a sign check needs both endpoint evaluations. Inspect the structured error
+directly at the call site.
+
+```mojo
+from scijo.optimize import bisect
+
+def main() raises:
+    def f(x: Float64) -> Float64:
+        return x * x - 2
+
+    try:
+        _ = bisect[DType.float64](f, (0.0, 2.0), maxiter=0)
+    except e:
+        print(e.operation, e.argument, e.actual, e.expected)
+```
+
+Use `from scijo.errors import InvalidArgumentError` to preserve the type
+in a wrapper's `raises InvalidArgumentError` declaration. A generic
+`raises` wrapper exposes a Mojo `Error` with the formatted context.
+A valid solve that stalls or exhausts its budget returns a result instead.
+
+Other SciJo modules still use two common forms of runtime errors.
 
 A plain `Error` with a descriptive message, often multi-line and including
 the value that was rejected:
@@ -1184,16 +1226,8 @@ raise Error(
 )
 ```
 
-Both print as an ordinary Mojo `Error` when caught with `except e:` - there
-are no distinct exception types to match on, only the message text. Common
-raise conditions across the library: an unsupported `order` (differentiate),
-a non-power-of-2 length (`fft`/`ifft`), wrong-dimensional or mismatched-size
-arrays (integrate, interpolate), a missing method-specific argument
-(optimize), and an unrecognised `method`/`type` string (`quad`, `interp`,
-`root_scalar`, `minimize_scalar`, `minimize`). Validate the obviously-checkable things
-- array shapes, bracket ordering, whether you actually have the arguments a
-given `method` needs - before the call if you want to avoid the exception
-path in a hot loop.
+These two forms expose a generic Mojo `Error`. Check each function's
+`Raises` section for the constraints it enforces.
 
 ---
 

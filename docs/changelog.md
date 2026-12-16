@@ -6,6 +6,11 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- **Scalar root results** now expose `success()` and `message()` as methods.
+  Read `info.status`, `info.nit`, `info.nfev` and `info.njev` for diagnostics.
+  Newton counts derivative calls separately. Invalid runtime inputs raise
+  `InvalidArgumentError`. Unsupported methods and missing Newton derivatives
+  fail at compile time. Vector roots and minimization retain their existing API.
 - **Breaking change for Mojo 1.3**. Differentiation, integration and optimization
   now take callbacks as values. Change `derivative[f64, f](x)` to
   `derivative[f64](f[f64], x)` for a generic function or
