@@ -351,7 +351,7 @@ def objective[
 def main() raises:
     # Root finding - `method` is a compile-time parameter, so it goes in the brackets
     var root = root_scalar[f64, method="bisect"](f[f64], bracket=(1.0, 2.0))
-    print("Root:", root.root)
+    print("Root:", root.root, "status:", root.info.status)
 
     # Minimization
     var result = minimize_scalar[f64, method="Brent"](

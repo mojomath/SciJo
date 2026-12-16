@@ -46,13 +46,13 @@ def root_finding() raises:
     print("=" * 80)
 
     var r_bisect = root_scalar[f64, method="bisect"](f, bracket=(0.0, 2.0))
-    print("method='bisect':", r_bisect.root, " success =", r_bisect.success)
+    print("method='bisect':", r_bisect.root, " success =", r_bisect.success())
 
     var r_brent = root_scalar[f64, method="brent"](f, bracket=(0.0, 2.0))
-    print("method='brent': ", r_brent.root, " success =", r_brent.success)
+    print("method='brent': ", r_brent.root, " success =", r_brent.success())
 
     var r_secant = root_scalar[f64, method="secant"](f, x0=1.0, x1=2.0)
-    print("method='secant':", r_secant.root, " success =", r_secant.success)
+    print("method='secant':", r_secant.root, " success =", r_secant.success())
 
     # Calling a solver directly, without going through root_scalar.
     var r_direct = bisect[f64](f, (0.0, 2.0))
@@ -76,7 +76,7 @@ def newton_method() raises:
 
     # Newton needs `fprime`, so it goes through the two-function overload.
     var r_newton = root_scalar[f64, method="newton"](f, fprime, x0=1.0)
-    print("method='newton':", r_newton.root, " nit =", r_newton.nit)
+    print("method='newton':", r_newton.root, " nit =", r_newton.info.nit)
 
     var r_newton_direct = newton[f64](f, fprime, x0=1.0, atol=1e-12, rtol=1e-12)
     print("newton(...) directly:", r_newton_direct.root)
