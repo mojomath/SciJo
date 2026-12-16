@@ -52,7 +52,8 @@ def jacobian[
 
     Evaluates J[i, j] = ∂f_i/∂x_j using the central difference formula
     (f(x + h*e_j) - f(x - h*e_j)) / (2h), where e_j is the j-th unit vector.
-    Each column of the Jacobian is computed in parallel.
+    Columns are evaluated concurrently. The callback must be safe to call
+    in parallel and return a vector of the same length on every call.
 
     Parameters:
         dtype: The floating-point data type.
@@ -68,7 +69,8 @@ def jacobian[
         where m is the output dimension and n is the input dimension.
 
     Raises:
-        Error: If function evaluation fails for any column perturbation.
+        Error: If the callback fails or returns an invalid shape. If multiple
+            columns fail, the lowest failing column is reported.
 
     Examples:
         ```mojo
@@ -85,10 +87,13 @@ def jacobian[
     """
     var n: Int = len(x)
     var f0: NDArray[dtype] = jacob_func(x, args)
+    if f0.ndim != 1:
+        raise Error("SciJo [jacobian]: expected a 1-D callback output")
     var m: Int = len(f0)
 
     var jacob: NDArray[dtype] = zeros[dtype](Shape(m, n))
-    var errors = List[String]()
+    # Each worker owns one slot. Never resize the list during parallel work.
+    var errors = List[Optional[String]](length=n, fill=None)
 
     def closure(j: Int) {x, mut jacob, step, args, m, n, mut errors}:
         try:
@@ -97,19 +102,33 @@ def jacobian[
             x_plus.store(j, val=x.load(j) + step)
             x_minus.store(j, val=x.load(j) - step)
             var f_plus = jacob_func(x_plus, args)
+            if f_plus.ndim != 1 or len(f_plus) != m:
+                raise Error(
+                    "expected a vector of length " + String(m) + " at x + step"
+                )
             var f_minus = jacob_func(x_minus, args)
+            if f_minus.ndim != 1 or len(f_minus) != m:
+                raise Error(
+                    "expected a vector of length " + String(m) + " at x - step"
+                )
 
             var col: NDArray[dtype] = (f_plus - f_minus) / (2.0 * step)
 
             for i in range(m):
                 jacob.store(i * n + j, val=col.load(i))
         except e:
-            errors.append("column " + String(j) + ": " + String(e))
+            errors[j] = String(e)
 
     parallelize(closure, n, num_workers=n)
 
-    if len(errors) > 0:
-        raise Error("SciJo [jacobian]: " + errors[0])
+    for j in range(n):
+        if errors[j]:
+            raise Error(
+                "SciJo [jacobian]: column "
+                + String(j)
+                + ": "
+                + errors[j].value()
+            )
 
     return jacob^
 
@@ -126,6 +145,9 @@ def jacobian[
     dtype
 ] where dtype.is_floating_point():
     """Computes the Jacobian matrix of a vector-valued function (args-free overload).
+
+    The callback must be safe to call concurrently and return a vector
+    of the same length on every call.
 
     For functions that do not need `args`: `jacob_func` takes only `x`, so
     extra parameters (if any) are captured directly from the enclosing
@@ -146,7 +168,8 @@ def jacobian[
         where m is the output dimension and n is the input dimension.
 
     Raises:
-        Error: If function evaluation fails for any column perturbation.
+        Error: If the callback fails or returns an invalid shape. If multiple
+            columns fail, the lowest failing column is reported.
 
     Examples:
         ```mojo

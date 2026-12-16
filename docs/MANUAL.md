@@ -281,6 +281,11 @@ def main() raises:
     print(J)
 ```
 
+The callback must return a one-dimensional vector of consistent length
+and be safe to call concurrently. Avoid unsynchronized writes to captured
+state. If several perturbations fail, `jacobian` reports the lowest
+zero-based column index that failed and includes the underlying message.
+
 `jacobian` takes a single `step` argument (default `0.5`) rather than the
 adaptive tolerance loop `derivative` uses - there is no Richardson
 refinement here, so a step that is too large will show visibly in the
