@@ -39,6 +39,70 @@ def test_bisect_root_scalar_basic() raises:
     assert_equal(result2.success, True)
 
 
+def test_bisect_reversed_bracket() raises:
+    def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+        return x * x - 2.0
+
+    var forward = bisect[sj.f32, f]((Float32(0), Float32(2)), atol=1e-6)
+    var reverse = root_scalar[sj.f32, f](
+        bracket=(Float32(2), Float32(0)), atol=1e-6
+    )
+    assert_equal(reverse.success, True)
+    assert_almost_equal(reverse.root, sqrt(Float32(2.0)), atol=1e-6)
+    assert_equal(reverse.root, forward.root)
+    assert_equal(reverse.nit, forward.nit)
+    assert_equal(reverse.nfev, forward.nfev)
+
+
+def test_bisect_reversed_endpoint() raises:
+    def f[
+        dtype: DType
+    ](
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) capturing -> Scalar[dtype]:
+        return x - 2.0
+
+    var result = bisect[sj.f64, f](None, (2.0, 0.0))
+    assert_equal(result.success, True)
+    assert_equal(result.root, Float64(2.0))
+    assert_equal(result.nit, 0)
+
+
+def test_newton_exact_initial_root() raises:
+    def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+        return x * x
+
+    def fprime[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+        return 2.0 * x
+
+    var result = root_scalar[sj.f32, f, fprime](x0=Float32(0))
+    assert_equal(result.success, True)
+    assert_equal(result.root, Float32(0.0))
+    assert_equal(result.nit, 0)
+    assert_equal(result.nfev, 1)
+
+
+def test_newton_zero_derivative_away_from_root() raises:
+    def f[
+        dtype: DType
+    ](
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) capturing -> Scalar[dtype]:
+        return x * x + 1.0
+
+    def fprime[
+        dtype: DType
+    ](
+        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
+    ) capturing -> Scalar[dtype]:
+        return 2.0 * x
+
+    var result = newton[sj.f64, f, fprime](None, x0=0.0)
+    assert_equal(result.success, False)
+    assert_equal(result.nit, 0)
+    assert_equal(result.message, "Derivative is zero; Newton's method stalled.")
+
+
 def test_newton_basic() raises:
     def f[
         dtype: DType
