@@ -8,11 +8,68 @@ Data structures for returning results from optimization and root-finding routine
 """
 
 # ===----------------------------------------------------------------------=== #
-# External
+# Stdlib
 # ===----------------------------------------------------------------------=== #
+from std.math import isfinite
+
 from numojo.core.ndarray import NDArray
 
+from scijo.errors import InvalidArgumentError
 from scijo.solver import SolverInfo
+
+
+def _validate_options[
+    operation: String, dtype: DType
+](
+    atol: Scalar[dtype], rtol: Scalar[dtype], maxiter: Int
+) raises InvalidArgumentError where dtype.is_floating_point():
+    if not isfinite(atol) or atol < 0:
+        raise InvalidArgumentError(
+            operation, "atol", String(atol), "a finite nonnegative tolerance"
+        )
+    if not isfinite(rtol) or rtol < 0:
+        raise InvalidArgumentError(
+            operation, "rtol", String(rtol), "a finite nonnegative tolerance"
+        )
+    if atol == 0 and rtol == 0:
+        raise InvalidArgumentError(
+            operation, "atol, rtol", "0, 0", "at least one positive tolerance"
+        )
+    if maxiter <= 0:
+        raise InvalidArgumentError(
+            operation, "maxiter", String(maxiter), "a positive iteration budget"
+        )
+
+
+def _all_finite[
+    dtype: DType
+](x: NDArray[dtype]) raises -> Bool where dtype.is_floating_point():
+    for i in range(x.size):
+        if not isfinite(x.item(i)):
+            return False
+    return True
+
+
+def _validate_vector_options[
+    operation: String, dtype: DType
+](
+    x0: NDArray[dtype],
+    atol: Scalar[dtype],
+    rtol: Scalar[dtype],
+    maxiter: Int,
+    fd_step: Optional[Scalar[dtype]] = None,
+) raises where dtype.is_floating_point():
+    _validate_options[operation](atol, rtol, maxiter)
+    if x0.ndim != 1 or x0.size == 0 or not _all_finite(x0):
+        raise InvalidArgumentError(
+            operation, "x0", String(x0), "a nonempty finite vector"
+        )
+    if fd_step:
+        var step = fd_step.value()
+        if not isfinite(step) or step <= 0:
+            raise InvalidArgumentError(
+                operation, "fd_step", String(step), "a finite positive step"
+            )
 
 
 @fieldwise_init
@@ -73,6 +130,8 @@ struct RootResultVector[dtype: DType = DType.float64](
     var nfev: Int
     """Number of function evaluations used (including those spent on
     finite-difference Jacobians, if applicable)."""
+    var njev: Int
+    """Number of Jacobian evaluations, including numerical Jacobians."""
     var success: Bool
     """Whether the algorithm converged within tolerances."""
     var message: String
@@ -89,6 +148,7 @@ struct RootResultVector[dtype: DType = DType.float64](
         success: Bool,
         message: String,
         method: String,
+        njev: Int = 0,
     ):
         """Constructs a RootResultVector from the outcome of a root-finding run.
 
@@ -100,11 +160,13 @@ struct RootResultVector[dtype: DType = DType.float64](
             success: Whether the algorithm converged within tolerances.
             message: Human-readable status message.
             method: Name of the method used.
+            njev: Number of Jacobian evaluations.
         """
         self.x = x^
         self.fun = fun^
         self.nit = nit
         self.nfev = nfev
+        self.njev = njev
         self.success = success
         self.message = message
         self.method = method
@@ -127,6 +189,7 @@ struct RootResultVector[dtype: DType = DType.float64](
                     "fun     : {}\n"
                     "Iters   : {}\n"
                     "Evals   : {}\n"
+                    "Jac eval: {}\n"
                     "Success : {}\n"
                     "Message : {}\n"
                     "Method  : {}\n"
@@ -135,6 +198,7 @@ struct RootResultVector[dtype: DType = DType.float64](
                     self.fun,
                     self.nit,
                     self.nfev,
+                    self.njev,
                     self.success,
                     self.message,
                     self.method,
@@ -277,6 +341,8 @@ struct LeastSquaresResult[dtype: DType = DType.float64](
     var nfev: Int
     """Number of function evaluations used (including those spent on
     finite-difference Jacobians)."""
+    var njev: Int
+    """Number of Jacobian evaluations, including numerical Jacobians."""
     var success: Bool
     """Whether the algorithm converged within tolerances."""
     var message: String
@@ -294,6 +360,7 @@ struct LeastSquaresResult[dtype: DType = DType.float64](
         success: Bool,
         message: String,
         method: String,
+        njev: Int = 0,
     ):
         """Constructs a LeastSquaresResult from the outcome of a
         least-squares run.
@@ -307,12 +374,14 @@ struct LeastSquaresResult[dtype: DType = DType.float64](
             success: Whether the algorithm converged within tolerances.
             message: Human-readable status message.
             method: Name of the method used.
+            njev: Number of Jacobian evaluations.
         """
         self.x = x^
         self.fun = fun^
         self.cost = cost
         self.nit = nit
         self.nfev = nfev
+        self.njev = njev
         self.success = success
         self.message = message
         self.method = method
@@ -336,6 +405,7 @@ struct LeastSquaresResult[dtype: DType = DType.float64](
                     "cost    : {}\n"
                     "Iters   : {}\n"
                     "Evals   : {}\n"
+                    "Jac eval: {}\n"
                     "Success : {}\n"
                     "Message : {}\n"
                     "Method  : {}\n"
@@ -345,6 +415,7 @@ struct LeastSquaresResult[dtype: DType = DType.float64](
                     self.cost,
                     self.nit,
                     self.nfev,
+                    self.njev,
                     self.success,
                     self.message,
                     self.method,

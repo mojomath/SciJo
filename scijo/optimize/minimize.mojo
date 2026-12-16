@@ -16,6 +16,11 @@ replicate that paper's active-set bookkeeping.
 """
 
 # ===----------------------------------------------------------------------=== #
+# Stdlib
+# ===----------------------------------------------------------------------=== #
+from std.math import isfinite
+
+# ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
 from numojo.core.ndarray import NDArray
@@ -100,8 +105,9 @@ def minimize[
     central finite differences, as for `"BFGS"`/`"CG"`.
 
     `bounds`, if given, is a `(lo, hi)` pair of shape-`(n,)` arrays and is
-    only honored by `method="Powell"` and `method="L-BFGS-B"`; it is
-    ignored by every other method.
+    supported only by `method="Powell"` and `method="L-BFGS-B"`. Other
+    methods reject bounds before invoking the objective. L-BFGS-B clips
+    finite-difference probes to the box, using one-sided estimates at edges.
 
     Parameters:
         dtype: The floating-point data type.
@@ -136,7 +142,8 @@ def minimize[
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
 
     Raises:
-        Error: If `x0` is empty.
+        Error: If `x0` is not a nonempty finite vector, bounds are invalid
+            or unsupported, or an iteration budget, step or tolerance is invalid.
         Error: If an unsupported method is requested.
 
     Examples:
@@ -159,7 +166,60 @@ def minimize[
         # result.x ~= [1, 1]
         ```
     """
+    if x0.ndim != 1 or x0.size == 0:
+        raise Error("SciJo [minimize]: x0 must be a nonempty vector.")
+    for i in range(x0.size):
+        if not isfinite(x0.load(i)):
+            raise Error("SciJo [minimize]: x0 must contain finite values.")
+    if maxiter <= 0:
+        raise Error("SciJo [minimize]: maxiter must be positive.")
+    if bounds:
+        comptime if method != "Powell" and method != "L-BFGS-B":
+            raise Error(
+                "SciJo [minimize]: " + method + " does not support bounds."
+            )
+        else:
+            ref box = bounds.value()
+            if (
+                box[0].ndim != 1
+                or box[1].ndim != 1
+                or box[0].size != x0.size
+                or box[1].size != x0.size
+            ):
+                raise Error(
+                    "SciJo [minimize]: bounds must match the shape of x0."
+                )
+            for i in range(x0.size):
+                var lo = box[0].load(i)
+                var hi = box[1].load(i)
+                if not isfinite(lo) or not isfinite(hi) or lo > hi:
+                    raise Error(
+                        "SciJo [minimize]: bounds require finite lo <= hi."
+                    )
+    comptime if method == "Nelder-Mead" or method == "Powell":
+        if not isfinite(xatol) or xatol < 0:
+            raise Error(
+                "SciJo [minimize]: xatol must be finite and nonnegative."
+            )
+        if not isfinite(fatol) or fatol < 0:
+            raise Error(
+                "SciJo [minimize]: fatol must be finite and nonnegative."
+            )
+    else:
+        if not isfinite(gtol) or gtol < 0:
+            raise Error(
+                "SciJo [minimize]: gtol must be finite and nonnegative."
+            )
+        if not isfinite(fd_step) or fd_step <= 0:
+            raise Error(
+                "SciJo [minimize]: fd_step must be finite and positive."
+            )
+
     comptime if method == "Nelder-Mead":
+        if not isfinite(initial_step) or initial_step <= 0:
+            raise Error(
+                "SciJo [minimize]: initial_step must be finite and positive."
+            )
         return _nelder_mead[dtype](
             f, x0, args, xatol, fatol, maxiter, initial_step
         )
@@ -229,7 +289,8 @@ def minimize[
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
 
     Raises:
-        Error: If `x0` is empty.
+        Error: If `x0` is not a nonempty finite vector, bounds are invalid
+            or unsupported, or an iteration budget, step or tolerance is invalid.
         Error: If an unsupported method is requested.
     """
 
@@ -248,6 +309,22 @@ def minimize[
         maxiter=maxiter,
         initial_step=initial_step,
         fd_step=fd_step,
+    )
+
+
+def _failed_minimum[
+    dtype: DType
+](
+    x: NDArray[dtype],
+    fx: Scalar[dtype],
+    nit: Int,
+    nfev: Int,
+    method: String,
+    message: String = "non-finite objective or gradient",
+) -> OptimizeResultVector[dtype]:
+    """Keep the last accepted point when a numerical attempt fails."""
+    return OptimizeResultVector[dtype](
+        x.copy(), fx, nit, nfev, False, message, method
     )
 
 
@@ -280,8 +357,6 @@ def _nelder_mead[
 ) raises -> OptimizeResultVector[dtype] where dtype.is_floating_point():
     """Nelder-Mead simplex minimization."""
     var n = x0.size
-    if n == 0:
-        raise Error("Scijo [minimize]: x0 must not be empty.")
 
     var alpha = Scalar[dtype](_nm_alpha)
     var gamma = Scalar[dtype](_nm_gamma)
@@ -294,6 +369,8 @@ def _nelder_mead[
     simplex.append(x0.copy())
     fvals.append(f(x0, args))
     var nfev = 1
+    if not isfinite(fvals[0]):
+        return _failed_minimum(x0, fvals[0], 0, nfev, "Nelder-Mead")
 
     for i in range(n):
         var xi = x0.copy()
@@ -302,12 +379,14 @@ def _nelder_mead[
         xi.store(i, val=v + step)
         fvals.append(f(xi, args))
         nfev += 1
+        if not isfinite(fvals[i + 1]):
+            return _failed_minimum(x0, fvals[0], 0, nfev, "Nelder-Mead")
         simplex.append(xi^)
 
     var it = 0
     var converged = False
 
-    while it < maxiter:
+    while True:
         # Sort the simplex (and its function values) ascending by value.
         for i in range(1, n + 1):
             var j = i
@@ -331,6 +410,9 @@ def _nelder_mead[
             converged = True
             break
 
+        if it >= maxiter:
+            break
+
         # Centroid of every vertex but the worst (index n).
         var centroid = zeros[dtype](Shape(n))
         for i in range(n):
@@ -343,11 +425,19 @@ def _nelder_mead[
         var xr = centroid + alpha * (centroid - worst)
         var fr = f(xr, args)
         nfev += 1
+        if not isfinite(fr):
+            return _failed_minimum(
+                simplex[0], fvals[0], it, nfev, "Nelder-Mead"
+            )
 
         if fr < fvals[0]:
             var xe = centroid + gamma * (xr - centroid)
             var fe = f(xe, args)
             nfev += 1
+            if not isfinite(fe):
+                return _failed_minimum(
+                    simplex[0], fvals[0], it, nfev, "Nelder-Mead"
+                )
             if fe < fr:
                 simplex[n] = xe^
                 fvals[n] = fe
@@ -363,6 +453,10 @@ def _nelder_mead[
                 var xc = centroid + rho * (xr - centroid)
                 var fc = f(xc, args)
                 nfev += 1
+                if not isfinite(fc):
+                    return _failed_minimum(
+                        simplex[0], fvals[0], it, nfev, "Nelder-Mead"
+                    )
                 if fc <= fr:
                     simplex[n] = xc^
                     fvals[n] = fc
@@ -371,6 +465,10 @@ def _nelder_mead[
                 var xc = centroid + rho * (worst - centroid)
                 var fc = f(xc, args)
                 nfev += 1
+                if not isfinite(fc):
+                    return _failed_minimum(
+                        simplex[0], fvals[0], it, nfev, "Nelder-Mead"
+                    )
                 if fc < f_worst:
                     simplex[n] = xc^
                     fvals[n] = fc
@@ -382,17 +480,13 @@ def _nelder_mead[
                     var xi = simplex[0] + sigma * (simplex[i] - simplex[0])
                     fvals[i] = f(xi, args)
                     nfev += 1
+                    if not isfinite(fvals[i]):
+                        return _failed_minimum(
+                            simplex[0], fvals[0], it, nfev, "Nelder-Mead"
+                        )
                     simplex[i] = xi^
 
         it += 1
-
-    # Final ordering, in case the loop exited via `maxiter` without one.
-    for i in range(1, n + 1):
-        var j = i
-        while j > 0 and fvals[j] < fvals[j - 1]:
-            fvals.swap_elements(j, j - 1)
-            simplex.swap_elements(j, j - 1)
-            j -= 1
 
     return OptimizeResultVector[dtype](
         simplex[0].copy(),
@@ -443,6 +537,7 @@ def _fd_gradient[
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]],
     step: Scalar[dtype],
+    bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Estimates the gradient of `f` at `x` with central finite differences."""
     var n = x.size
@@ -450,9 +545,19 @@ def _fd_gradient[
     for i in range(n):
         var xp = x.copy()
         var xm = x.copy()
-        xp.store(i, val=x.load(i) + step)
-        xm.store(i, val=x.load(i) - step)
-        g.store(i, val=(f(xp, args) - f(xm, args)) / (2.0 * step))
+        var upper = x.load(i) + step
+        var lower = x.load(i) - step
+        if bounds:
+            ref box = bounds.value()
+            upper = min(upper, box[1].load(i))
+            lower = max(lower, box[0].load(i))
+        xp.store(i, val=upper)
+        xm.store(i, val=lower)
+        var fp = f(xp, args)
+        var fm = f(xm, args)
+        if bounds and bounds.value()[0].load(i) == bounds.value()[1].load(i):
+            continue
+        g.store(i, val=(fp - fm) / (upper - lower))
     return g^
 
 
@@ -479,26 +584,23 @@ def _armijo_line_search[
     """
     var slope = _dot(g, p)
     if slope >= 0:
-        # `p` is not a descent direction (can happen right after a
-        # skipped curvature update or a restart); fall back to a small
-        # safe step.
-        var alpha = Scalar[dtype](1e-4)
-        return (alpha, f(x + alpha * p, args), 1)
+        return (Scalar[dtype](0), fx, 0)
 
     var c1 = Scalar[dtype](_ls_c1)
     var shrink = Scalar[dtype](_ls_shrink)
     var alpha: Scalar[dtype] = 1.0
-    var f_new = fx
     var nfev = 0
     var it = 0
     while it < _ls_max_iter:
-        f_new = f(x + alpha * p, args)
+        var f_new = f(x + alpha * p, args)
         nfev += 1
-        if f_new <= fx + c1 * alpha * slope:
-            break
+        if not isfinite(f_new) or (
+            f_new < fx and f_new <= fx + c1 * alpha * slope
+        ):
+            return (alpha, f_new, nfev)
         alpha *= shrink
         it += 1
-    return (alpha, f_new, nfev)
+    return (Scalar[dtype](0), fx, nfev)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -551,14 +653,16 @@ def _bfgs[
 ) raises -> OptimizeResultVector[dtype] where dtype.is_floating_point():
     """BFGS quasi-Newton minimization with a finite-difference gradient."""
     var n = x0.size
-    if n == 0:
-        raise Error("Scijo [minimize]: x0 must not be empty.")
 
     var x = x0.copy()
     var fx = f(x, args)
     var nfev = 1
+    if not isfinite(fx):
+        return _failed_minimum(x, fx, 0, nfev, "BFGS")
     var g = _fd_gradient[dtype](f, x, args, fd_step)
     nfev += 2 * n
+    if not isfinite(norm(g)):
+        return _failed_minimum(x, fx, 0, nfev, "BFGS")
 
     # Inverse-Hessian approximation, initialized to the identity.
     var H = zeros[dtype](Shape(n, n))
@@ -572,10 +676,18 @@ def _bfgs[
         var ls = _armijo_line_search[dtype](f, x, fx, g, p, args)
         var alpha = ls[0]
         nfev += ls[2]
+        if not isfinite(ls[1]):
+            return _failed_minimum(x, fx, it, nfev, "BFGS")
+        if alpha == 0:
+            return _failed_minimum(
+                x, fx, it, nfev, "BFGS", "line search stalled"
+            )
 
         var x_new = x + alpha * p
         var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
+        if not isfinite(norm(g_new)):
+            return _failed_minimum(x, fx, it, nfev, "BFGS")
 
         var s = x_new - x
         var y = g_new - g
@@ -620,14 +732,16 @@ def _cg[
     automatic restarts) with a finite-difference gradient.
     """
     var n = x0.size
-    if n == 0:
-        raise Error("Scijo [minimize]: x0 must not be empty.")
 
     var x = x0.copy()
     var fx = f(x, args)
     var nfev = 1
+    if not isfinite(fx):
+        return _failed_minimum(x, fx, 0, nfev, "CG")
     var g = _fd_gradient[dtype](f, x, args, fd_step)
     nfev += 2 * n
+    if not isfinite(norm(g)):
+        return _failed_minimum(x, fx, 0, nfev, "CG")
     var p = -g
 
     var it = 0
@@ -636,10 +750,16 @@ def _cg[
         var ls = _armijo_line_search[dtype](f, x, fx, g, p, args)
         var alpha = ls[0]
         nfev += ls[2]
+        if not isfinite(ls[1]):
+            return _failed_minimum(x, fx, it, nfev, "CG")
+        if alpha == 0:
+            return _failed_minimum(x, fx, it, nfev, "CG", "line search stalled")
 
         var x_new = x + alpha * p
         var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
+        if not isfinite(norm(g_new)):
+            return _failed_minimum(x, fx, it, nfev, "CG")
 
         # Polak-Ribiere+ coefficient, clamped to zero (which restarts
         # along the steepest-descent direction) when negative.
@@ -657,7 +777,7 @@ def _cg[
         var p_new = -g_new + beta * p
         # Periodic restart along steepest descent, which bounds how far
         # conjugacy (and hence convergence) can degrade between resets.
-        if it % n == 0:
+        if it % n == 0 or _dot(g_new, p_new) >= 0:
             p = -g_new
         else:
             p = p_new^
@@ -772,6 +892,8 @@ def _brent_line_1d[
     var fw = fx
     var fv = fx
     var nfev = 1
+    if not isfinite(fx):
+        return (alpha, x.copy(), fx, nfev)
     var d: Scalar[dtype] = 0.0
     var e: Scalar[dtype] = 0.0
 
@@ -817,6 +939,8 @@ def _brent_line_1d[
         var fu = f(x + u * direction, args)
         nfev += 1
 
+        if not isfinite(fu):
+            return (u, x.copy(), fu, nfev)
         if fu <= fx:
             if u < alpha:
                 b = alpha
@@ -913,8 +1037,6 @@ def _powell[
     whether to replace a direction (Press et al., *Numerical Recipes*).
     """
     var n = x0.size
-    if n == 0:
-        raise Error("Scijo [minimize]: x0 must not be empty.")
 
     var x = x0.copy()
     if bounds:
@@ -922,6 +1044,8 @@ def _powell[
         x = _clip_box[dtype](x, bb[0], bb[1], n)
     var fx = f(x, args)
     var nfev = 1
+    if not isfinite(fx):
+        return _failed_minimum(x, fx, 0, nfev, "Powell")
 
     var directions = List[NDArray[dtype]]()
     for i in range(n):
@@ -942,6 +1066,8 @@ def _powell[
             var res = _powell_line_search[dtype](
                 f, x, directions[i], args, bounds, n, xatol
             )
+            if not isfinite(res[1]):
+                return _failed_minimum(x, fx, it, nfev + res[2], "Powell")
             x = res[0].copy()
             fx = res[1]
             nfev += res[2]
@@ -966,6 +1092,8 @@ def _powell[
         var f_extrap = f(x_extrap, args)
         nfev += 1
 
+        if not isfinite(f_extrap):
+            return _failed_minimum(x, fx, it, nfev, "Powell")
         if f_extrap < f_start:
             var t1 = f_start - fx - biggest_decrease
             var t2 = f_start - f_extrap
@@ -981,6 +1109,8 @@ def _powell[
                 var res2 = _powell_line_search[dtype](
                     f, x, new_direction, args, bounds, n, xatol
                 )
+                if not isfinite(res2[1]):
+                    return _failed_minimum(x, fx, it, nfev + res2[2], "Powell")
                 x = res2[0].copy()
                 fx = res2[1]
                 nfev += res2[2]
@@ -1089,8 +1219,6 @@ def _lbfgsb[
     reference active-set L-BFGS-B algorithm.
     """
     var n = x0.size
-    if n == 0:
-        raise Error("Scijo [minimize]: x0 must not be empty.")
 
     var x = x0.copy()
     if bounds:
@@ -1099,8 +1227,12 @@ def _lbfgsb[
 
     var fx = f(x, args)
     var nfev = 1
-    var g = _fd_gradient[dtype](f, x, args, fd_step)
+    if not isfinite(fx):
+        return _failed_minimum(x, fx, 0, nfev, "L-BFGS-B")
+    var g = _fd_gradient[dtype](f, x, args, fd_step, bounds)
     nfev += 2 * n
+    if not isfinite(norm(g)):
+        return _failed_minimum(x, fx, 0, nfev, "L-BFGS-B")
 
     var s_hist = List[NDArray[dtype]]()
     var y_hist = List[NDArray[dtype]]()
@@ -1134,8 +1266,16 @@ def _lbfgsb[
             nfev += 1
             ls_it += 1
 
-        var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
+        if not isfinite(f_new):
+            return _failed_minimum(x, fx, it, nfev, "L-BFGS-B")
+        if f_new >= fx or f_new > fx + c1 * _dot(g, x_new - x):
+            return _failed_minimum(
+                x, fx, it, nfev, "L-BFGS-B", "line search stalled"
+            )
+        var g_new = _fd_gradient[dtype](f, x_new, args, fd_step, bounds)
         nfev += 2 * n
+        if not isfinite(norm(g_new)):
+            return _failed_minimum(x, fx, it, nfev, "L-BFGS-B")
 
         var s = x_new - x
         var y = g_new - g

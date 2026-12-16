@@ -6,10 +6,12 @@ To run: `mojo test tests/test_solve_ivp.mojo -I .` from the project root directo
 
 from std.testing import (
     assert_almost_equal,
+    assert_equal,
     assert_true,
     TestSuite,
 )
 from std.math import cos, exp, sin
+from std.utils.numerics import nan
 
 import numojo as nm
 
@@ -192,6 +194,137 @@ def test_unsupported_method_raises() raises:
     except:
         raised = True
     assert_true(raised, "Should raise error for an unsupported method")
+
+
+def _stationary(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+    return y * 0.0
+
+
+def test_budget_preserves_only_reached_times() raises:
+    var y0 = nm.fromstring[sj.f64]("[2, 3]")
+    var times = nm.fromstring[sj.f64]("[1, 0.875, 0.75, 0.5, 0]")
+    var result = solve_ivp[sj.f64](
+        _stationary, (1.0, 0.0), y0, t_eval=times^, first_step=0.25, maxiter=1
+    )
+    assert_equal(result.success, False)
+    assert_equal(result.status, -2)
+    assert_equal(result.nsteps, 1)
+    assert_equal(result.nfev, 7)
+    assert_equal(len(result.t), 3)
+    assert_equal(result.y.shape[0], 2)
+    assert_equal(result.y.shape[1], 3)
+    assert_equal(result.t.item(2), Float64(0.75))
+    assert_equal(result.y.item(1, 1), Float64(3))
+
+
+def test_rejected_attempt_consumes_budget() raises:
+    def stiff(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return y * (-50.0)
+
+    var y0 = nm.fromstring[sj.f64]("[1]")
+    var result = solve_ivp[sj.f64](
+        stiff, (0.0, 1.0), y0, first_step=1.0, maxiter=1
+    )
+    assert_equal(result.status, -2)
+    assert_equal(result.nsteps, 1)
+    assert_equal(result.nfev, 7)
+    assert_equal(len(result.t), 1)
+    assert_equal(result.y.item(0, 0), Float64(1))
+
+
+def test_non_finite_stage_preserves_accepted_points() raises:
+    var calls = 0
+
+    def rhs(
+        t: Float64, y: nm.NDArray[sj.f64]
+    ) raises {mut calls} -> nm.NDArray[sj.f64]:
+        calls += 1
+        if t > 0.25:
+            return y * nan[sj.f64]()
+        return y * 0.0
+
+    var y0 = nm.fromstring[sj.f64]("[4]")
+    var result = solve_ivp[sj.f64](rhs, (0.0, 1.0), y0, first_step=0.25)
+    assert_equal(result.success, False)
+    assert_equal(result.status, -3)
+    assert_equal(result.nfev, calls)
+    assert_equal(calls, 8)
+    assert_equal(result.nsteps, 2)
+    assert_equal(len(result.t), 2)
+    assert_equal(result.t.item(1), Float64(0.25))
+    assert_equal(result.y.item(0, 1), Float64(4))
+
+
+def test_initial_failure_has_no_future_samples() raises:
+    def invalid(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return y * nan[sj.f64]()
+
+    var y0 = nm.fromstring[sj.f64]("[1]")
+    var times = nm.fromstring[sj.f64]("[0.5, 1]")
+    var result = solve_ivp[sj.f64](invalid, (0.0, 1.0), y0, t_eval=times^)
+    assert_equal(result.status, -3)
+    assert_equal(result.nfev, 1)
+    assert_equal(result.nsteps, 0)
+    assert_equal(result.t.shape[0], 0)
+    assert_equal(result.y.shape[1], 0)
+
+
+def test_zero_interval_preserves_initial_sample() raises:
+    var y0 = nm.fromstring[sj.f64]("[1]")
+    var times = nm.fromstring[sj.f64]("[0.5]")
+    var result = solve_ivp[sj.f64](_stationary, (0.5, 0.5), y0, t_eval=times^)
+    assert_true(result.success)
+    assert_equal(result.nfev, 0)
+    assert_equal(result.nsteps, 0)
+    assert_equal(len(result.t), 1)
+    assert_equal(result.y.item(0, 0), Float64(1))
+
+
+def test_invalid_inputs_precede_rhs() raises:
+    var calls = 0
+
+    def rhs(
+        t: Float64, y: nm.NDArray[sj.f64]
+    ) raises {mut calls} -> nm.NDArray[sj.f64]:
+        calls += 1
+        return y.copy()
+
+    var y0 = nm.fromstring[sj.f64]("[1]")
+    var span = (Float64(0), Float64(1))
+    var names: List[String] = [
+        "maxiter",
+        "atol",
+        "rtol",
+        "atol, rtol",
+        "max_step",
+        "first_step",
+        "t_eval",
+        "t_eval",
+    ]
+    for i in range(len(names)):
+        try:
+            if i == 0:
+                _ = solve_ivp[sj.f64](rhs, span, y0, maxiter=-1)
+            elif i == 1:
+                _ = solve_ivp[sj.f64](rhs, span, y0, atol=-1.0)
+            elif i == 2:
+                _ = solve_ivp[sj.f64](rhs, span, y0, rtol=nan[sj.f64]())
+            elif i == 3:
+                _ = solve_ivp[sj.f64](rhs, span, y0, atol=0.0, rtol=0.0)
+            elif i == 4:
+                _ = solve_ivp[sj.f64](rhs, span, y0, max_step=0.0)
+            elif i == 5:
+                _ = solve_ivp[sj.f64](rhs, span, y0, first_step=-1.0)
+            else:
+                var points = nm.fromstring[sj.f64](
+                    "[0.5, 0.25]" if i == 6 else "[1.5]"
+                )
+                _ = solve_ivp[sj.f64](rhs, span, y0, t_eval=points^)
+        except e:
+            assert_true(names[i] in String(e))
+            continue
+        raise Error("Expected invalid input " + names[i])
+    assert_equal(calls, 0)
 
 
 def main() raises:

@@ -178,6 +178,10 @@ def get_ode_error_message(status: Int) -> String:
             "The maximum number of steps was reached before the end of the"
             " integration interval. Increase `maxiter` or loosen tolerances."
         )
+    elif status == -3:
+        return String(
+            "A non-finite state or derivative interrupted integration."
+        )
     else:
         return String("Unknown status code.")
 
@@ -205,7 +209,8 @@ struct OdeResult[dtype: DType = DType.float64](Copyable, Movable, Writable):
     var success: Bool
     """Whether the solver reached the end of the integration interval."""
     var status: Int
-    """Solver status code (`0` = success, `<0` = failure)."""
+    """Zero on success, -1 on step underflow, -2 on budget exhaustion,
+    and -3 on a non-finite state or derivative."""
     var message: String
     """Human-readable status message."""
     var method: String

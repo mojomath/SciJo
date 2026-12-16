@@ -11,7 +11,7 @@ via the Levenberg-Marquardt algorithm.
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
-from numojo.core import Shape
+from std.math import isfinite
 from numojo.core.ndarray import NDArray
 from numojo.routines.linalg.products import matmul
 from numojo.routines.manipulation import transpose
@@ -22,7 +22,11 @@ from numojo.routines.manipulation import transpose
 from scijo.differentiate.jacob import jacobian
 from scijo.linalg.norms import norm
 from scijo.linalg.solving import solve
-from scijo.optimize.utility import LeastSquaresResult
+from scijo.optimize.utility import (
+    LeastSquaresResult,
+    _validate_vector_options,
+    _all_finite,
+)
 
 
 def least_squares[
@@ -73,7 +77,7 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If an unsupported method is requested.
+        Error: If the method, initial guess, tolerances, budget, step or residual shape is invalid.
     """
     comptime if method == "lm":
         return _levenberg_marquardt[dtype](
@@ -125,7 +129,7 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If an unsupported method is requested.
+        Error: If the method, initial guess, tolerances, budget, step or residual shape is invalid.
     """
 
     def _with_args(
@@ -165,24 +169,54 @@ def _levenberg_marquardt[
         of Nonlinear Parameters." SIAM Journal on Applied Mathematics,
         11(2), 431-441.
     """
+    _validate_vector_options["least_squares"](x0, atol, rtol, maxiter, fd_step)
     var x = x0.copy()
     var n = len(x)
     var r = f(x, args)
+    if r.ndim != 1 or r.size == 0:
+        raise Error(
+            "SciJo [least_squares]: expected a nonempty residual vector"
+        )
     var nfev = 1
+    var njev = 0
     var cost = 0.5 * norm(r) ** 2
+    if not isfinite(cost):
+        return LeastSquaresResult[dtype](
+            x^, r^, cost, 0, nfev, False, "non-finite cost", "lm", njev
+        )
     var lam: Scalar[dtype] = 1e-3
 
     var it = 0
     while it < maxiter:
         var J = jacobian[dtype](f, x, args, step=fd_step)
-        nfev += 2 * n
+        # The central Jacobian also evaluates the unperturbed residual.
+        nfev += 1 + 2 * n
+        njev += 1
+        if J.shape[0] != r.size:
+            raise Error("SciJo [least_squares]: residual length changed")
+        if not _all_finite(J):
+            return LeastSquaresResult[dtype](
+                x^, r^, cost, it, nfev, False, "non-finite Jacobian", "lm", njev
+            )
         var Jt = transpose(J)
         var JTJ = matmul(Jt, J)
         var JTr = matmul(Jt, r)
 
+        if not _all_finite(JTJ) or not _all_finite(JTr):
+            return LeastSquaresResult[dtype](
+                x^,
+                r^,
+                cost,
+                it,
+                nfev,
+                False,
+                "non-finite normal equations",
+                "lm",
+                njev,
+            )
         if norm(JTr) <= atol:
             return LeastSquaresResult[dtype](
-                x^, r^, cost, it, nfev, True, "converged (gtol)", "lm"
+                x^, r^, cost, it, nfev, True, "converged (gtol)", "lm", njev
             )
 
         var accepted = False
@@ -196,10 +230,40 @@ def _levenberg_marquardt[
             for i in range(n):
                 A.store(i * n + i, val=A.load(i * n + i) * (1.0 + lam))
             dx = solve(A, -JTr)
+            if not _all_finite(dx):
+                return LeastSquaresResult[dtype](
+                    x^,
+                    r^,
+                    cost,
+                    it,
+                    nfev,
+                    False,
+                    "singular normal equations or non-finite step",
+                    "lm",
+                    njev,
+                )
             x_new = x + dx
+            if not _all_finite(x_new):
+                return LeastSquaresResult[dtype](
+                    x^,
+                    r^,
+                    cost,
+                    it,
+                    nfev,
+                    False,
+                    "non-finite iterate",
+                    "lm",
+                    njev,
+                )
             r_new = f(x_new, args)
             nfev += 1
+            if r_new.ndim != 1 or r_new.size != r.size:
+                raise Error("SciJo [least_squares]: residual shape changed")
             cost_new = 0.5 * norm(r_new) ** 2
+            if not isfinite(cost_new):
+                return LeastSquaresResult[dtype](
+                    x^, r^, cost, it, nfev, False, "non-finite cost", "lm", njev
+                )
             if cost_new < cost:
                 accepted = True
                 var shrunk = lam / 10.0
@@ -219,6 +283,7 @@ def _levenberg_marquardt[
                 False,
                 "unable to reduce cost further (stalled)",
                 "lm",
+                njev,
             )
 
         var dx_norm = norm(dx)
@@ -229,9 +294,9 @@ def _levenberg_marquardt[
 
         if dx_norm <= rtol * (norm(x) + atol):
             return LeastSquaresResult[dtype](
-                x^, r^, cost, it, nfev, True, "converged (xtol)", "lm"
+                x^, r^, cost, it, nfev, True, "converged (xtol)", "lm", njev
             )
 
     return LeastSquaresResult[dtype](
-        x^, r^, cost, it, nfev, False, "maximum iterations exceeded", "lm"
+        x^, r^, cost, it, nfev, False, "maximum iterations exceeded", "lm", njev
     )

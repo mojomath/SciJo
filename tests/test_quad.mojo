@@ -14,6 +14,7 @@ from std.testing import (
     assert_false,
 )
 from std.testing import TestSuite
+from std.utils.numerics import nan
 from std.math import sin, cos, exp, log, pi, sqrt
 
 from scijo.integrate import (
@@ -243,106 +244,143 @@ def test_quad_difficult_integrands() raises:
     assert_almost_equal(result2.integral, 1.8519, atol=1e-3)
 
 
-# ! this isn't giving enough precision to pass tests yet.
-# def test_quad_precision_and_tolerance():
-#     """Test quad with different precision requirements."""
-#     def smooth_func[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
-#         return x * exp(-x)
+def _check_rule[rule: Int, points: Int]() raises:
+    var calls = 0
+    var degree = 0
 
-# Test with default tolerance
-# var result_default = quad[sj.f64](smooth_func[sj.f64], 0.0, 5.0, None, atol=1e-8, rtol=1e-8, limit=100)
-# assert_almost_equal(result_default.integral, 1.0)
-# assert_true(result_default.ier == 0)
+    def monomial(x: Float64) {mut calls, degree} -> Float64:
+        calls += 1
+        return x**degree
 
-# Test with stricter tolerance
-# var result_strict = quad[sj.f64](smooth_func[sj.f64],
-#     0.0, 5.0, None, atol=1e-12, rtol=1e-12
-# )
-# # Analytical result: ∫x*e^(-x) dx from 0 to ∞ = 1
-# assert_almost_equal(result_strict.integral, 1.0)
-
-
-# def test_quad_float32():
-#     """Test quad with Float32 precision."""
-
-#     def simple_func[
-#         dtype: DType
-#     ](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
-#         return x * x
-
-#     var result = quad[DType.float32](simple_func[DType.float32],
-#         Float32(0.0), Float32(2.0), None
-#     )
-#     assert_almost_equal(
-#         Scalar[DType.float32](result.integral), 8.0 / 3.0, atol=1e-6
-#     )
-#     assert_true(result.ier == 0)
-
-
-# only for adaptive algo when it's implemented correctly.
-# def test_quad_error_conditions():
-#     """Test quad error handling and convergence failure cases."""
-
-#     # Test with very few subdivisions allowed (should still work for simple functions)
-#     def simple_func[
-#         dtype: DType
-#     ](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
-#         return x
-
-#     var result = quad[sj.f64](simple_func[sj.f64], 0.0, 1.0, None, limit=1)
-#     assert_almost_equal(result.integral, 0.5, atol=1e-8)
-
-#     # Test extremely oscillatory function that might challenge the algorithm
-#     def oscillatory[
-#         dtype: DType
-#     ](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
-#         return sin(100.0 * x)  # High frequency oscillation
-
-#     var result2 = quad[sj.f64](oscillatory[sj.f64], 0.0, 2 * pi, None, limit=100)
-#     # This should integrate to near zero due to oscillation
-#     assert_almost_equal(result2.integral, 0.0, atol=1e-6)
+    # Check every even moment through the rule's exactness degree.
+    for k in range(0, 3 * (points // 2) + 2, 2):
+        degree = k
+        calls = 0
+        var r = quad[sj.f64, method="qag", qag_rule=rule](
+            monomial, -1.0, 1.0, limit=1
+        )
+        assert_equal(calls, points)
+        assert_equal(r.nfev, calls)
+        assert_almost_equal(r.integral, 2.0 / Float64(k + 1), atol=1e-14)
+        if k < points - 1:
+            assert_true(r.success())
 
 
 def test_qag_rule_constants() raises:
-    """All six QAG_GK* constants produce correct results on ∫x² dx from 0 to 1 = 1/3.
-    """
+    _check_rule[QAG_GK15, 15]()
+    _check_rule[QAG_GK21, 21]()
+    _check_rule[QAG_GK31, 31]()
+    _check_rule[QAG_GK41, 41]()
+    _check_rule[QAG_GK51, 51]()
+    _check_rule[QAG_GK61, 61]()
 
-    def quadratic[
-        dtype: DType
-    ](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
+
+def _check_adaptive[method: String]() raises:
+    var calls = 0
+
+    def kink(x: Float64) {mut calls} -> Float64:
+        calls += 1
+        return abs(x)
+
+    var limited = quad[sj.f64, method=method, qag_rule=QAG_GK31](
+        kink, -1.0, 1.0, limit=1
+    )
+    assert_equal(limited.ier, 1)
+    assert_true("subdivisions" in limited.message())
+    assert_equal(limited.nfev, 31)
+    assert_equal(calls, limited.nfev)
+
+    calls = 0
+    var reversed = quad[sj.f64, method=method, qag_rule=QAG_GK31](
+        kink, 1.0, -1.0, limit=2
+    )
+    assert_almost_equal(reversed.integral, -1.0, atol=1e-14)
+    assert_true(reversed.success())
+    assert_equal(reversed.nfev, 93)
+    assert_equal(calls, reversed.nfev)
+
+    calls = 0
+    var empty = quad[sj.f64, method=method](kink, 1.0, 1.0)
+    assert_equal(empty.nfev, 0)
+    assert_equal(calls, 0)
+    assert_true(empty.success())
+    assert_equal(empty.integral, Float64(0))
+
+
+def test_adaptive_limits_and_bounds() raises:
+    _check_adaptive["qag"]()
+    _check_adaptive["qags"]()
+
+
+def test_qng_exhaustion() raises:
+    var calls = 0
+
+    def square(x: Float64) {mut calls} -> Float64:
+        calls += 1
         return x * x
 
-    var expected = 1.0 / 3.0
+    var r = quad[sj.f64](square, -1.0, 1.0, atol=1e-25, rtol=0)
+    assert_equal(r.ier, 7)
+    assert_true("QNG" in r.message())
+    assert_equal(r.nfev, 21 + 43 + 87)
+    assert_equal(calls, r.nfev)
+    assert_almost_equal(r.integral, 2.0 / 3.0, atol=1e-14)
 
-    var r15 = quad[sj.f64, method="qag", qag_rule=QAG_GK15](
-        quadratic[sj.f64], 0.0, 1.0
-    )
-    assert_almost_equal(r15.integral, expected, atol=1e-10, msg="QAG_GK15")
 
-    var r21 = quad[sj.f64, method="qag", qag_rule=QAG_GK21](
-        quadratic[sj.f64], 0.0, 1.0
-    )
-    assert_almost_equal(r21.integral, expected, atol=1e-10, msg="QAG_GK21")
+def test_qags_endpoint_singularity() raises:
+    def inverse_sqrt(x: Float64) -> Float64:
+        return 1.0 / sqrt(x)
 
-    var r31 = quad[sj.f64, method="qag", qag_rule=QAG_GK31](
-        quadratic[sj.f64], 0.0, 1.0
-    )
-    assert_almost_equal(r31.integral, expected, atol=1e-10, msg="QAG_GK31")
+    var r = quad[sj.f64, method="qags"](inverse_sqrt, 0.0, 1.0, limit=10)
+    assert_true(r.success())
+    assert_true(r.abserr >= 0)
+    assert_almost_equal(r.integral, 2.0, atol=1e-10)
 
-    var r41 = quad[sj.f64, method="qag", qag_rule=QAG_GK41](
-        quadratic[sj.f64], 0.0, 1.0
-    )
-    assert_almost_equal(r41.integral, expected, atol=1e-10, msg="QAG_GK41")
 
-    var r51 = quad[sj.f64, method="qag", qag_rule=QAG_GK51](
-        quadratic[sj.f64], 0.0, 1.0
-    )
-    assert_almost_equal(r51.integral, expected, atol=1e-10, msg="QAG_GK51")
+def test_quad_invalid_input_precedes_callback() raises:
+    var calls = 0
 
-    var r61 = quad[sj.f64, method="qag", qag_rule=QAG_GK61](
-        quadratic[sj.f64], 0.0, 1.0
+    def f(x: Float64) {mut calls} -> Float64:
+        calls += 1
+        return x
+
+    for i in range(3):
+        try:
+            if i == 0:
+                _ = quad[sj.f64, method="qag"](f, 1.0, 1.0, limit=0)
+            elif i == 1:
+                _ = quad[sj.f64, method="qags"](f, 0.0, 1.0, atol=-1.0)
+            else:
+                _ = quad[sj.f64](f, 0.0, 1.0, rtol=-1.0)
+        except e:
+            assert_true("InvalidArgumentError" in String(e))
+            continue
+        raise Error("Expected invalid integration options")
+    assert_equal(calls, 0)
+
+
+def test_float32_adaptive_rule() raises:
+    def square(x: Float32) -> Float32:
+        return x * x
+
+    var r = quad[sj.f32, method="qags", qag_rule=QAG_GK61](
+        square, Float32(-1), Float32(1), atol=1e-5, rtol=1e-5
     )
-    assert_almost_equal(r61.integral, expected, atol=1e-10, msg="QAG_GK61")
+    assert_true(r.success())
+    assert_equal(r.nfev, 61)
+    assert_almost_equal(r.integral, Float32(2) / 3, atol=1e-6)
+
+
+def test_nonfinite_integrand() raises:
+    def invalid(x: Float64) -> Float64:
+        return nan[sj.f64]()
+
+    var fixed = quad[sj.f64](invalid, 0.0, 1.0)
+    var adaptive = quad[sj.f64, method="qags"](invalid, 0.0, 1.0)
+    assert_equal(fixed.ier, 3)
+    assert_equal(adaptive.ier, 3)
+    assert_equal(fixed.nfev, 21)
+    assert_equal(adaptive.nfev, 21)
 
 
 def test_qag_rule_values() raises:

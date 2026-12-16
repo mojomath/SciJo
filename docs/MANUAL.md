@@ -314,14 +314,44 @@ adaptive-subdivision priority queue in `scijo.integrate.utility`
 | `method` | What it does |
 | --- | --- |
 | `"qng"` | Non-adaptive Gauss-Kronrod-Patterson cascade (21, then 43, then 87-point rules, stopping at the first that meets tolerance); the default. |
-| `"qag"` | Adaptive Gauss-Kronrod, refining subintervals until `limit` is reached or tolerance is met. `qag_rule=` selects the rule: `QAG_GK15`, `QAG_GK21` (default), `QAG_GK31`, `QAG_GK41`, `QAG_GK51`, `QAG_GK61`. Only 15-, 21-, 43-, and 87-point rules are tabulated, so `QAG_GK31`/`QAG_GK41` are served by the 43-point rule and `QAG_GK51`/`QAG_GK61` by the 87-point rule - both strictly more accurate than requested. |
-| `"qags"` | The same adaptive engine as `"qag"`, plus Wynn epsilon extrapolation on the running integral estimate, for integrands with endpoint singularities or slow convergence. |
+| `"qag"` | Adaptive Gauss–Kronrod. Split the subinterval with the largest estimated error until tolerance is met or `limit` subintervals are in use. |
+| `"qags"` | The same adaptive subdivision with Wynn epsilon extrapolation for slow convergence. |
 
-The return value is an `IntegralResult[dtype]` with fields `integral`,
-`abserr`, `nfev`, and `ier` (`0` on success, `1` if the requested tolerance
-wasn't met within `limit` subintervals or the `qng` cascade). `limit <= 0`
-raises before any integration is attempted, and an unrecognised `method`
-string raises naming the three supported values.
+Both adaptive methods accept `qag_rule=`. Choose `QAG_GK15`, `QAG_GK21`
+(the default), `QAG_GK31`, `QAG_GK41`, `QAG_GK51` or `QAG_GK61`. The suffix
+gives the exact number of integrand calls per interval. With GK31,
+the initial interval costs 31 calls and each bisection adds 62.
+QNG evaluates its fixed rules separately, so the cumulative counts are
+21, 64 and 151. A zero-width interval needs no evaluations. Reversing
+the endpoints changes the sign of the integral and preserves the error estimate.
+
+`IntegralResult` contains `integral`, `abserr`, `nfev` and `ier`.
+Check `success()` and `message()` or inspect the status code.
+
+| `ier` | Meaning |
+|---|---|
+| 0 | The estimated error meets the requested tolerance. |
+| 1 | QAG or QAGS reached the subinterval limit. |
+| 3 | The integrand or estimate became non-finite. |
+| 7 | QNG exhausted its fixed rules. Try an adaptive method. |
+
+Invalid methods, unknown rule keys and nondefault rule keys for QNG
+fail at compile time. Provide finite bounds, finite nonnegative tolerances
+and a positive `limit`. These checks run before the first callback.
+
+### Initial value problems with `solve_ivp`
+
+RK45 counts every attempted step against `maxiter`, including rejected
+steps. `nsteps` records those attempts and `nfev` counts calls to the
+right-hand side. Without `t_eval`, the trajectory contains the initial
+state and accepted steps. With `t_eval`, supply strictly ordered times
+in the integration direction inside `t_span`.
+
+On failure, `t` and the columns of `y` contain only the points reached.
+If the first requested time was never reached, both contain zero samples.
+Check `status` for success (0), step underflow (-1), an exhausted attempt
+budget (-2) or a non-finite state or derivative (-3). Exceptions raised
+by the callback propagate to the caller.
 
 ### Fixed-sample rules for discrete data
 
@@ -944,15 +974,13 @@ point `root` (no separately-callable `newton`/`broyden1` function at this
 level - the scalar `newton` already has that name, and the multivariate
 solvers are only reachable through `root`).
 
-For `method="newton"`, whether `root[dtype](f, x0)` or `root[dtype](f, jac, x0)`
-is chosen matters for cost, not just convenience: every Newton iteration
-needs a Jacobian, and without one, `root` estimates it with
-`scijo.differentiate.jacobian` - `2n` extra function evaluations per
-iteration, for an `n`-dimensional problem. Supplying `jac` replaces that
-with one direct call. `f` and `jac(x)` are checked for shape at runtime:
-`f(x0)` must be the same length as `x0` (raises `Error` immediately if
-not, rather than trying to solve a non-square Jacobian), and `jac(x)` is
-expected to return an `(n, n)` matrix.
+A numerical Newton Jacobian in `n` dimensions costs `1 + 2n` residual
+calls, one at the base point and two per column. These count toward
+`nfev`, in addition to the initial residual and trial evaluations.
+`njev` counts Jacobians. Supplying `jac` replaces the numerical probes
+with a single analytic Jacobian call that increments only `njev`.
+The residual must match the length of `x0` and the Jacobian must have
+shape `(n, n)`.
 
 `method="broyden1"` (Broyden's "good" method) sidesteps the Jacobian
 question entirely: it maintains a running `n x n` approximation of the
@@ -975,7 +1003,7 @@ tiny step far from a root is correctly reported as not.
 
 `root` returns `RootResultVector[dtype]`: `x` (the root vector), `fun`
 (the residual `f(x)` there - near-zero at a true root, informative when
-`success` is `False`), `nit`, `nfev`, `success`, `message`, and `method` -
+`success` is `False`), `nit`, `nfev`, `njev`, `success`, `message`, and `method` -
 the vector-valued counterpart of `RootResult`, printable the same way via
 `write_to`.
 
@@ -1011,7 +1039,7 @@ def main() raises:
 `minimize` mirrors `scipy.optimize.minimize`'s frontend: `f` maps
 `R^n -> R` (a scalar-valued function of several variables), and the result
 is the point where it is (locally) smallest. Like `root`, `method` is a
-compile-time, keyword-only parameter, with three supported values:
+compile-time, keyword-only parameter, with five supported values:
 
 - `"Nelder-Mead"` (the default), the derivative-free simplex method. It
   never evaluates a gradient or Hessian, only `f` itself, which makes it
@@ -1038,11 +1066,27 @@ compile-time, keyword-only parameter, with three supported values:
   gradient and line search as `"BFGS"` but O(n) memory per iteration
   instead of O(n^2), so it scales better to large `n` at the cost of
   usually needing more iterations to reach the same tolerance.
+- `"Powell"` uses derivative-free line searches along a set of directions.
+- `"L-BFGS-B"` uses limited-memory quasi-Newton updates and a projected
+  gradient. Its finite-difference probes stay inside the supplied bounds.
+
+Only Powell and L-BFGS-B accept `bounds=(lo, hi)`. Both endpoints must
+be finite vectors matching `x0`, with `lo[i] <= hi[i]`. Equal endpoints
+fix a coordinate. Other methods reject bounds before calling the objective.
 
 `minimize` returns `OptimizeResultVector[dtype]`: `x` (the minimizer),
 `fun` (the objective value there), `nit`, `nfev`, `success`, `message`, and
 `method` - the vector-valued counterpart of `OptimizeResult`, printable the
 same way via `write_to`.
+
+### Nonlinear least squares
+
+`least_squares` uses a numerical Jacobian and the same `nfev` and
+`njev` convention as vector Newton. Rejected trial evaluations count
+toward `nfev`. A stalled solve, a non-finite cost or an unusable linear
+step returns an unsuccessful result with a diagnostic in `message`.
+Inspect `success` before using the estimate. `curve_fit` returns the
+same result type.
 
 ---
 

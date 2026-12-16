@@ -37,7 +37,7 @@ Numerical integration with adaptive algorithms:
   - `method="qng"` - non-adaptive Gauss-Kronrod-Patterson (10, 21, 43, 87 point rules)
   - `method="qag"` - adaptive Gauss-Kronrod with configurable rule (`qag_rule=`)
   - `method="qags"` - adaptive + Wynn epsilon extrapolation
-  - Rule constants: `QAG_GK15`, `QAG_GK21` (default), `QAG_GK31`, `QAG_GK41`, `QAG_GK51`, `QAG_GK61`
+  - QAG and QAGS use the exact point count selected by `QAG_GK15`, `QAG_GK21` (default), `QAG_GK31`, `QAG_GK41`, `QAG_GK51`, `QAG_GK61`
 - **`fixed_quad`**: Fixed-order Gauss-Legendre quadrature (no adaptivity, no error estimate)
 - **`dblquad`** / **`tplquad`**: Double/triple integrals over regions bounded by functions of the outer variable(s)
 - **`nquad`**: Integral of an N-variable function over a hyperrectangle (constant bounds)
@@ -46,7 +46,7 @@ Numerical integration with adaptive algorithms:
 - **`simpson`**: Simpson's rule for discrete data
 - **`romb`**: Romberg integration with Richardson extrapolation
 - **`solve_ivp`**: Initial value problem solver (`method="RK45"`, Dormand-Prince),
-  with adaptive step-size control, `t_eval` support, and `first_step`/`max_step`
+  with adaptive step-size control, `t_eval` support, and partial trajectories on failure
 
 ### Interpolation (`scijo.interpolate`)
 1D data interpolation:

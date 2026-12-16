@@ -11,6 +11,7 @@ finite-difference or analytic Jacobian) and Broyden's method.
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
+from std.math import isfinite
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
@@ -21,7 +22,11 @@ from numojo.routines.creation import zeros
 from scijo.differentiate.jacob import jacobian
 from scijo.linalg.norms import norm
 from scijo.linalg.solving import solve
-from scijo.optimize.utility import RootResultVector
+from scijo.optimize.utility import (
+    RootResultVector,
+    _validate_vector_options,
+    _all_finite,
+)
 
 
 def root[
@@ -75,12 +80,23 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If `f(x0)` is not the same length as `x0`.
+        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
         Error: If an unsupported method is requested.
     """
     comptime if method == "newton":
-        return _newton_fd[dtype](f, x0, args, atol, rtol, maxiter, fd_step)
+        _validate_vector_options["root"](x0, atol, rtol, maxiter, fd_step)
+
+        def numerical(
+            x: NDArray[dtype], params: Optional[List[Scalar[dtype]]]
+        ) raises {f, fd_step} -> NDArray[dtype]:
+            return jacobian[dtype](f, x, params, step=fd_step)
+
+        # jacobian evaluates the base point and two perturbations per column.
+        return _newton[dtype](
+            f, numerical, x0, args, atol, rtol, maxiter, 1 + 2 * len(x0)
+        )
     elif method == "broyden1":
+        _validate_vector_options["root"](x0, atol, rtol, maxiter)
         return _broyden1[dtype](f, x0, args, atol, rtol, maxiter)
     else:
         raise Error("Scijo [root]: Unsupported method: " + String(method))
@@ -126,11 +142,12 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If `f(x0)` is not the same length as `x0`.
+        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
         Error: If an unsupported method is requested.
     """
     comptime if method == "newton":
-        return _newton_jac[dtype](f, jac, x0, args, atol, rtol, maxiter)
+        _validate_vector_options["root"](x0, atol, rtol, maxiter)
+        return _newton[dtype](f, jac, x0, args, atol, rtol, maxiter, 0)
     else:
         raise Error("Scijo [root]: Unsupported method: " + String(method))
 
@@ -174,7 +191,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If `f(x0)` is not the same length as `x0`.
+        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
         Error: If an unsupported method is requested.
     """
 
@@ -233,7 +250,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If `f(x0)` is not the same length as `x0`.
+        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
         Error: If an unsupported method is requested.
     """
 
@@ -257,67 +274,14 @@ def root[
     )
 
 
-def _newton_fd[
-    dtype: DType,
-    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
-        dtype
-    ],
-](
-    f: F,
-    x0: NDArray[dtype],
-    args: Optional[List[Scalar[dtype]]],
-    atol: Scalar[dtype],
-    rtol: Scalar[dtype],
-    maxiter: Int,
-    fd_step: Scalar[dtype],
-) raises -> RootResultVector[dtype] where dtype.is_floating_point():
-    """Multivariate Newton's method with a finite-difference Jacobian."""
-    var x = x0.copy()
-    var n = len(x)
-    var fx = f(x, args)
-    var nfev = 1
-
-    if len(fx) != n:
+def _check_residual[dtype: DType](fx: NDArray[dtype], n: Int) raises:
+    if fx.ndim != 1 or fx.size != n:
         raise Error(
-            "Scijo [root]: f(x) must return a vector of the same length as"
-            " x (got "
-            + String(len(fx))
-            + " for n="
-            + String(n)
-            + ")."
+            "SciJo [root]: f(x) must return a vector of length " + String(n)
         )
 
-    var it = 0
-    while it < maxiter:
-        if norm(fx) <= atol:
-            return RootResultVector[dtype](
-                x^, fx^, it, nfev, True, "converged", "newton"
-            )
 
-        var J = jacobian[dtype](f, x, args, step=fd_step)
-        nfev += 2 * n
-        var dx = solve(J, fx)
-        x = x - dx
-        fx = f(x, args)
-        nfev += 1
-        it += 1
-
-        if norm(dx) <= rtol * (norm(x) + atol):
-            break
-
-    var converged = norm(fx) <= atol
-    return RootResultVector[dtype](
-        x^,
-        fx^,
-        it,
-        nfev,
-        converged,
-        "converged" if converged else "maximum iterations exceeded",
-        "newton",
-    )
-
-
-def _newton_jac[
+def _newton[
     dtype: DType,
     F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> NDArray[
         dtype
@@ -333,38 +297,51 @@ def _newton_jac[
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
     maxiter: Int,
+    calls_per_jacobian: Int,
 ) raises -> RootResultVector[dtype] where dtype.is_floating_point():
-    """Multivariate Newton's method with an analytic Jacobian."""
+    """Newton iteration shared by analytic and numerical Jacobians."""
     var x = x0.copy()
     var n = len(x)
     var fx = f(x, args)
+    _check_residual(fx, n)
     var nfev = 1
-
-    if len(fx) != n:
-        raise Error(
-            "Scijo [root]: f(x) must return a vector of the same length as"
-            " x (got "
-            + String(len(fx))
-            + " for n="
-            + String(n)
-            + ")."
-        )
-
+    var njev = 0
     var it = 0
+    var message = String("maximum iterations exceeded")
     while it < maxiter:
+        if not _all_finite(fx):
+            message = "non-finite residual"
+            break
         if norm(fx) <= atol:
-            return RootResultVector[dtype](
-                x^, fx^, it, nfev, True, "converged", "newton"
-            )
+            break
 
         var J = jac(x, args)
+        njev += 1
+        nfev += calls_per_jacobian
+        if J.ndim != 2 or J.shape[0] != n or J.shape[1] != n:
+            raise Error("SciJo [root]: expected a square Jacobian matching x0")
+        if not _all_finite(J):
+            message = "non-finite Jacobian"
+            break
         var dx = solve(J, fx)
-        x = x - dx
-        fx = f(x, args)
+        if not _all_finite(dx):
+            message = "singular Jacobian or non-finite Newton step"
+            break
+        var trial = x - dx
+        if not _all_finite(trial):
+            message = "non-finite iterate"
+            break
+        var residual = f(trial, args)
         nfev += 1
+        _check_residual(residual, n)
+        if not _all_finite(residual):
+            message = "non-finite residual"
+            break
+        x = trial^
+        fx = residual^
         it += 1
-
         if norm(dx) <= rtol * (norm(x) + atol):
+            message = "step too small (stalled)"
             break
 
     var converged = norm(fx) <= atol
@@ -374,8 +351,9 @@ def _newton_jac[
         it,
         nfev,
         converged,
-        "converged" if converged else "maximum iterations exceeded",
+        "converged" if converged else message,
         "newton",
+        njev,
     )
 
 
@@ -409,15 +387,12 @@ def _broyden1[
     var fx = f(x, args)
     var nfev = 1
 
-    if len(fx) != n:
-        raise Error(
-            "Scijo [root]: f(x) must return a vector of the same length as"
-            " x (got "
-            + String(len(fx))
-            + " for n="
-            + String(n)
-            + ")."
+    _check_residual(fx, n)
+    if not _all_finite(fx):
+        return RootResultVector[dtype](
+            x^, fx^, 0, nfev, False, "non-finite residual", "broyden1"
         )
+    var message = String("maximum iterations exceeded")
 
     var H = zeros[dtype](Shape(n, n))
     for i in range(n):
@@ -439,8 +414,15 @@ def _broyden1[
             s.store(i, val=-acc)
 
         var x_new = x + s
+        if not _all_finite(x_new):
+            message = "non-finite iterate"
+            break
         var fx_new = f(x_new, args)
         nfev += 1
+        _check_residual(fx_new, n)
+        if not _all_finite(fx_new):
+            message = "non-finite residual"
+            break
         var y = fx_new - fx
 
         # Rank-1 update: H += (s - H@y) (s^T H) / (s^T H y).
@@ -479,6 +461,7 @@ def _broyden1[
         it += 1
 
         if s_norm <= rtol * (norm(x) + atol):
+            message = "step too small (stalled)"
             break
 
     var converged = norm(fx) <= atol
@@ -488,6 +471,6 @@ def _broyden1[
         it,
         nfev,
         converged,
-        "converged" if converged else "maximum iterations exceeded",
+        "converged" if converged else message,
         "broyden1",
     )

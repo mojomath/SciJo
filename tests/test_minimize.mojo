@@ -7,6 +7,7 @@ To run: `mojo test tests/test_minimize.mojo -I .` from the project root director
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
+from std.utils.numerics import nan
 from std.testing import (
     assert_almost_equal,
     assert_equal,
@@ -279,6 +280,8 @@ def test_minimize_powell_with_bounds() raises:
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
     ) raises -> Scalar[dtype]:
+        if x.item(0) < 0 or x.item(0) > 2 or abs(x.item(1)) > 5:
+            raise Error("Objective evaluated outside its bounds")
         var a = x.item(0) - 3.0
         var b = x.item(1) + 1.0
         return a * a + b * b
@@ -346,6 +349,8 @@ def test_minimize_lbfgsb_with_bounds() raises:
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
     ) raises -> Scalar[dtype]:
+        if x.item(0) < 0 or x.item(0) > 2 or abs(x.item(1)) > 5:
+            raise Error("Objective evaluated outside its bounds")
         var a = x.item(0) - 3.0
         var b = x.item(1) + 1.0
         return a * a + b * b
@@ -380,6 +385,118 @@ def test_minimize_powell_with_args() raises:
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 0.0, atol=1e-3)
     assert_almost_equal(result.x.item(1), 0.0, atol=1e-3)
+
+
+def _unexpected_objective(x: nm.NDArray[sj.f64]) raises -> Float64:
+    raise Error("Objective evaluated before validation")
+
+
+def _check_unsupported_bounds[method: String]() raises:
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var lo = nm.fromstring[sj.f64]("[0]")
+    var hi = nm.fromstring[sj.f64]("[2]")
+    try:
+        _ = minimize[sj.f64, method=method](
+            _unexpected_objective, x0, bounds=(lo^, hi^)
+        )
+    except e:
+        assert_true(method + " does not support bounds" in String(e))
+        return
+    raise Error("Expected unsupported bounds to raise")
+
+
+def test_minimize_unsupported_bounds() raises:
+    _check_unsupported_bounds["BFGS"]()
+    _check_unsupported_bounds["CG"]()
+    _check_unsupported_bounds["Nelder-Mead"]()
+
+
+def test_minimize_invalid_options_before_objective() raises:
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var expected: List[String] = [
+        "maxiter",
+        "xatol",
+        "fatol",
+        "gtol",
+        "fd_step",
+        "initial_step",
+        "bounds must match",
+        "lo <= hi",
+        "x0",
+    ]
+    for i in range(len(expected)):
+        try:
+            if i == 0:
+                _ = minimize[sj.f64](_unexpected_objective, x0, maxiter=-1)
+            elif i == 1:
+                _ = minimize[sj.f64](_unexpected_objective, x0, xatol=-1)
+            elif i == 2:
+                _ = minimize[sj.f64, method="Powell"](
+                    _unexpected_objective, x0, fatol=nan[sj.f64]()
+                )
+            elif i == 3:
+                _ = minimize[sj.f64, method="BFGS"](
+                    _unexpected_objective, x0, gtol=-1
+                )
+            elif i == 4:
+                _ = minimize[sj.f64, method="CG"](
+                    _unexpected_objective, x0, fd_step=0
+                )
+            elif i == 5:
+                _ = minimize[sj.f64](_unexpected_objective, x0, initial_step=0)
+            elif i == 6:
+                var lo = nm.fromstring[sj.f64]("[0, 0]")
+                _ = minimize[sj.f64, method="L-BFGS-B"](
+                    _unexpected_objective, x0, bounds=(lo^, x0.copy())
+                )
+            elif i == 7:
+                var hi = nm.fromstring[sj.f64]("[0]")
+                _ = minimize[sj.f64, method="Powell"](
+                    _unexpected_objective, x0, bounds=(x0.copy(), hi^)
+                )
+            else:
+                var matrix = nm.fromstring[sj.f64]("[[1, 2]]")
+                _ = minimize[sj.f64](_unexpected_objective, matrix)
+        except e:
+            assert_true(expected[i] in String(e))
+            continue
+        raise Error("Expected invalid " + expected[i])
+
+
+def _check_nonfinite[method: String]() raises:
+    def invalid(x: nm.NDArray[sj.f64]) raises -> Float64:
+        return nan[sj.f64]()
+
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var result = minimize[sj.f64, method=method](invalid, x0)
+    assert_equal(result.success, False)
+    assert_true("non-finite" in result.message)
+    assert_equal(result.nit, 0)
+    assert_equal(result.nfev, 1)
+
+
+def test_minimize_nonfinite_objective() raises:
+    _check_nonfinite["Nelder-Mead"]()
+    _check_nonfinite["Powell"]()
+    _check_nonfinite["BFGS"]()
+    _check_nonfinite["CG"]()
+    _check_nonfinite["L-BFGS-B"]()
+
+
+def test_minimize_failed_line_search() raises:
+    # The asymmetric jump gives a nonzero finite difference at the minimum.
+    def jump(x: nm.NDArray[sj.f64]) raises -> Float64:
+        if x.item(0) == 0:
+            return 0
+        return 1 if x.item(0) < 0 else 2
+
+    var x0 = nm.fromstring[sj.f64]("[0]")
+    var result = minimize[sj.f64, method="BFGS"](jump, x0)
+    assert_equal(result.success, False)
+    assert_equal(result.message, "line search stalled")
+    assert_equal(result.nit, 0)
+    assert_equal(result.x.item(0), Float64(0))
+    assert_equal(result.fun, Float64(0))
 
 
 def main() raises:

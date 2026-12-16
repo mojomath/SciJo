@@ -6,6 +6,11 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- QNG reports unmet tolerance with `ier=7`. Code 1 now describes an
+  adaptive subdivision limit. Invalid quadrature selectors fail at compile
+  time. `minimize` rejects bounds for methods other than Powell and L-BFGS-B.
+- Vector roots and least squares expose `njev` and count all residual calls
+  in `nfev`, including numerical Jacobian base evaluations.
 - **Breaking change for differentiation**. `derivative` returns
   `DerivativeResult` in place of `DiffResult`. Use `success()`, `message()`
   and `info` for diagnostics. The optional `error` retains the last measured
@@ -25,6 +30,13 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   See [Passing a function to SciJo](MANUAL.md#passing-a-function-to-scijo).
 
 ### Fixed
+- Use the requested 31-, 41-, 51- or 61-point Gauss–Kronrod rule. Correct
+  two quadrature weights and keep QAGS extrapolation separate from the
+  subdivision error sum.
+- Count rejected RK45 attempts against the step budget and return only
+  reached samples on failure. Status -3 identifies non-finite stages.
+- Distinguish stalled iterations and non-finite evaluations from exhausted
+  budgets. Keep bounded finite-difference probes inside the box.
 - Correct the sign of first-order backward derivatives. One-sided methods
   now default to their highest supported order (6). Central differences
   keep order 8.
