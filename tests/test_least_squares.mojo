@@ -33,7 +33,7 @@ def test_least_squares_linear_overdetermined() raises:
         dtype: DType
     ](
         params: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var xdata = nm.fromstring[dtype]("[0, 1, 2, 3, 4]")
         var ydata = nm.fromstring[dtype]("[1, 3, 5, 7, 9]")
         var a = params.item(0)
@@ -41,7 +41,9 @@ def test_least_squares_linear_overdetermined() raises:
         return a * xdata + b - ydata
 
     var p0 = nm.fromstring[sj.f64]("[1, 1]")
-    var result = least_squares[sj.f64, residual](p0, atol=1e-12, rtol=1e-12)
+    var result = least_squares[sj.f64](
+        residual[sj.f64], p0, atol=1e-12, rtol=1e-12
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-6)
     assert_almost_equal(result.x.item(1), 1.0, atol=1e-6)
@@ -56,7 +58,7 @@ def test_least_squares_nonlinear_exponential() raises:
         dtype: DType
     ](
         params: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype] where dtype.is_floating_point():
+    ) raises -> nm.NDArray[dtype] where dtype.is_floating_point():
         var xdata = nm.fromstring[dtype]("[0, 1, 2, 3, 4, 5]")
         var a = params.item(0)
         var b = params.item(1)
@@ -65,8 +67,8 @@ def test_least_squares_nonlinear_exponential() raises:
         return pred - ydata
 
     var p0 = nm.fromstring[sj.f64]("[1, 1]")
-    var result = least_squares[sj.f64, residual](
-        p0, atol=1e-10, rtol=1e-12, maxiter=200
+    var result = least_squares[sj.f64](
+        residual[sj.f64], p0, atol=1e-10, rtol=1e-12, maxiter=200
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-4)
@@ -79,13 +81,15 @@ def test_least_squares_args_free_overload() raises:
 
     def residual[
         dtype: DType
-    ](params: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+    ](params: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         var xdata = nm.fromstring[dtype]("[0, 1, 2, 3]")
         var ydata = nm.fromstring[dtype]("[1, 3, 5, 7]")
         return params.item(0) * xdata + params.item(1) - ydata
 
     var p0 = nm.fromstring[sj.f64]("[1, 1]")
-    var result = least_squares[sj.f64, residual](p0, atol=1e-12, rtol=1e-12)
+    var result = least_squares[sj.f64](
+        residual[sj.f64], p0, atol=1e-12, rtol=1e-12
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-6)
     assert_almost_equal(result.x.item(1), 1.0, atol=1e-6)
@@ -98,13 +102,13 @@ def test_least_squares_unsupported_method_raises() raises:
         dtype: DType
     ](
         params: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         return params.copy()
 
     var p0 = nm.fromstring[sj.f64]("[1, 1]")
     var raised = False
     try:
-        _ = least_squares[sj.f64, residual, method="trf"](p0)
+        _ = least_squares[sj.f64, method="trf"](residual[sj.f64], p0)
     except:
         raised = True
     assert_equal(raised, True)
@@ -115,17 +119,17 @@ def test_curve_fit_line() raises:
 
     def line[
         dtype: DType
-    ](
-        xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ](xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]) raises -> nm.NDArray[
+        dtype
+    ]:
         return params.item(0) * xdata + params.item(1)
 
     var xdata = nm.fromstring[sj.f64]("[0, 1, 2, 3, 4]")
     var ydata = nm.fromstring[sj.f64]("[1, 3, 5, 7, 9]")
     var p0 = nm.fromstring[sj.f64]("[1, 1]")
 
-    var result = curve_fit[sj.f64, line](
-        xdata, ydata, p0, atol=1e-12, rtol=1e-12
+    var result = curve_fit[sj.f64](
+        line[sj.f64], xdata, ydata, p0, atol=1e-12, rtol=1e-12
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-6)
@@ -137,9 +141,9 @@ def test_curve_fit_quadratic() raises:
 
     def quad[
         dtype: DType
-    ](
-        xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ](xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]) raises -> nm.NDArray[
+        dtype
+    ]:
         var a = params.item(0)
         var b = params.item(1)
         var c = params.item(2)
@@ -149,8 +153,8 @@ def test_curve_fit_quadratic() raises:
     var ydata = nm.fromstring[sj.f64]("[9, 4, 1, 0, 1, 4]")
     var p0 = nm.fromstring[sj.f64]("[1, 1, 1]")
 
-    var result = curve_fit[sj.f64, quad](
-        xdata, ydata, p0, atol=1e-12, rtol=1e-12, maxiter=200
+    var result = curve_fit[sj.f64](
+        quad[sj.f64], xdata, ydata, p0, atol=1e-12, rtol=1e-12, maxiter=200
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-5)

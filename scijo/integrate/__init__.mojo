@@ -32,19 +32,20 @@ QAG Rule Constants (use as `qag_rule=` when `method="qag"`)
 Examples
 --------
     ```mojo
-    from scijo.integrate import quad, trapezoid, QAG_GK61
+    import numojo as nm
+    from scijo.integrate import quad, solve_ivp, QAG_GK61
     from scijo.prelude import *
 
-    def integrand[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
+    def integrand(x: Float64) -> Float64:
         return x * x
 
-    var result = quad[f64, integrand](0.0, 1.0, None)
-    var result_hi = quad[f64, integrand, method="qag", qag_rule=QAG_GK61](0.0, 1.0, None)
+    var result = quad[f64](integrand, 0.0, 1.0)
+    var result_hi = quad[f64, method="qag", qag_rule=QAG_GK61](integrand, 0.0, 1.0)
 
-    def decay[dtype: DType](t: Scalar[dtype], y: NDArray[dtype]) raises -> NDArray[dtype]:
+    def decay(t: Float64, y: nm.NDArray[f64]) raises -> nm.NDArray[f64]:
         return y * (-1.0)
 
-    var ivp_result = solve_ivp[f64, decay]((0.0, 1.0), nm.fromstring[f64]("[1.0]"))
+    var ivp_result = solve_ivp[f64](decay, (0.0, 1.0), nm.fromstring[f64]("[1.0]"))
     ```
 """
 

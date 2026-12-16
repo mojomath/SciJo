@@ -38,13 +38,13 @@ def test_root_linear_system() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
         var b = nm.fromstring[dtype]("[9, 8]")
         return matmul(A, x) - b
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
-    var result = root[sj.f64, f](x0, atol=1e-10, rtol=1e-12)
+    var result = root[sj.f64](f[sj.f64], x0, atol=1e-10, rtol=1e-12)
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-8)
     assert_almost_equal(result.x.item(1), 3.0, atol=1e-8)
@@ -58,14 +58,14 @@ def test_root_nonlinear_system() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var out = nm.zeros[dtype](nm.Shape(2))
         out.store(0, x.item(0) * x.item(0) + x.item(1) * x.item(1) - 4.0)
         out.store(1, x.item(0) * x.item(1) - 1.0)
         return out^
 
     var x0 = nm.fromstring[sj.f64]("[1.5, 1.0]")
-    var result = root[sj.f64, f](x0, atol=1e-10, rtol=1e-12)
+    var result = root[sj.f64](f[sj.f64], x0, atol=1e-10, rtol=1e-12)
     assert_equal(result.success, True)
     # Check the residual, rather than a specific root (there are 4 by symmetry).
     assert_almost_equal(result.fun.item(0), 0.0, atol=1e-6)
@@ -79,7 +79,7 @@ def test_root_with_analytic_jacobian() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
         var b = nm.fromstring[dtype]("[9, 8]")
         return matmul(A, x) - b
@@ -88,11 +88,13 @@ def test_root_with_analytic_jacobian() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         return nm.fromstring[dtype]("[[3, 1], [1, 2]]")
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
-    var result = root[sj.f64, f, jac](x0, atol=1e-10, rtol=1e-12)
+    var result = root[sj.f64](
+        f[sj.f64], jac[sj.f64], x0, atol=1e-10, rtol=1e-12
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-8)
     assert_almost_equal(result.x.item(1), 3.0, atol=1e-8)
@@ -109,13 +111,15 @@ def test_root_broyden_linear_system() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
         var b = nm.fromstring[dtype]("[9, 8]")
         return matmul(A, x) - b
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
-    var result = root[sj.f64, f, method="broyden1"](x0, atol=1e-10, rtol=1e-12)
+    var result = root[sj.f64, method="broyden1"](
+        f[sj.f64], x0, atol=1e-10, rtol=1e-12
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 2.0, atol=1e-6)
     assert_almost_equal(result.x.item(1), 3.0, atol=1e-6)
@@ -132,15 +136,15 @@ def test_root_broyden_nonlinear_system() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var out = nm.zeros[dtype](nm.Shape(2))
         out.store(0, x.item(0) * x.item(0) + x.item(1) * x.item(1) - 4.0)
         out.store(1, x.item(0) * x.item(1) - 1.0)
         return out^
 
     var x0 = nm.fromstring[sj.f64]("[1.5, 1.0]")
-    var result = root[sj.f64, f, method="broyden1"](
-        x0, atol=1e-10, rtol=1e-12, maxiter=200
+    var result = root[sj.f64, method="broyden1"](
+        f[sj.f64], x0, atol=1e-10, rtol=1e-12, maxiter=200
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.fun.item(0), 0.0, atol=1e-6)
@@ -170,13 +174,15 @@ def test_root_broyden_matches_scipy() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
         var b = nm.fromstring[dtype]("[9, 8]")
         return matmul(A, x) - b
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
-    var result = root[sj.f64, f, method="broyden1"](x0, atol=1e-10, rtol=1e-12)
+    var result = root[sj.f64, method="broyden1"](
+        f[sj.f64], x0, atol=1e-10, rtol=1e-12
+    )
     assert_equal(result.success, True)
 
     # scipy.optimize.root needs a Python-callable objective; a Mojo closure
@@ -213,13 +219,13 @@ def test_root_broyden_shape_mismatch_raises() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         return nm.zeros[dtype](nm.Shape(3))
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
     var raised = False
     try:
-        _ = root[sj.f64, f, method="broyden1"](x0)
+        _ = root[sj.f64, method="broyden1"](f[sj.f64], x0)
     except:
         raised = True
     assert_equal(raised, True)
@@ -232,13 +238,13 @@ def test_root_shape_mismatch_raises() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         return nm.zeros[dtype](nm.Shape(3))
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
     var raised = False
     try:
-        _ = root[sj.f64, f](x0)
+        _ = root[sj.f64](f[sj.f64], x0)
     except:
         raised = True
     assert_equal(raised, True)

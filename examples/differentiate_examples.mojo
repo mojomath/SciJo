@@ -38,7 +38,7 @@ def main() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def parabola[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def parabola[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x + 2.0 * x + 1.0
 
 
@@ -48,26 +48,24 @@ def first_derivative() raises:
     print("=" * 80)
 
     # f'(1) should be 2*1 + 2 = 4
-    var res = derivative[f64, parabola](x0=1.0)
-    print("derivative[f64, parabola](x0=1.0):")
+    var res = derivative[f64](parabola[f64], x0=1.0)
+    print("derivative[f64](parabola[f64], x0=1.0):")
     print("  df      =", res.df)
     print("  success =", res.success)
     print("  nit     =", res.nit)
     print("  nfev    =", res.nfev)
 
     # A reusable, module-level function that reads extra coefficients from
-    # `args` instead of capturing them - see the `args`-taking overload of
+    # `args` for each call. See the `args`-taking overload of
     # `derivative` in the manual.
     var args: List[Scalar[f64]] = [3.0]
-    var res_args = derivative[f64, scaled_parabola](x0=1.0, args=args^)
+    var res_args = derivative[f64](scaled_parabola[f64], x0=1.0, args=args^)
     print("With args=[3.0] (f(x) = 3*x^2):", res_args.df)  # 3*2*1 = 6
 
 
 def scaled_parabola[
     dtype: DType
-](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) capturing -> Scalar[
-    dtype
-]:
+](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
     var a = args.value()[0]
     return a * x * x
 
@@ -80,10 +78,14 @@ def step_direction_variants() raises:
 
     # step_direction is a compile-time, keyword-only parameter: 0 = central
     # (default), 1 = forward, -1 = backward.
-    var res_fwd = derivative[f64, parabola, step_direction=1](x0=0.0, order=4)
+    var res_fwd = derivative[f64, step_direction=1](
+        parabola[f64], x0=0.0, order=4
+    )
     print("Forward differences at x0=0:  ", res_fwd.df)  # 2*0 + 2 = 2
 
-    var res_bwd = derivative[f64, parabola, step_direction=-1](x0=5.0, order=4)
+    var res_bwd = derivative[f64, step_direction=-1](
+        parabola[f64], x0=5.0, order=4
+    )
     print("Backward differences at x0=5: ", res_bwd.df)  # 2*5 + 2 = 12
 
 
@@ -92,9 +94,7 @@ def step_direction_variants() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def vector_square[
-    dtype: DType
-](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+def vector_square[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
     return x * x
 
 
@@ -105,7 +105,7 @@ def jacobian_example() raises:
     print("=" * 80)
 
     var x = nm.array[f64]([1.0, 2.0], [2])
-    var J = jacobian[f64, vector_square](x)
+    var J = jacobian[f64](vector_square[f64], x)
     print("jacobian(f(x)=x*x) at [1, 2] (diagonal should be ~[2, 4]):")
     print(J)
 
@@ -115,9 +115,7 @@ def jacobian_example() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def sum_of_squares[
-    dtype: DType
-](x: NDArray[dtype]) capturing raises -> Scalar[dtype]:
+def sum_of_squares[dtype: DType](x: NDArray[dtype]) raises -> Scalar[dtype]:
     return x.item(0) * x.item(0) + x.item(1) * x.item(1)
 
 
@@ -128,7 +126,7 @@ def hessian_example() raises:
     print("=" * 80)
 
     var x = nm.array[f64]([1.0, 2.0], [2])
-    var H = hessian[f64, sum_of_squares](x)
+    var H = hessian[f64](sum_of_squares[f64], x)
     print("hessian(g(x,y)=x^2+y^2) at [1, 2] (should be ~[[2, 0], [0, 2]]):")
     print(H)
 
@@ -138,9 +136,7 @@ def hessian_example() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def sum_and_product[
-    dtype: DType
-](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+def sum_and_product[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
     var out = nm.zeros[dtype](nm.Shape(2))
     out.store(0, val=x.item(0) * x.item(0) + x.item(1) * x.item(1))
     out.store(1, val=x.item(0) * x.item(1))
@@ -154,6 +150,6 @@ def hessian_vector_valued_example() raises:
     print("=" * 80)
 
     var x = nm.array[f64]([1.0, 1.0], [2])
-    var H = hessian[f64, sum_and_product](x)
+    var H = hessian[f64](sum_and_product[f64], x)
     print("shape (2, 2, 2): H[0] ~ [[2,0],[0,2]], H[1] ~ [[0,1],[1,0]]:")
     print(H)

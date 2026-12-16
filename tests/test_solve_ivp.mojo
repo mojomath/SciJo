@@ -26,19 +26,37 @@ def test_exponential_decay() raises:
         t: Scalar[dtype],
         y: nm.NDArray[dtype],
         args: Optional[List[Scalar[dtype]]],
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         var k = args.value()[0]
         return y * (-k)
 
     var y0 = nm.fromstring[sj.f64]("[2.0]")
     var k_args: List[Scalar[sj.f64]] = [3.0]
-    var result = solve_ivp[sj.f64, decay](
-        (0.0, 1.0), y0, args=k_args^, atol=1e-10, rtol=1e-10
+    var result = solve_ivp[sj.f64](
+        decay[sj.f64], (0.0, 1.0), y0, args=k_args^, atol=1e-10, rtol=1e-10
     )
     assert_true(result.success)
     var n_last = result.t.shape[0] - 1
     assert_almost_equal(result.t.item(n_last), 1.0, atol=1e-10)
     assert_almost_equal(result.y.item(0, n_last), 2.0 * exp(-3.0), atol=1e-6)
+
+
+def test_captured_decay_rate() raises:
+    var rate = Float64(2.0)
+
+    def decay(
+        t: Float64, y: nm.NDArray[sj.f64]
+    ) raises {rate} -> nm.NDArray[sj.f64]:
+        return y * (-rate)
+
+    var y0 = nm.fromstring[sj.f64]("[1.0]")
+    var result = solve_ivp[sj.f64](
+        decay, (0.0, 1.0), y0, atol=1e-10, rtol=1e-10
+    )
+    assert_true(result.success)
+    assert_almost_equal(
+        result.y.item(0, len(result.t) - 1), exp(-2.0), atol=1e-6
+    )
 
 
 def test_shm_energy_conserved() raises:
@@ -48,9 +66,7 @@ def test_shm_energy_conserved() raises:
 
     def shm[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         var out = nm.zeros[dtype](nm.Shape(2))
         out.store(0, val=y.load(1))
         out.store(1, val=-y.load(0))
@@ -58,8 +74,8 @@ def test_shm_energy_conserved() raises:
 
     var y0 = nm.fromstring[sj.f64]("[1.0, 0.0]")
     var t_eval = nm.fromstring[sj.f64]("[0.5, 1.0, 1.5, 2.0]")
-    var result = solve_ivp[sj.f64, shm](
-        (0.0, 2.0), y0, t_eval=t_eval^, atol=1e-10, rtol=1e-10
+    var result = solve_ivp[sj.f64](
+        shm[sj.f64], (0.0, 2.0), y0, t_eval=t_eval^, atol=1e-10, rtol=1e-10
     )
     assert_true(result.success)
 
@@ -79,17 +95,15 @@ def test_linear_system() raises:
 
     def linsys[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         var out = nm.zeros[dtype](nm.Shape(2))
         out.store(0, val=-y.load(0))
         out.store(1, val=-2.0 * y.load(1))
         return out^
 
     var y0 = nm.fromstring[sj.f64]("[1.0, 1.0]")
-    var result = solve_ivp[sj.f64, linsys](
-        (0.0, 1.0), y0, atol=1e-10, rtol=1e-10
+    var result = solve_ivp[sj.f64](
+        linsys[sj.f64], (0.0, 1.0), y0, atol=1e-10, rtol=1e-10
     )
     assert_true(result.success)
     var n_last = result.t.shape[0] - 1
@@ -104,14 +118,12 @@ def test_fast_decay_converges_despite_rejections() raises:
 
     def fast_decay[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         return y * (-50.0)
 
     var y0 = nm.fromstring[sj.f64]("[1.0]")
-    var result = solve_ivp[sj.f64, fast_decay](
-        (0.0, 1.0), y0, atol=1e-12, rtol=1e-10
+    var result = solve_ivp[sj.f64](
+        fast_decay[sj.f64], (0.0, 1.0), y0, atol=1e-12, rtol=1e-10
     )
     assert_true(result.success)
     assert_true(result.nsteps > 1, "Expected more than one step")
@@ -125,15 +137,13 @@ def test_t_eval_interpolation() raises:
 
     def decay[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         return y * (-1.0)
 
     var y0 = nm.fromstring[sj.f64]("[1.0]")
     var t_eval = nm.fromstring[sj.f64]("[0.3, 0.7, 1.1, 1.5]")
-    var result = solve_ivp[sj.f64, decay](
-        (0.0, 2.0), y0, t_eval=t_eval^, atol=1e-10, rtol=1e-10
+    var result = solve_ivp[sj.f64](
+        decay[sj.f64], (0.0, 2.0), y0, t_eval=t_eval^, atol=1e-10, rtol=1e-10
     )
     assert_true(result.success)
     assert_true(result.t.shape[0] == 4)
@@ -149,14 +159,12 @@ def test_first_step_and_max_step_respected() raises:
 
     def decay[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         return y * (-1.0)
 
     var y0 = nm.fromstring[sj.f64]("[1.0]")
-    var result = solve_ivp[sj.f64, decay](
-        (0.0, 1.0), y0, first_step=0.01, max_step=0.05
+    var result = solve_ivp[sj.f64](
+        decay[sj.f64], (0.0, 1.0), y0, first_step=0.01, max_step=0.05
     )
     assert_true(result.success)
 
@@ -174,15 +182,13 @@ def test_unsupported_method_raises() raises:
 
     def decay[
         dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) capturing raises -> nm.NDArray[
-        dtype
-    ]:
+    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         return y * (-1.0)
 
     var y0 = nm.fromstring[sj.f64]("[1.0]")
     var raised = False
     try:
-        _ = solve_ivp[sj.f64, decay, method="RK23"]((0.0, 1.0), y0)
+        _ = solve_ivp[sj.f64, method="RK23"](decay[sj.f64], (0.0, 1.0), y0)
     except:
         raised = True
     assert_true(raised, "Should raise error for an unsupported method")

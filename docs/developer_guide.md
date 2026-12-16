@@ -168,10 +168,10 @@ Follow the [Mojo docstring style guide](https://docs.modular.com/mojo/manual/doc
 ### Function docstring example
 
 ```mojo
-fn derivative[
+def derivative[
     dtype: DType,
-    func: fn[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype],
-](x0: Scalar[dtype], order: Int = 8) raises -> DiffResult[dtype]:
+    F: def(Scalar[dtype]) -> Scalar[dtype],
+](func: F, x0: Scalar[dtype], order: Int = 8) raises -> DiffResult[dtype]:
     """Computes the first derivative of a scalar function using finite differences.
 
     Provides a unified interface for computing first-order derivatives using
@@ -179,9 +179,10 @@ fn derivative[
 
     Parameters:
         dtype: The floating-point data type.
-        func: Function to differentiate.
+        F: Inferred callable type of `func`.
 
     Args:
+        func: Function to differentiate.
         x0: Point at which to evaluate the derivative.
         order: Accuracy order for finite differences.
 

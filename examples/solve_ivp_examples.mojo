@@ -36,9 +36,7 @@ def main() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def decay[
-    dtype: DType
-](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
+def decay(t: Float64, y: nm.NDArray[f64]) raises -> nm.NDArray[f64]:
     return y * (-1.0)
 
 
@@ -48,7 +46,7 @@ def exponential_decay() raises:
     print("=" * 80)
 
     var y0 = nm.fromstring[f64]("[1.0]")
-    var result = solve_ivp[f64, decay]((0.0, 2.0), y0)
+    var result = solve_ivp[f64](decay, (0.0, 2.0), y0)
 
     var n_last = result.t.shape[0] - 1
     print("steps taken      =", result.nsteps)
@@ -68,10 +66,8 @@ def exponential_decay() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def shm[
-    dtype: DType
-](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
-    var out = nm.zeros[dtype](nm.Shape(2))
+def shm(t: Float64, y: nm.NDArray[f64]) raises -> nm.NDArray[f64]:
+    var out = nm.zeros[f64](nm.Shape(2))
     out.store(0, val=y.load(1))
     out.store(1, val=-y.load(0))
     return out^
@@ -84,7 +80,7 @@ def simple_harmonic_motion() raises:
 
     var y0 = nm.fromstring[f64]("[1.0, 0.0]")
     var t_eval = nm.fromstring[f64]("[0.5, 1.0, 1.5, 2.0]")
-    var result = solve_ivp[f64, shm]((0.0, 2.0), y0, t_eval=t_eval^)
+    var result = solve_ivp[f64](shm, (0.0, 2.0), y0, t_eval=t_eval^)
 
     for j in range(result.t.shape[0]):
         var t = result.t.item(j)

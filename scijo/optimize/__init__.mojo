@@ -26,12 +26,13 @@ Available Functions
 Examples
 --------
     ```mojo
-    from scijo.optimize import root_scalar, minimize_scalar
+    from scijo import f64
+    from scijo.optimize import root_scalar
 
-    def f[dtype: DType](x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]) -> Scalar[dtype]:
+    def f(x: Float64) -> Float64:
         return x * x - 2
 
-    var root_result = root_scalar[f64, f](bracket=(1.0, 2.0), method="bisect")
+    var root_result = root_scalar[f64, method="bisect"](f, bracket=(1.0, 2.0))
     ```
 """
 

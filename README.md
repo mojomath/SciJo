@@ -106,7 +106,7 @@ minimization:
   - **`secant`**: Secant method (derivative-free)
   - **`brent`**: Brent's bracketed method
 - **`root`**: Multi-dimensional root finding (`f: R^n -> R^n`)
-  - `method="newton"` (default): finite-difference Jacobian, or supply an analytic one: `root[f64, f, jac](x0)`
+  - `method="newton"` (default): finite-difference Jacobian, or supply an analytic one: `root[f64](f[f64], jac[f64], x0)`
   - `method="broyden1"`: Broyden's quasi-Newton method, derivative-free (never forms a Jacobian)
 - **`minimize_scalar`**: Scalar function minimization
   - Brent's method, golden section search, bounded minimization
@@ -161,6 +161,7 @@ Basic 1-D signal-processing tools:
 
 | SciJo  | Mojo      | NuMojo  |
 |--------|-----------|---------|
+| Development | `1.3.0.dev2026120805` | [nightly_package_pins](https://github.com/shivasankarka/NuMojo/tree/nightly_package_pins) |
 | v0.4.0 | `>=1.2.0` | v0.12.0 |
 | v0.3.0 | `>=1.1.0` | v0.11.0 |
 
@@ -215,13 +216,17 @@ SciJo v0.4.0 requires Mojo 1.2 and NuMojo 0.12.
 # Clone and build
 git clone https://github.com/mojomath/SciJo.git
 cd SciJo
-pixi run package   # mojo precompile scijo && cp scijo.mojoc tests/
+pixi run --environment default package   # mojo precompile scijo && cp scijo.mojoc tests/
 
 # Point your program at the precompiled package
-mojo run -I /path/to/SciJo -I /path/to/SciJo/tests my_program.mojo
+pixi run --environment default mojo run -I . my_program.mojo
 ```
 
 ## Quick Start
+
+These examples use the development API. Pass callbacks as the first argument,
+for example `derivative[f64](f[f64], x)`. For v0.4.0, see the
+[release examples](https://github.com/mojomath/SciJo/tree/v0.4.0/examples).
 
 ### Numerical Differentiation
 ```mojo
@@ -230,11 +235,12 @@ from scijo.prelude import *
 
 def simple_function[
     dtype: DType
-](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+](x: Scalar[dtype]) -> Scalar[dtype]:
     return 2.0 * x * x + 2.0 * x + 1.0
 
 def main() raises:
-    var result = derivative[f64, simple_function, step_direction=0](
+    var result = derivative[f64, step_direction=0](
+        simple_function[f64],
         x0=1.0,
         atol=1e-8,
         rtol=1e-8,
@@ -250,12 +256,13 @@ from scijo.prelude import *
 
 def simple_function[
     dtype: DType
-](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+](x: Scalar[dtype]) -> Scalar[dtype]:
     """A simple function for testing."""
     return 2.0 * x * x + 2.0 * x + 1.0
 
 def main() raises:
-    var result = quad[f64, simple_function](
+    var result = quad[f64](
+        simple_function[f64],
         a=0.0,
         b=1.0,
         atol=1e-6,
@@ -333,21 +340,22 @@ from scijo.prelude import *
 
 def f[
     dtype: DType
-](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x - 2.0
 
 def objective[
     dtype: DType
-](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+](x: Scalar[dtype]) -> Scalar[dtype]:
     return (x - 2.0) * (x - 2.0) + 1.0
 
 def main() raises:
     # Root finding - `method` is a compile-time parameter, so it goes in the brackets
-    var root = root_scalar[f64, f, method="bisect"](bracket=(1.0, 2.0))
+    var root = root_scalar[f64, method="bisect"](f[f64], bracket=(1.0, 2.0))
     print("Root:", root.root)
 
     # Minimization
-    var result = minimize_scalar[f64, objective, method="Brent"](
+    var result = minimize_scalar[f64, method="Brent"](
+        objective[f64],
         bracket=(0.0, 4.0),
         atol=1e-8,
         maxiter=100,
@@ -361,14 +369,14 @@ from scijo.optimize import root
 from scijo.linalg import matmul
 import numojo as nm
 
-def f[dtype: DType](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
     var b = nm.fromstring[dtype]("[9, 8]")
     return matmul(A, x) - b
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[0, 0]")
-    var result = root[nm.f64, f](x0)
+    var result = root[nm.f64](f[nm.f64], x0)
     print("Root:", result.x)
 ```
 
@@ -379,18 +387,18 @@ import numojo as nm
 
 def rosenbrock[
     dtype: DType
-](x: nm.NDArray[dtype]) capturing raises -> Scalar[dtype]:
+](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
     var a = 1.0 - x.item(0)
     var b = x.item(1) - x.item(0) * x.item(0)
     return a * a + 100.0 * b * b
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[-1.2, 1.0]")
-    var result = minimize[nm.f64, rosenbrock](x0, maxiter=2000)
+    var result = minimize[nm.f64](rosenbrock[nm.f64], x0, maxiter=2000)
     print("Minimum at:", result.x)
 
     # Or a gradient-based method (gradient estimated via finite differences):
-    var result_bfgs = minimize[nm.f64, rosenbrock, method="BFGS"](x0)
+    var result_bfgs = minimize[nm.f64, method="BFGS"](rosenbrock[nm.f64], x0)
     print("Minimum at:", result_bfgs.x)
 ```
 
@@ -401,14 +409,14 @@ import numojo as nm
 
 def line[
     dtype: DType
-](xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+](xdata: nm.NDArray[dtype], params: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     return params.item(0) * xdata + params.item(1)
 
 def main() raises:
     var xdata = nm.fromstring[nm.f64]("[0, 1, 2, 3, 4]")
     var ydata = nm.fromstring[nm.f64]("[1, 3, 5, 7, 9]")
     var p0 = nm.fromstring[nm.f64]("[1, 1]")
-    var result = curve_fit[nm.f64, line](xdata, ydata, p0)
+    var result = curve_fit[nm.f64](line[nm.f64], xdata, ydata, p0)
     print("Fitted params:", result.x)  # ~= [2, 1]
 ```
 
@@ -464,7 +472,7 @@ def main() raises:
 
 See the **[Manual»](docs/MANUAL.md)** for a full prose tour of every module, and
 **[examples/»](examples/)** for runnable, longer versions of the snippets above
-(run them all with `examples/run_all.sh`, after `pixi run package`).
+(run them all with `examples/run_all.sh`, after `pixi run --environment default package`).
 
 ## Roadmap
 

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
+### Changed
+- **Breaking change for Mojo 1.3**. Differentiation, integration and optimization
+  now take callbacks as values. Change `derivative[f64, f](x)` to
+  `derivative[f64](f[f64], x)` for a generic function or
+  `derivative[f64](f, x)` for a concrete function or closure.
+  Keep algorithm selectors in brackets. Existing `args` overloads remain available.
+  See [Passing a function to SciJo](MANUAL.md#passing-a-function-to-scijo).
+
 ### Fixed
 - **`scijo.fft`** arbitrary-length support: `fft`/`ifft` (and the axes they
   drive in `fftn`/`ifftn`/`fft2`/`ifft2`) no longer require a power-of-2

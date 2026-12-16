@@ -64,18 +64,20 @@ not an enumeration of every signature.
 ## Getting started
 
 SciJo is built on [NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)
-and targets Mojo `>=1.2.0,<2`. Inside a checkout, pixi builds and packages it:
+and targets Mojo `1.3.0.dev2026120805` during development. Pixi installs the
+[NuMojo development fork](https://github.com/shivasankarka/NuMojo/tree/nightly_package_pins)
+at the revision recorded in the lockfile.
 
 ```bash
 pixi install
-pixi run package     # mojo precompile scijo && cp scijo.mojoc tests/
+pixi run --environment default package     # mojo precompile scijo && cp scijo.mojoc tests/
 ```
 
 A program compiles against the source tree, or the precompiled `.mojoc`,
 with the package directory on the import path:
 
 ```bash
-mojo run -I . my_program.mojo
+pixi run --environment default mojo run -I . my_program.mojo
 ```
 
 One import gets you a module's public names:
@@ -93,13 +95,8 @@ prelude, which simply re-exports NuMojo's own prelude:
 from scijo.prelude import *    # f64, i32, NDArray, ... come from numojo.prelude
 ```
 
-**`scijo`'s own top-level `__init__.mojo` does not export `f64` or any other
-dtype alias itself** - it only re-exports `NumojoError`. A call like
-`sj.f64` after a plain `import scijo as sj` does not compile; the alias has
-to come from `scijo.prelude` (or directly from `numojo.prelude`). This
-manual's examples therefore always pair a module import with
-`from scijo.prelude import *` when they need `f64` or `NDArray`, exactly as
-SciJo's own module docstrings do.
+You can also use `import scijo as sj` for dtype aliases such as `sj.f64`.
+The prelude additionally provides array types and the `nm` namespace.
 
 A first program:
 
@@ -107,101 +104,51 @@ A first program:
 from scijo.differentiate import derivative
 from scijo.prelude import *
 
-def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def f[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x
 
 def main() raises:
-    var result = derivative[f64, f](1.0)
+    var result = derivative[f64](f[f64], 1.0)
     print(result.df)      # 2.0
 ```
 
 ### Passing a function to SciJo
 
-Every callback-based routine in SciJo - `derivative`, `jacobian`, `hessian`,
-`quad`, `root_scalar` and its individual solvers, `root`, `minimize_scalar`,
-`minimize` - takes the function to operate on as a **compile-time parameter**, not a
-runtime argument. Each one comes in two overloads, differing only in
-whether the callback takes an `args` parameter:
+Pass a function as the first runtime argument. Keep the dtype and
+algorithm selectors in brackets. A concrete function can close over
+state using an explicit capture list.
 
 ```mojo
-def[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]
+from scijo.differentiate import derivative
+from scijo.prelude import f64
 
-def[dtype: DType](
-    x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-) capturing -> Scalar[dtype]
+def main() raises:
+    var scale = Float64(2)
+    def parabola(x: Float64) {scale} -> Float64:
+        return scale * x * x
+
+    var d = derivative[f64](parabola, 1.0)
+    print(d.df)  # approximately 4
 ```
 
-Read the first as: a `def` (not `fn`) taking just the evaluation point,
-generic over `dtype`, returning a scalar of that dtype, and `capturing` so
-it may close over outer variables. `jacobian`, `hessian`, and `root` take
-the vector-valued version of the same two shapes, operating on
-`NDArray[dtype]` instead of `Scalar[dtype]` (and `raises`, since array
-operations can fail):
-
-```mojo
-def[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]           # jacobian, root
-def[dtype: DType](x: NDArray[dtype]) capturing raises -> Scalar[dtype]            # hessian
-```
-
-**Use the `args`-free overload by default.** It is the one shown in every
-quick example in this manual, and it is what you want whenever the
-function doesn't need extra runtime parameters:
-
-```mojo
-def parabola[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
-    return 2.0 * x * x
-
-var d = derivative[f64, parabola](x0=1.0)
-```
-
-**Reach for the `args`-taking overload only when you need one function,
-defined once at module level, reused across call sites with different
-parameter values** - `args` exists specifically for that case, because a
-top-level `def` (unlike one nested inside another function) has no
-enclosing scope to `capturing`-capture from:
+For a function generic over dtype, pass a specialization such as
+`parabola[f64]`. Existing functions that accept a separate list of scalar
+parameters can still use the `args` overload.
 
 ```mojo
 def parabola[dtype: DType](
     x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-) capturing -> Scalar[dtype]:
-    var a = args.value()[0]
-    return a * x * x
+) -> Scalar[dtype]:
+    return args.value()[0] * x * x
 
-var d1 = derivative[f64, parabola](x0=1.0, args=List[Scalar[f64]](2.0))
-var d2 = derivative[f64, parabola](x0=1.0, args=List[Scalar[f64]](3.0))
+var d = derivative[f64](parabola[f64], 1.0, args=List[Float64](2.0))
 ```
 
-If you only need a one-off closure over some outer value, prefer capturing
-it directly instead - no `args` plumbing, and no `.value()[i]` indexing:
-
-```mojo
-def scale_and_differentiate[dtype: DType](a: Scalar[dtype], x0: Scalar[dtype]) raises -> Scalar[dtype]:
-    
-    def f(x: Scalar[dtype]) capturing -> Scalar[dtype]:
-        return a * x * x
-    return derivative[dtype, f](x0).df
-```
-
-**The function is a parameter, so the call site names it in brackets, next
-to `dtype`.** This is what makes `derivative[f64, f](1.0)` read the way it
-does - `f64` and `f` both go where NumPy would only ever see a runtime
-argument:
-
-```mojo
-var d = derivative[f64, parabola](x0=1.0)
-var r = root_scalar[f64, my_f](bracket=(0.0, 2.0), method="bisect")
-var m = minimize_scalar[f64, my_f, method="Brent"](bracket=(0.0, 4.0))
-```
-
-Because the function is a compile-time parameter, SciJo can specialise the
-whole call at compile time - there is no function-pointer indirection at
-the call site - but it also means a function used with two different
-`dtype`s needs to *be* generic over `dtype`, as every example in this manual
-is. A concrete `fn(x: Float64) -> Float64` will not satisfy the parameter,
-and a closure *returned from* another function (as opposed to one defined
-inline with `@parameter` at the call site) cannot be passed as a
-compile-time parameter either - Mojo rejects it as "a dynamic value in a
-parameter list".
+Array callbacks can raise errors. Pass an analytic Jacobian or derivative
+immediately after the objective, as in `root[f64](f[f64], jac[f64], x0)`.
+The parallel Jacobian requires a thread-safe callback that returns a
+one-dimensional vector of consistent length. If several columns fail,
+the error reports the lowest failing zero-based index and underlying message.
 
 ---
 
@@ -223,25 +170,24 @@ is reached).
 from scijo.differentiate import derivative
 from scijo.prelude import *
 
-def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def f[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x + 2.0 * x + 1.0
 
 def main() raises:
     # Central differences (the default), order 8.
-    var res = derivative[f64, f](x0=1.0)
+    var res = derivative[f64](f[f64], x0=1.0)
     print(res.df, res.success, res.nit, res.nfev)
 
     # Forward differences, for a left boundary point.
-    var res_fwd = derivative[f64, f, step_direction=1](x0=0.0, order=4)
+    var res_fwd = derivative[f64, step_direction=1](f[f64], x0=0.0, order=4)
 
     # Backward differences, for a right boundary point.
-    var res_bwd = derivative[f64, f, step_direction=-1](x0=5.0, order=4)
+    var res_bwd = derivative[f64, step_direction=-1](f[f64], x0=5.0, order=4)
 ```
 
 `step_direction` is a keyword-only compile-time parameter: `0` for central
 (the default), `1` for forward, `-1` for backward. It is not a runtime
-argument, so it is written in the brackets alongside `dtype` and the
-function, after a `*,` in the signature - `derivative[f64, f, step_direction=1](...)`.
+argument, so it is written in the brackets alongside `dtype`, after a `*,` in the signature - `derivative[f64, step_direction=1](f[f64], ...)`.
 
 The return value is a `DiffResult[dtype]`, with fields `success`, `df`
 (the derivative), `error` (the last change between iterations), `nit`
@@ -272,19 +218,14 @@ import numojo as nm
 from scijo.differentiate import jacobian
 from scijo.prelude import *
 
-def f[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+def f[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
     return x * x
 
 def main() raises:
-    var x = nm.array[f64]([1.0, 2.0])
-    var J = jacobian[f64, f](x)     # 2x2, diagonal ≈ [2.0, 4.0]
+    var x = nm.fromstring[f64]("[1.0, 2.0]")
+    var J = jacobian[f64](f[f64], x)     # 2x2, diagonal ≈ [2.0, 4.0]
     print(J)
 ```
-
-The callback must return a one-dimensional vector of consistent length
-and be safe to call concurrently. Avoid unsynchronized writes to captured
-state. If several perturbations fail, `jacobian` reports the lowest
-zero-based column index that failed and includes the underlying message.
 
 `jacobian` takes a single `step` argument (default `0.5`) rather than the
 adaptive tolerance loop `derivative` uses - there is no Richardson
@@ -294,11 +235,11 @@ matrix of a scalar-valued function, using the standard central formula on
 the diagonal and the mixed-partial four-point stencil off it:
 
 ```mojo
-def g[dtype: DType](x: NDArray[dtype]) capturing raises -> Scalar[dtype]:
+def g[dtype: DType](x: NDArray[dtype]) raises -> Scalar[dtype]:
     return x.item(0) * x.item(0) + x.item(1) * x.item(1)
 
-var x = nm.array[f64]([1.0, 2.0])
-var H = hessian[f64, g](x)          # ≈ [[2, 0], [0, 2]]
+var x = nm.fromstring[f64]("[1.0, 2.0]")
+var H = hessian[f64](g[f64], x)          # ≈ [[2, 0], [0, 2]]
 ```
 
 `hessian`'s default `step` is `1e-5`, much smaller than `jacobian`'s `0.5`
@@ -312,17 +253,16 @@ resulting `(n, n)` matrices into a single `(m, n, n)` tensor, `H[k, i, j] =
 ∂²f_k/∂x_i∂x_j`:
 
 ```mojo
-def h[dtype: DType](x: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+def h[dtype: DType](x: NDArray[dtype]) raises -> NDArray[dtype]:
     return x * x   # f_0 = x0^2, f_1 = x1^2
 
-var x = nm.array[f64]([1.0, 2.0])
-var H = hessian[f64, h](x)   # shape (2, 2, 2)
+var x = nm.fromstring[f64]("[1.0, 2.0]")
+var H = hessian[f64](h[f64], x)   # shape (2, 2, 2)
 # H[0] ≈ [[2, 0], [0, 0]], H[1] ≈ [[0, 0], [0, 2]]
 ```
 
-Both functions raise if any column's (or entry's) evaluation raises inside
-the callback; `jacobian` collects errors from its parallel workers and
-re-raises the first one it finds, prefixed `"SciJo [jacobian]: "`.
+Both functions propagate callback errors. After all parallel workers finish,
+`jacobian` reports the lowest failing column and the original error message.
 
 ---
 
@@ -341,15 +281,16 @@ integrates a *function* you supply (adaptive quadrature, like
 from scijo.integrate import quad, QAG_GK61
 from scijo.prelude import *
 
-def integrand[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def integrand[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x
 
 def main() raises:
-    var result = quad[f64, integrand](a=0.0, b=1.0)
+    var result = quad[f64](integrand[f64], a=0.0, b=1.0)
     print(result.integral, result.abserr)        # ≈ 0.3333..., tiny
 
     # A higher-order Gauss-Kronrod rule under the adaptive "qag" method.
-    var result_hi = quad[f64, integrand, method="qag", qag_rule=QAG_GK61](
+    var result_hi = quad[f64, method="qag", qag_rule=QAG_GK61](
+        integrand[f64],
         a=0.0, b=1.0, atol=1e-10, rtol=1e-10
     )
 ```
@@ -424,7 +365,7 @@ from scijo.integrate import cumulative_trapezoid, cumulative_simpson
 from scijo.prelude import *
 
 def main() raises:
-    var y = nm.array[f64]([1.0, 2.0, 3.0, 4.0])
+    var y = nm.fromstring[f64]("[1.0, 2.0, 3.0, 4.0]")
 
     var cum = cumulative_trapezoid(y, dx=1.0, initial=0.0)
     print(cum)     # [0.0, 1.5, 4.0, 7.5]
@@ -459,12 +400,12 @@ from scijo.interpolate import interp1d
 from scijo.prelude import *
 
 def main() raises:
-    var x = nm.arange[f64](0.0, 1.0, 0.5)          # [0.0, 0.5, 1.0]
-    var y = nm.array[f64]([0.0, 0.25, 1.0])
+    var x = nm.fromstring[f64]("[0.0, 0.5, 1.0]")
+    var y = nm.fromstring[f64]("[0.0, 0.25, 1.0]")
 
     var li = interp1d(x, y, bounds_error=False, fill_value=0.0)
     print(li(Scalar[f64](0.25)))                    # a single point
-    print(li(nm.array[f64]([0.1, 0.5, 0.9])))        # an array of points
+    print(li(nm.fromstring[f64]("[0.1, 0.5, 0.9]")))        # an array of points
 ```
 
 `interp1d(x, y, ...)` is a convenience constructor for `LinearInterpolator`
@@ -534,7 +475,7 @@ from scijo.prelude import *
 def main() raises:
     var x = nm.arange[f64](0.0, 1.0, 0.5)
     var y = x * x
-    var xq = nm.array[f64]([0.1, 0.5, 0.9])
+    var xq = nm.fromstring[f64]("[0.1, 0.5, 0.9]")
 
     var yq = interp[f64, type="linear", fill_method="interpolate"](xq, x, y)
     var yq_extrap = interp[f64, type="linear", fill_method="extrapolate"](xq, x, y)
@@ -881,36 +822,29 @@ Every solver follows the callback shape from
 from scijo.optimize import root_scalar
 from scijo.prelude import *
 
-def f[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def f[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x - 2.0
 
-def fprime[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def fprime[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return 2.0 * x
 
 def main() raises:
-    var r_bisect = root_scalar[f64, f, method="bisect"](bracket=(0.0, 2.0))
-    var r_brent  = root_scalar[f64, f, method="brent"](bracket=(0.0, 2.0))
-    var r_secant = root_scalar[f64, f, method="secant"](x0=1.0, x1=2.0)
+    var r_bisect = root_scalar[f64, method="bisect"](f[f64], bracket=(0.0, 2.0))
+    var r_brent  = root_scalar[f64, method="brent"](f[f64], bracket=(0.0, 2.0))
+    var r_secant = root_scalar[f64, method="secant"](f[f64], x0=1.0, x1=2.0)
 
     # Newton needs a derivative, so it is a different overload of root_scalar,
-    # naming fprime as a second function parameter:
-    var r_newton = root_scalar[f64, f, fprime, method="newton"](x0=1.0)
+    # pass fprime as the second argument.
+    var r_newton = root_scalar[f64, method="newton"](f[f64], fprime[f64], x0=1.0)
 
     print(r_bisect.root, r_bisect.success, r_bisect.method)
 ```
 
-**`method` is a compile-time, keyword-only parameter, not a runtime
-argument** - like `step_direction` on `derivative`, it is written in the
-brackets next to `dtype` and the function(s), after the `*,` in the
-signature, not among the parentheses. `root_scalar[dtype, f]` (one function
-parameter) supports `method` values `"bisect"`, `"brent"` and `"secant"`;
-asking it for `"newton"` raises, directing you to the two-function-parameter
-overload `root_scalar[dtype, f, fprime]`, which additionally supports
-`"newton"` (alongside the same three). **Which runtime arguments are
-required depends on the method** - `bracket=(a, b)` for bisect/brent, `x0=`
-and `x1=` for secant, `x0=` alone for newton - and passing the wrong ones
-raises `Error` naming what was missing, rather than silently picking a
-default. `bisect`, `brent`, `secant` and `newton` are also directly
+`method` is a keyword-only compile-time parameter. Pass a bracket for
+bisection and Brent, two initial guesses for secant, or a derivative
+callback and one initial guess for Newton.
+
+`bisect`, `brent`, `secant` and `newton` are also directly
 importable and callable without going through `root_scalar` at all, if you
 already know which method you want.
 
@@ -925,11 +859,12 @@ that ran).
 from scijo.optimize import minimize_scalar
 from scijo.prelude import *
 
-def objective[dtype: DType](x: Scalar[dtype]) capturing -> Scalar[dtype]:
+def objective[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
     return (x - 2.0) * (x - 2.0) + 1.0
 
 def main() raises:
-    var result = minimize_scalar[f64, objective, method="Brent"](
+    var result = minimize_scalar[f64, method="Brent"](
+        objective[f64],
         bracket=(0.0, 4.0), atol=1e-8, maxiter=100
     )
     print(result)          # multi-line report via write_to
@@ -943,27 +878,27 @@ from scijo.optimize import root
 from scijo.linalg import matmul
 import numojo as nm
 
-def f[dtype: DType](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     var A = nm.fromstring[dtype]("[[3, 1], [1, 2]]")
     var b = nm.fromstring[dtype]("[9, 8]")
     return matmul(A, x) - b            # root at the solution of Ax = b
 
-def jac[dtype: DType](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+def jac[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
     return nm.fromstring[dtype]("[[3, 1], [1, 2]]")
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[0, 0]")
 
     # Finite-difference Jacobian, re-estimated every iteration:
-    var r1 = root[nm.f64, f](x0)
+    var r1 = root[nm.f64](f[nm.f64], x0)
 
     # Analytic Jacobian - skips the finite-difference cost, and converges
     # in one Newton step here since the system is already linear:
-    var r2 = root[nm.f64, f, jac](x0)
+    var r2 = root[nm.f64](f[nm.f64], jac[nm.f64], x0)
 
     # Broyden's method - never forms a Jacobian at all, finite-difference
     # or analytic; approximates the inverse Jacobian from successive steps:
-    var r3 = root[nm.f64, f, method="broyden1"](x0)
+    var r3 = root[nm.f64, method="broyden1"](f[nm.f64], x0)
 
     print(r1.x, r1.success, r1.nit)
 ```
@@ -977,7 +912,7 @@ point `root` (no separately-callable `newton`/`broyden1` function at this
 level - the scalar `newton` already has that name, and the multivariate
 solvers are only reachable through `root`).
 
-For `method="newton"`, whether `root[dtype, f]` or `root[dtype, f, jac]`
+For `method="newton"`, whether `root[dtype](f, x0)` or `root[dtype](f, jac, x0)`
 is chosen matters for cost, not just convenience: every Newton iteration
 needs a Jacobian, and without one, `root` estimates it with
 `scijo.differentiate.jacobian` - `2n` extra function evaluations per
@@ -993,8 +928,8 @@ question entirely: it maintains a running `n x n` approximation of the
 by a rank-1 correction built from that step and the resulting change in
 `f` - so `f` is the only function ever evaluated, at the cost of usually
 needing more iterations than Newton's method (with a good Jacobian) to
-reach the same tolerance. It only takes the `root[dtype, f]` /
-`root[dtype, f, args=...]` overloads - there is no analytic-derivative
+reach the same tolerance. It only takes the `root[dtype](f, x0)` /
+`root[dtype](f, x0, args=...)` overloads - there is no analytic-derivative
 variant to skip, so it never appears alongside `jac`.
 
 Convergence uses two independent checks per iteration, mirroring
@@ -1030,14 +965,14 @@ its `write_to`, producing a multi-line report rather than the compact
 from scijo.optimize import minimize
 import numojo as nm
 
-def rosenbrock[dtype: DType](x: nm.NDArray[dtype]) capturing raises -> Scalar[dtype]:
+def rosenbrock[dtype: DType](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
     var a = 1.0 - x.item(0)
     var b = x.item(1) - x.item(0) * x.item(0)
     return a * a + 100.0 * b * b       # minimum at (1, 1)
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[-1.2, 1.0]")
-    var result = minimize[nm.f64, rosenbrock](x0, maxiter=2000)
+    var result = minimize[nm.f64](rosenbrock[nm.f64], x0, maxiter=2000)
     print(result)
 ```
 

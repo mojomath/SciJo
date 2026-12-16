@@ -8,16 +8,14 @@ from scijo.differentiate import jacobian
 
 
 def test_single_column_failure() raises:
-    def f[
-        dtype: DType
-    ](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+    def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         if x.item(1) < 0:
             raise Error("negative second coordinate")
         return x.copy()
 
     var x = nm.fromstring[sj.f64]("[0, 0, 0]")
     try:
-        var _ = jacobian[sj.f64, f](x)
+        var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
             String(e), "SciJo [jacobian]: column 1: negative second coordinate"
@@ -31,7 +29,7 @@ def test_lowest_failing_column() raises:
         dtype: DType
     ](
         x: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) capturing raises -> nm.NDArray[dtype]:
+    ) raises -> nm.NDArray[dtype]:
         if x.item(1) < 0:
             raise Error("lower column")
         if x.item(2) > 0 or x.item(3) > 0:
@@ -41,7 +39,7 @@ def test_lowest_failing_column() raises:
     var x = nm.fromstring[sj.f64]("[0, 0, 0, 0]")
     for _ in range(20):
         try:
-            var _ = jacobian[sj.f64, f](x)
+            var _ = jacobian[sj.f64](f[sj.f64], x)
         except e:
             assert_equal(String(e), "SciJo [jacobian]: column 1: lower column")
             continue
@@ -49,14 +47,12 @@ def test_lowest_failing_column() raises:
 
 
 def test_base_output_must_be_vector() raises:
-    def f[
-        dtype: DType
-    ](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+    def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         return nm.fromstring[dtype]("[[1, 2]]")
 
     var x = nm.fromstring[sj.f64]("[0, 0]")
     try:
-        var _ = jacobian[sj.f64, f](x)
+        var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
             String(e), "SciJo [jacobian]: expected a 1-D callback output"
@@ -66,16 +62,14 @@ def test_base_output_must_be_vector() raises:
 
 
 def test_positive_perturbation_changes_length() raises:
-    def f[
-        dtype: DType
-    ](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+    def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         if x.item(0) > 0:
             return nm.fromstring[dtype]("[1]")
         return x.copy()
 
     var x = nm.fromstring[sj.f64]("[0, 0]")
     try:
-        var _ = jacobian[sj.f64, f](x)
+        var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
             String(e),
@@ -89,16 +83,14 @@ def test_positive_perturbation_changes_length() raises:
 
 
 def test_negative_perturbation_changes_rank() raises:
-    def f[
-        dtype: DType
-    ](x: nm.NDArray[dtype]) capturing raises -> nm.NDArray[dtype]:
+    def f[dtype: DType](x: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
         if x.item(1) < 0:
             return nm.fromstring[dtype]("[[1], [2]]")
         return x.copy()
 
     var x = nm.fromstring[sj.f64]("[0, 0]")
     try:
-        var _ = jacobian[sj.f64, f](x)
+        var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
             String(e),

@@ -1,9 +1,9 @@
 [workspace]
 authors = ["shivasankar <shivasankar.ka@gmail.com>"]
 channels = [
+    "https://conda.modular.com/max-nightly/",
     "https://conda.modular.com/max",
     "conda-forge",
-    "https://conda.modular.com/max-nightly/",
     "https://repo.prefix.dev/modular-community",
 ]
 platforms = ["osx-arm64", "linux-64"]
@@ -14,8 +14,9 @@ format = "mojo format ./scijo && mojo format ./tests && mojo format ./benchmark"
 package = "mojo precompile scijo && cp scijo.mojoc tests/"
 
 [dependencies]
-mojo = ">=1.2.0,<2"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", tag = "v0.12.0" }
+mojo = "==1.3.0.dev2026120805"
+max-core = "==26.8.0.dev2026120805"
+numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "nightly_package_pins" }
 
 [package]
 name = "scijo"
@@ -31,16 +32,19 @@ backend = { name = "pixi-build-mojo", version = "0.*", channels = [
 name = "scijo"
 
 [package.host-dependencies]
-mojo = "==1.2.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", tag = "v0.12.0" }
+mojo = "==1.3.0.dev2026120805"
+max-core = "==26.8.0.dev2026120805"
+numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "nightly_package_pins" }
 
 [package.build-dependencies]
-mojo = "==1.2.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", tag = "v0.12.0" }
+mojo = "==1.3.0.dev2026120805"
+max-core = "==26.8.0.dev2026120805"
+numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "nightly_package_pins" }
 
 [package.run-dependencies]
-mojo = "==1.2.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", tag = "v0.12.0" }
+mojo = "==1.3.0.dev2026120805"
+max-core = "==26.8.0.dev2026120805"
+numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "nightly_package_pins" }
 
 [feature.test.dependencies]
 python = ">=3.13,<3.15"

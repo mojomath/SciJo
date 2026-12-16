@@ -22,12 +22,9 @@ from scijo.optimize.utility import LeastSquaresResult
 
 def curve_fit[
     dtype: DType,
-    model: def[dtype: DType](
-        xdata: NDArray[dtype], params: NDArray[dtype]
-    ) raises thin capturing[_] -> NDArray[
-        dtype
-    ] where dtype.is_floating_point(),
+    Model: def(NDArray[dtype], NDArray[dtype]) raises -> NDArray[dtype],
 ](
+    model: Model,
     xdata: NDArray[dtype],
     ydata: NDArray[dtype],
     p0: NDArray[dtype],
@@ -43,11 +40,12 @@ def curve_fit[
 
     Parameters:
         dtype: The floating-point data type.
+        Model: Inferred callable type of `model`.
+
+    Args:
         model: Model function with signature
             `def(xdata, params) -> NDArray[dtype]`, evaluated at every
             point of `xdata` for a given `params` vector.
-
-    Args:
         xdata: Independent-variable data, of shape `(m,)`.
         ydata: Dependent-variable data to fit, of shape `(m,)`.
         p0: Initial guess for `params`, of shape `(n,)`.
@@ -70,26 +68,22 @@ def curve_fit[
         from scijo.optimize import curve_fit
         from scijo.prelude import *
 
-        def line[dtype: DType](xdata: NDArray[dtype], params: NDArray[dtype]) capturing raises -> NDArray[dtype]:
+        def line[dtype: DType](xdata: NDArray[dtype], params: NDArray[dtype]) raises -> NDArray[dtype]:
             return params.item(0) * xdata + params.item(1)
 
         var xdata = nm.fromstring[f64]("[0, 1, 2, 3]")
         var ydata = nm.fromstring[f64]("[1, 3, 5, 7]")
         var p0 = nm.fromstring[f64]("[1, 1]")
-        var result = curve_fit[f64, line](xdata, ydata, p0)
+        var result = curve_fit[f64](line[f64], xdata, ydata, p0)
         # result.x ~= [2, 1]
         ```
     """
 
-    def _residual[
-        dtype2: DType
-    ](
-        params: NDArray[dtype2], args: Optional[List[Scalar[dtype2]]]
-    ) capturing raises -> NDArray[dtype2] where dtype2.is_floating_point():
-        return model[dtype2](rebind[NDArray[dtype2]](xdata), params) - rebind[
-            NDArray[dtype2]
-        ](ydata)
+    def _residual(
+        params: NDArray[dtype],
+    ) raises {model, xdata, ydata} -> NDArray[dtype]:
+        return model(xdata, params) - ydata
 
-    return least_squares[dtype, _residual](
-        x0=p0, atol=atol, rtol=rtol, maxiter=maxiter, fd_step=fd_step
+    return least_squares[dtype](
+        _residual, x0=p0, atol=atol, rtol=rtol, maxiter=maxiter, fd_step=fd_step
     )
