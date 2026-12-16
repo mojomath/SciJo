@@ -1,7 +1,8 @@
 """
 A tour of `scijo.signal`: direct and FFT-based convolution/correlation
-(`convolve`, `correlate`, `fftconvolve`), trend removal (`detrend`), and
-peak finding (`find_peaks`).
+(`convolve`, `correlate`, `fftconvolve`), trend removal (`detrend`), peak
+finding (`find_peaks`), and digital filter design/application (`butter`,
+`lfilter`, `filtfilt`).
 
 Run with (from the repository root, after `pixi run package`):
 
@@ -12,11 +13,14 @@ mojo run -I . -I tests/ examples/signal_examples.mojo
 
 import numojo as nm
 from scijo.signal import (
+    butter,
     convolve,
     correlate,
     detrend,
+    filtfilt,
     find_peaks,
     fftconvolve,
+    lfilter,
 )
 from scijo.prelude import *
 
@@ -27,6 +31,7 @@ def main() raises:
     fftconvolve_example()
     detrend_example()
     find_peaks_example()
+    filtering_example()
 
 
 # ===----------------------------------------------------------------------=== #
@@ -118,3 +123,27 @@ def find_peaks_example() raises:
 
     var result = find_peaks(x, height=0.5)
     print(result)
+
+
+# ===----------------------------------------------------------------------=== #
+# butter, lfilter, filtfilt
+# ===----------------------------------------------------------------------=== #
+
+
+def filtering_example() raises:
+    print("=" * 80)
+    print("BUTTER/LFILTER/FILTFILT: design and apply a digital filter")
+    print("=" * 80)
+
+    var coeffs = butter(4, 0.3, btype="low")
+    print("butter(4, 0.3, btype='low'):", coeffs)
+
+    var x = nm.fromstring[f64](
+        "[1.0, 2.0, 1.5, 0.5, -0.5, -1.0, 0.0, 1.0, 2.0, 1.0, 0.0, -1.0,"
+        " -0.5, 0.5, 1.0, -1.5, 0.5, 1.5, 2.0, -0.5]"
+    )
+    print("x =", x)
+    print("lfilter(b, a, x):", lfilter(coeffs.b, coeffs.a, x))
+    print(
+        "filtfilt(b, a, x) (zero-phase):", filtfilt(coeffs.b, coeffs.a, x)
+    )

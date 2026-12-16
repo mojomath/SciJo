@@ -4,9 +4,9 @@
 # ===----------------------------------------------------------------------=== #
 """Signal Utility Functions (`scijo.signal.utility`)
 ====================================================
-Shared result type (`PeaksResult`) and the mode-trimming helper used by
-`convolve`/`correlate`/`fftconvolve` to go from a full-length linear
-convolution to `mode="same"`/`"valid"` output.
+Shared result types (`PeaksResult`, `FilterCoeffs`) and the mode-trimming
+helper used by `convolve`/`correlate`/`fftconvolve` to go from a
+full-length linear convolution to `mode="same"`/`"valid"` output.
 """
 
 # ===----------------------------------------------------------------------=== #
@@ -145,3 +145,60 @@ struct PeaksResult[dtype: DType](Copyable, Movable, Writable):
                 )
         except e:
             writer.write("Error displaying PeaksResult: " + String(e) + "\n")
+
+
+# ===----------------------------------------------------------------------=== #
+# FilterCoeffs
+# ===----------------------------------------------------------------------=== #
+
+
+struct FilterCoeffs[dtype: DType](Copyable, Movable, Writable):
+    """Result structure for `butter` (and future filter-design functions).
+
+    Parameters:
+        dtype: The floating-point data type.
+    """
+
+    var b: NDArray[Self.dtype]
+    """Numerator (feedforward) coefficients, highest power of `z^-1` first."""
+    var a: NDArray[Self.dtype]
+    """Denominator (feedback) coefficients, `a[0] == 1`, highest power of
+    `z^-1` first."""
+
+    def __init__(
+        out self, var b: NDArray[Self.dtype], var a: NDArray[Self.dtype]
+    ):
+        """Constructs a FilterCoeffs from the outcome of a filter-design function.
+
+        Args:
+            b: Numerator coefficients.
+            a: Denominator coefficients.
+        """
+        self.b = b^
+        self.a = a^
+
+    def __str__(self) raises -> String:
+        """Returns a single-line summary of the result.
+
+        Returns:
+            A compact string representation of this FilterCoeffs.
+        """
+        return String("FilterCoeffs(n_b={}, n_a={})").format(
+            self.b.size, self.a.size
+        )
+
+    def write_to[W: Writer](self, mut writer: W):
+        """Writes a formatted, multi-line report of the result.
+
+        Parameters:
+            W: The writer type.
+
+        Args:
+            writer: The writer to write the report to.
+        """
+        try:
+            writer.write("FilterCoeffs:\n")
+            writer.write(String("  b = {}\n").format(self.b))
+            writer.write(String("  a = {}\n").format(self.a))
+        except e:
+            writer.write("Error displaying FilterCoeffs: " + String(e) + "\n")

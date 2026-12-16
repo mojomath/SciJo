@@ -151,6 +151,9 @@ Basic 1-D signal-processing tools:
 - **`fftconvolve`**: FFT-based linear convolution via `scijo.fft`, same modes, agrees with `convolve` up to floating-point error
 - **`detrend`**: remove a constant or linear trend from 1-D data (`type="constant"`/`"linear"`)
 - **`find_peaks`**: locate local maxima, with `height`/`threshold`/`distance`/`prominence` selectors (plateau-aware)
+- **`lfilter`**: apply a digital IIR/FIR filter (Direct Form II Transposed, zero initial conditions)
+- **`filtfilt`**: zero-phase forward-backward filtering (odd-reflection padding, steady-state initial conditions)
+- **`butter`**: design a Butterworth digital filter via the bilinear transform (`btype="low"`/`"high"`)
 
 ## Installation
 
@@ -469,7 +472,7 @@ See the **[Manual»](docs/MANUAL.md)** for a full prose tour of every module, an
 - An analytic-gradient overload for `scijo.optimize.minimize`'s BFGS/CG methods (finite differences only today)
 
 ### Future
-- **Signal Processing**: Filter design/application, windowing, spectral estimation, 2-D convolution
+- **Signal Processing**: Bandpass/bandstop filters, other filter families (Chebyshev, elliptic), `firwin`, windowing, spectral estimation, 2-D convolution
 - **Sparse Matrices**: Efficient storage and operations
 
 ## Contributing

@@ -18,12 +18,21 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   since every length was rounded up to a power of 2 beforehand).
 
 ### Added
+- **`scijo.signal.lfilter`** and **`filtfilt`**, Direct Form II Transposed
+  application of an IIR/FIR digital filter (zero initial conditions only
+  - no `zi`/`zf`) and zero-phase forward-backward filtering (`method=
+  "pad"`, `padtype="odd"` only). **`scijo.signal.butter`**, Butterworth
+  digital filter design via an analog prototype and the bilinear
+  transform, `btype="low"`/`"high"` only - bandpass/bandstop and other
+  filter families (Chebyshev, elliptic) are not yet implemented.
+  **`scijo.signal.utility.FilterCoeffs`**, the `(b, a)` result type
+  returned by `butter`.
 - **`scijo.signal`**, a new module for basic 1-D signal processing:
   `convolve`/`correlate` (direct, `O(n*m)`), `fftconvolve` (FFT-based,
   via `scijo.fft`), `detrend` (`type="constant"`/`"linear"`), and
   `find_peaks` (`height`/`threshold`/`distance`/`prominence` selectors,
-  plateau-aware). 2-D convolution, filter design/application, windowing,
-  and spectral estimation are not yet implemented.
+  plateau-aware). 2-D convolution, FIR design (`firwin`), windowing, and
+  spectral estimation are not yet implemented.
 - **`scijo.interpolate.PchipInterpolator`** and **`pchip_interpolate`**,
   a shape-preserving piecewise cubic Hermite interpolator (Fritsch-Carlson
   slopes): unlike `CubicSpline`, it never overshoots or introduces a local
