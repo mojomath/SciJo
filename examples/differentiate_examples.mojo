@@ -51,9 +51,11 @@ def first_derivative() raises:
     var res = derivative[f64](parabola[f64], x0=1.0)
     print("derivative[f64](parabola[f64], x0=1.0):")
     print("  df      =", res.df)
-    print("  success =", res.success)
-    print("  nit     =", res.nit)
-    print("  nfev    =", res.nfev)
+    if res.error:
+        print("  change  =", res.error.value())
+    print("  success =", res.success())
+    print("  nit     =", res.info.nit)
+    print("  nfev    =", res.info.nfev)
 
     # A reusable, module-level function that reads extra coefficients from
     # `args` for each call. See the `args`-taking overload of

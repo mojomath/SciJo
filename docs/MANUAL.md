@@ -176,7 +176,9 @@ def f[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
 def main() raises:
     # Central differences (the default), order 8.
     var res = derivative[f64](f[f64], x0=1.0)
-    print(res.df, res.success, res.nit, res.nfev)
+    print(res.df, res.success(), res.info.nit, res.info.nfev)
+    if res.error:
+        print("Change between estimates", res.error.value())
 
     # Forward differences, for a left boundary point.
     var res_fwd = derivative[f64, step_direction=1](f[f64], x0=0.0, order=4)
@@ -185,28 +187,37 @@ def main() raises:
     var res_bwd = derivative[f64, step_direction=-1](f[f64], x0=5.0, order=4)
 ```
 
-`step_direction` is a keyword-only compile-time parameter: `0` for central
-(the default), `1` for forward, `-1` for backward. It is not a runtime
-argument, so it is written in the brackets alongside `dtype`, after a `*,` in the signature - `derivative[f64, step_direction=1](f[f64], ...)`.
+`step_direction` is a compile-time keyword. Choose the direction according
+to where the function can be evaluated. An unsupported direction fails
+at compile time.
 
-The return value is a `DiffResult[dtype]`, with fields `success`, `df`
-(the derivative), `error` (the last change between iterations), `nit`
-(iterations used) and `nfev` (function evaluations used). `success=False`
-means `max_iter` was reached without the tolerance being met - `df` still
-holds the last estimate, which is often usable, but check `success` if the
-distinction matters.
+| Direction | `step_direction` | Supported orders | Default order |
+|---|---|---|---|
+| Central | 0 | 2, 4, 6, 8 | 8 |
+| Forward | 1 | 1 through 6 | 6 |
+| Backward | -1 | 1 through 6 | 6 |
 
-**`order` is restricted, and differently for each direction.** Central
-differences accept `order ∈ {2, 4, 6, 8}`; forward and backward accept
-`order ∈ {1, 2, 3, 4, 5, 6}`. Any other value raises `Error`, naming the
-valid set. Higher orders converge faster (fewer iterations to reach a given
-tolerance) but cost more function evaluations per iteration, since more
-stencil points are needed.
+`DerivativeResult[dtype]` holds the evaluation point in `x` and the last
+completed estimate in `df`. Its optional `error` is the absolute change
+between the last two completed estimates. It is unavailable until two
+rounds finish. This change is a convergence indicator, not an error bound.
 
-`atol`, `rtol`, `max_iter`, `initial_step` and `step_factor` all have
-defaults and are validated eagerly: a negative tolerance, a non-positive
-`initial_step`, a `step_factor <= 1`, or a non-positive `max_iter` all raise
-before any function evaluation happens.
+Check `result.success()` or compare `result.info.status` with a value from
+`scijo.solver.SolverStatus`. The solver reports `converged` when the change
+is strictly below `atol + rtol * abs(df)`. Setting both tolerances to zero
+disables early convergence. If the budget runs out, `max_iterations`
+retains the last estimate and any measured change. A non-finite evaluation
+or an unrepresentable step stops refinement with `non_finite` or
+`step_too_small`. If no round completed, `df` is NaN.
+
+`info.nit` counts completed rounds. `info.nfev` includes every callback,
+even in an interrupted round. Each full round uses `order + 1` calls.
+`info.njev` is zero because the solver only calls the supplied function.
+
+Invalid runtime arguments raise `InvalidArgumentError` before any callback.
+Use a supported order, a finite `x0`, finite nonnegative tolerances,
+a positive `max_iter`, a finite positive `initial_step` and a finite
+`step_factor` greater than one.
 
 ### `jacobian` and `hessian`
 
@@ -1176,7 +1187,7 @@ see the [Appendix](#appendix-what-is-not-here-yet).
 
 ## Errors
 
-Scalar root solvers declare `raises InvalidArgumentError`. Unsupported
+Scalar root solvers and `derivative` declare `raises InvalidArgumentError`. Unsupported
 methods and a Newton call without a derivative fail at compile time.
 Invalid runtime inputs raise before the first objective call, except that
 a sign check needs both endpoint evaluations. Inspect the structured error
@@ -1202,18 +1213,8 @@ A valid solve that stalls or exhausts its budget returns a result instead.
 
 Other SciJo modules still use two common forms of runtime errors.
 
-A plain `Error` with a descriptive message, often multi-line and including
-the value that was rejected:
-
-```console
-Error: SciJo Derivative (Central): Invalid accuracy order specified.
-  Expected: order ∈ {2, 4, 6, 8}
-  Got: order = 3
-  ...
-```
-
-And, in modules that integrate more closely with NuMojo's own array
-checking (`trapezoid`, `simpson`, `romb`), an `Error` built from
+Some functions raise a plain `Error` with a descriptive message.
+Others, including `trapezoid`, `simpson` and `romb`, build an `Error` from
 `NumojoError`, which carries a `category`, a `message` and a `location`:
 
 ```mojo

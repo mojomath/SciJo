@@ -34,3 +34,4 @@ from .jacob import (
     hessian,
     jacobian,
 )
+from .utility import DerivativeResult

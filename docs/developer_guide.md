@@ -171,7 +171,7 @@ Follow the [Mojo docstring style guide](https://docs.modular.com/mojo/manual/doc
 def derivative[
     dtype: DType,
     F: def(Scalar[dtype]) -> Scalar[dtype],
-](func: F, x0: Scalar[dtype], order: Int = 8) raises -> DiffResult[dtype]:
+](func: F, x0: Scalar[dtype], order: Int = 8) raises InvalidArgumentError -> DerivativeResult[dtype]:
     """Computes the first derivative of a scalar function using finite differences.
 
     Provides a unified interface for computing first-order derivatives using
@@ -187,17 +187,17 @@ def derivative[
         order: Accuracy order for finite differences.
 
     Returns:
-        DiffResult[dtype] containing the derivative and convergence information.
+        DerivativeResult[dtype] containing the derivative and convergence information.
 
     Raises:
-        Error: If the specified order is not supported.
+        InvalidArgumentError: If the specified order is unsupported.
     """
 ```
 
 ### Struct docstring example
 
 ```mojo
-struct DiffResult[dtype: DType](ImplicitlyCopyable, Writable):
+struct DerivativeResult[dtype: DType](ImplicitlyCopyable, Writable):
     """Result structure for numerical differentiation operations.
 
     Encapsulates the computed derivative value, convergence information,
@@ -207,10 +207,12 @@ struct DiffResult[dtype: DType](ImplicitlyCopyable, Writable):
         dtype: The floating-point data type (e.g., DType.float32, DType.float64).
     """
 
-    var success: Bool
-    """Whether the computation converged successfully."""
+    var info: SolverInfo
+    """Termination reason and evaluation counts."""
     var df: Scalar[Self.dtype]
     """The computed derivative value."""
+    var error: Optional[Scalar[Self.dtype]]
+    """Absolute change between successive estimates, when available."""
 ```
 
 Key rules:
@@ -279,7 +281,8 @@ Each submodule that returns structured results should define a result struct in 
 
 - Implement `ImplicitlyCopyable`, `Movable`, and `Writable` traits.
 - Include a `write_to` method for pretty-printed output.
-- Name it descriptively: `DiffResult`, `IntegralResult`, `RootResults`.
+- Name it descriptively: `DerivativeResult`, `IntegralResult`, `RootResult`.
+- For iterative results, store `SolverInfo` and derive `success()` and `message()` from the status.
 
 ---
 

@@ -15,14 +15,22 @@ References
 """
 
 # ===----------------------------------------------------------------------=== #
+# Stdlib
+# ===----------------------------------------------------------------------=== #
+from std.math import isfinite
+from std.utils.numerics import nan
+
+# ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.differentiate.utility import (
-    DiffResult,
+    DerivativeResult,
     generate_backward_finite_difference_table,
     generate_central_finite_difference_table,
     generate_forward_finite_difference_table,
 )
+from scijo.errors import InvalidArgumentError
+from scijo.solver import SolverInfo, SolverStatus
 
 # ===----------------------------------------------------------------------=== #
 # Derivative
@@ -41,10 +49,12 @@ def derivative[
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
     max_iter: Int = 10,
-    order: Int = 8,
+    order: Int = 8 if step_direction == 0 else 6,
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
-) raises -> DiffResult[dtype] where dtype.is_floating_point():
+) raises InvalidArgumentError -> DerivativeResult[
+    dtype
+] where dtype.is_floating_point():
     """Computes the first derivative of a scalar function.
 
     Parameters:
@@ -59,18 +69,18 @@ def derivative[
         atol: Absolute convergence tolerance (default 1e-6).
         rtol: Relative convergence tolerance (default 1e-6).
         max_iter: Maximum number of iterations.
-        order: Accuracy order for finite differences.
+        order: Accuracy order (default 8 for central, 6 for one-sided).
             Central: {2, 4, 6, 8}. Forward/Backward: {1, 2, 3, 4, 5, 6}.
         initial_step: Initial step size for finite differences.
         step_factor: Factor by which to reduce step size in each iteration (must be > 1).
 
     Returns:
-        DiffResult[dtype] containing the derivative, convergence status,
+        DerivativeResult[dtype] containing the derivative, convergence status,
         estimated error, iteration count, and function evaluation count.
 
     Raises:
-        Error: If step_direction is not in {-1, 0, 1}.
-        Error: If the specified order is not supported for the chosen method.
+        InvalidArgumentError: If the order, evaluation point, tolerances,
+            iteration budget or step parameters are invalid.
 
     NOTES:
         This implementation uses SciJo's internal order-aware finite
@@ -91,54 +101,12 @@ def derivative[
         ```
     """
 
-    comptime if step_direction == 0:
-        return _derivative_central_difference[dtype](
-            deriv_func,
-            x0=x0,
-            args=args,
-            atol=atol,
-            rtol=rtol,
-            order=order,
-            initial_step=initial_step,
-            step_factor=step_factor,
-            max_iter=max_iter,
-        )
-    elif step_direction == 1:
-        return _derivative_forward_difference[dtype](
-            deriv_func,
-            x0=x0,
-            args=args,
-            atol=atol,
-            rtol=rtol,
-            order=order,
-            initial_step=initial_step,
-            step_factor=step_factor,
-            max_iter=max_iter,
-        )
-    elif step_direction == -1:
-        return _derivative_backward_difference[dtype](
-            deriv_func,
-            x0=x0,
-            args=args,
-            atol=atol,
-            rtol=rtol,
-            order=order,
-            initial_step=initial_step,
-            step_factor=step_factor,
-            max_iter=max_iter,
-        )
-    else:
-        raise Error(
-            "SciJo Derivative: Invalid step direction parameter.\n"
-            "  Expected: step_direction ∈ {-1, 0, 1}\n"
-            "  Got: step_direction = "
-            + String(step_direction)
-            + "\n  Valid options:\n    • step_direction = 0:  Central"
-            " differences (highest accuracy, requires f(x±h))\n    •"
-            " step_direction = 1:  Forward differences (for left boundaries,"
-            " uses f(x+h))\n    • step_direction = -1: Backward differences"
-            " (for right boundaries, uses f(x-h))"
-        )
+    def bound(x: Scalar[dtype]) {deriv_func, args} -> Scalar[dtype]:
+        return deriv_func(x, args)
+
+    return derivative[dtype, step_direction=step_direction](
+        bound, x0, atol, rtol, max_iter, order, initial_step, step_factor
+    )
 
 
 def derivative[
@@ -152,10 +120,12 @@ def derivative[
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
     max_iter: Int = 10,
-    order: Int = 8,
+    order: Int = 8 if step_direction == 0 else 6,
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
-) raises -> DiffResult[dtype] where dtype.is_floating_point():
+) raises InvalidArgumentError -> DerivativeResult[
+    dtype
+] where dtype.is_floating_point():
     """Computes the first derivative of a scalar function (args-free overload).
 
     For functions that do not need `args`: `deriv_func` takes only `x`, so
@@ -175,18 +145,18 @@ def derivative[
         atol: Absolute convergence tolerance (default 1e-6).
         rtol: Relative convergence tolerance (default 1e-6).
         max_iter: Maximum number of iterations.
-        order: Accuracy order for finite differences.
+        order: Accuracy order (default 8 for central, 6 for one-sided).
             Central: {2, 4, 6, 8}. Forward/Backward: {1, 2, 3, 4, 5, 6}.
         initial_step: Initial step size for finite differences.
         step_factor: Factor by which to reduce step size in each iteration (must be > 1).
 
     Returns:
-        DiffResult[dtype] containing the derivative, convergence status,
+        DerivativeResult[dtype] containing the derivative, convergence status,
         estimated error, iteration count, and function evaluation count.
 
     Raises:
-        Error: If step_direction is not in {-1, 0, 1}.
-        Error: If the specified order is not supported for the chosen method.
+        InvalidArgumentError: If the order, evaluation point, tolerances,
+            iteration budget or step parameters are invalid.
 
     Examples:
         ```mojo
@@ -200,472 +170,114 @@ def derivative[
         ```
     """
 
-    def _with_args(
-        x: Scalar[dtype], args: Optional[List[Scalar[dtype]]]
-    ) {deriv_func} -> Scalar[dtype]:
-        return deriv_func(x)
-
-    return derivative[dtype, step_direction=step_direction](
-        _with_args,
-        x0=x0,
-        atol=atol,
-        rtol=rtol,
-        max_iter=max_iter,
-        order=order,
-        initial_step=initial_step,
-        step_factor=step_factor,
-    )
-
-
-# ===----------------------------------------------------------------------=== #
-# Internal methods
-# ===----------------------------------------------------------------------=== #
-
-
-def _derivative_central_difference[
-    dtype: DType,
-    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
-](
-    deriv_func: F,
-    x0: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
-    atol: Scalar[dtype] = 1e-6,
-    rtol: Scalar[dtype] = 1e-6,
-    order: Int = 8,
-    initial_step: Scalar[dtype] = 0.5,
-    step_factor: Scalar[dtype] = 2.0,
-    max_iter: Int = 10,
-) raises -> DiffResult[dtype] where dtype.is_floating_point():
-    """Computes first derivative using central finite difference method.
-
-    Uses symmetric stencils around the evaluation point with adaptive step size
-    reduction until convergence within specified tolerances.
-
-    Parameters:
-        dtype: The floating-point data type.
-        F: Inferred callback type.
-
-    Args:
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
-        x0: Point at which to evaluate the derivative.
-        args: Optional arguments to pass to the function.
-        atol: Absolute convergence tolerance.
-        rtol: Relative convergence tolerance.
-        order: Accuracy order (2, 4, 6, or 8).
-        initial_step: Initial step size for finite differences.
-        step_factor: Factor by which to reduce step size in each iteration.
-        max_iter: Maximum number of iterations.
-
-    Returns:
-        DiffResult[dtype] containing the derivative and convergence information.
-
-    Raises:
-        Error: If the specified order is not in {2, 4, 6, 8}.
-        Error: If tolerances, step size, step factor, or max_iter are invalid.
-    """
-    comptime first_order_coefficients_compiletime: Dict[
-        Int, List[Scalar[dtype]]
-    ] = generate_central_finite_difference_table[dtype]()
-    var first_order_coefficients = materialize[
-        first_order_coefficients_compiletime
-    ]()
-
-    var diff_estimate: Scalar[dtype] = 0.0
-    var prev_diff: Scalar[dtype] = 0.0
-
-    if atol < 0:
-        raise Error(
-            "SciJo Derivative (Central): Invalid absolute tolerances.\n"
-            "  Expected: atol ≥ 0\n"
-            "  Got: atol = "
-            + String(atol)
-            + "\n  Note: Absolute tolerances must be non-negative for"
-            " convergence testing."
+    comptime assert step_direction in (
+        -1,
+        0,
+        1,
+    ), "Unsupported derivative step_direction. Choose -1, 0 or 1."
+    if not isfinite(x0):
+        raise InvalidArgumentError(
+            "derivative", "x0", String(x0), "a finite point"
         )
-    if rtol < 0:
-        raise Error(
-            "SciJo Derivative (Central): Invalid relative tolerances.\n"
-            "  Expected: rtol ≥ 0\n"
-            "  Got: rtol = "
-            + String(rtol)
-            + "\n  Note: Relative tolerances must be non-negative for"
-            " convergence testing."
+    if not isfinite(atol) or atol < 0:
+        raise InvalidArgumentError(
+            "derivative", "atol", String(atol), "a finite nonnegative tolerance"
         )
-
-    if initial_step <= 0:
-        raise Error(
-            "SciJo Derivative (Central): Invalid initial step size.\n"
-            "  Expected: initial_step > 0\n"
-            "  Got: initial_step = "
-            + String(initial_step)
-            + "\n  Note: Step size must be positive for finite difference"
-            " computation."
+    if not isfinite(rtol) or rtol < 0:
+        raise InvalidArgumentError(
+            "derivative", "rtol", String(rtol), "a finite nonnegative tolerance"
         )
-    if step_factor <= 1:
-        raise Error(
-            "SciJo Derivative (Central): Invalid step reduction factor.\n"
-            "  Expected: step_factor > 1\n"
-            "  Got: step_factor = "
-            + String(step_factor)
-            + "\n  Note: Step factor must be > 1 for Richardson extrapolation"
-            " convergence."
-        )
-
     if max_iter <= 0:
-        raise Error(
-            "SciJo Derivative (Central): Invalid maximum iterations.\n"
-            "  Expected: max_iter > 0\n"
-            "  Got: max_iter = "
-            + String(max_iter)
-            + "\n  Note: At least one iteration is required for derivative"
-            " computation."
+        raise InvalidArgumentError(
+            "derivative",
+            "max_iter",
+            String(max_iter),
+            "a positive iteration budget",
+        )
+    if not isfinite(initial_step) or initial_step <= 0:
+        raise InvalidArgumentError(
+            "derivative",
+            "initial_step",
+            String(initial_step),
+            "a finite positive step",
+        )
+    if not isfinite(step_factor) or step_factor <= 1:
+        raise InvalidArgumentError(
+            "derivative",
+            "step_factor",
+            String(step_factor),
+            "a finite factor greater than one",
         )
 
-    var coefficients: List[Scalar[dtype]]
-    if order in (2, 4, 6, 8):
-        coefficients = first_order_coefficients[order].copy()
-    else:
-        raise Error(
-            "SciJo Derivative (Central): Invalid accuracy order specified.\n"
-            "  Expected: order ∈ {2, 4, 6, 8}\n"
-            "  Got: order = "
-            + String(order)
-            + "\n  Note: Higher orders provide better accuracy but require more"
-            " function evaluations.\n  Available orders map to truncation"
-            " errors: 2→O(h²), 4→O(h⁴), 6→O(h⁶), 8→O(h⁸)"
-        )
-    var step: Scalar[dtype] = initial_step
+    var coefficients = _coefficients[dtype, step_direction](order)
+    # Index of x0 in the ordered stencil.
+    var center = (1 - step_direction) * order // 2
+    var step = initial_step
+    var previous = nan[dtype]()
+    var change: Optional[Scalar[dtype]] = None
+    var info = SolverInfo(SolverStatus.max_iterations, 0, 0, 0)
 
     for i in range(max_iter):
-        diff_estimate = 0.0
-        var j: Int = 0
-        for ref coeff in coefficients:
-            diff_estimate += coeff * deriv_func(
-                x0 + step * Scalar[dtype](j - len(coefficients) // 2), args
-            )
-            j += 1
-        diff_estimate /= step
-        if i > 0:
-            var diff_change = abs(diff_estimate - prev_diff)
-            var tolerance_threshold = atol + rtol * abs(diff_estimate)
-            if diff_change < tolerance_threshold:
-                return DiffResult[dtype](
-                    success=True,
-                    df=diff_estimate,
-                    error=diff_change,
-                    nit=i + 1,
-                    nfev=(i + 1) * len(coefficients),
-                    x=x0,
-                )
+        if (center > 0 and x0 - step == x0) or (
+            center < order and x0 + step == x0
+        ):
+            info.status = SolverStatus.step_too_small
+            break
 
-        prev_diff = diff_estimate
+        var estimate = Scalar[dtype](0)
+        for j in range(len(coefficients)):
+            var point = x0 + step * Scalar[dtype](j - center)
+            if not isfinite(point):
+                info.status = SolverStatus.non_finite
+                break
+            var sample = deriv_func(point)
+            info.nfev += 1
+            if not isfinite(sample):
+                info.status = SolverStatus.non_finite
+                break
+            estimate += coefficients[j] * sample
+        if info.status == SolverStatus.non_finite:
+            break
+        estimate /= step
+        if not isfinite(estimate):
+            info.status = SolverStatus.non_finite
+            break
+
+        info.nit += 1
+        if i > 0:
+            var delta = abs(estimate - previous)
+            change = delta
+            if delta < atol + rtol * abs(estimate):
+                info.status = SolverStatus.converged
+                previous = estimate
+                break
+        previous = estimate
         step /= step_factor
 
-    return DiffResult[dtype](
-        success=False,
-        df=diff_estimate,
-        error=0.0,
-        nit=max_iter,
-        nfev=max_iter * len(coefficients),
-        x=x0,
-    )
+    return DerivativeResult[dtype](previous, x0, change, info)
 
 
-def _derivative_forward_difference[
-    dtype: DType,
-    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
-](
-    deriv_func: F,
-    x0: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
-    atol: Scalar[dtype] = 1e-6,
-    rtol: Scalar[dtype] = 1e-6,
-    order: Int = 8,
-    initial_step: Scalar[dtype] = 0.5,
-    step_factor: Scalar[dtype] = 2.0,
-    max_iter: Int = 10,
-) raises -> DiffResult[dtype] where dtype.is_floating_point():
-    """Computes first derivative using forward finite difference method.
-
-    Uses one-sided stencils in the forward direction with adaptive step size
-    reduction. Suitable for left boundary conditions or when backward evaluations
-    are not available.
-
-    Parameters:
-        dtype: The floating-point data type.
-        F: Inferred callback type.
-
-    Args:
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
-        x0: Point at which to evaluate the derivative.
-        args: Optional arguments to pass to the function.
-        atol: Absolute convergence tolerance.
-        rtol: Relative convergence tolerance.
-        order: Accuracy order (1, 2, 3, 4, 5, or 6).
-        initial_step: Initial step size for finite differences.
-        step_factor: Factor by which to reduce step size in each iteration.
-        max_iter: Maximum number of iterations.
-
-    Returns:
-        DiffResult[dtype] containing the derivative and convergence information.
-
-    Raises:
-        Error: If the specified order is not in {1, 2, 3, 4, 5, 6}.
-        Error: If tolerances, step size, step factor, or max_iter are invalid.
-    """
-    comptime first_order_coefficients_compiletime: Dict[
-        Int, List[Scalar[dtype]]
-    ] = generate_forward_finite_difference_table[dtype]()
-    var first_order_coefficients = materialize[
-        first_order_coefficients_compiletime
-    ]()
-
-    var diff_estimate: Scalar[dtype] = 0.0
-    var prev_diff: Scalar[dtype] = 0.0
-
-    if atol < 0:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid absolute tolerances.\n"
-            "  Expected: atol ≥ 0\n"
-            "  Got: atol = "
-            + String(atol)
-            + "\n  Note: Absolute tolerances must be non-negative for"
-            " convergence testing."
+def _coefficients[
+    dtype: DType, direction: Int
+](order: Int) raises InvalidArgumentError -> List[Scalar[dtype]]:
+    # Materialize only the requested row of the compile-time table.
+    comptime if direction == 0:
+        comptime table = generate_central_finite_difference_table[dtype]()
+        comptime for i in range(2, 9, 2):
+            if order == i:
+                return materialize[table.get(i).value()]()
+        raise InvalidArgumentError(
+            "derivative", "order", String(order), "2, 4, 6 or 8"
         )
-    if rtol < 0:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid relative tolerances.\n"
-            "  Expected: rtol ≥ 0\n"
-            "  Got: rtol = "
-            + String(rtol)
-            + "\n  Note: Relative tolerances must be non-negative for"
-            " convergence testing."
-        )
-
-    if initial_step <= 0:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid initial step size.\n"
-            "  Expected: initial_step > 0\n"
-            "  Got: initial_step = "
-            + String(initial_step)
-            + "\n  Note: Step size must be positive for finite difference"
-            " computation."
-        )
-    if step_factor <= 1:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid step reduction factor.\n"
-            "  Expected: step_factor > 1\n"
-            "  Got: step_factor = "
-            + String(step_factor)
-            + "\n  Note: Step factor must be > 1 for Richardson extrapolation"
-            " convergence."
-        )
-
-    if max_iter <= 0:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid maximum iterations.\n"
-            "  Expected: max_iter > 0\n"
-            "  Got: max_iter = "
-            + String(max_iter)
-            + "\n  Note: At least one iteration is required for derivative"
-            " computation."
-        )
-
-    var coefficients: List[Scalar[dtype]]
-    if order in (1, 2, 3, 4, 5, 6):
-        coefficients = first_order_coefficients[order].copy()
     else:
-        raise Error(
-            "SciJo Derivative (Forward): Invalid accuracy order specified.\n"
-            "  Expected: order ∈ {1, 2, 3, 4, 5, 6}\n"
-            "  Got: order = "
-            + String(order)
-            + "\n  Note: Forward differences are limited to order 6 due to"
-            " numerical stability.\n  Available orders map to truncation"
-            " errors: 1→O(h), 2→O(h²), ..., 6→O(h⁶)"
+        comptime table = generate_forward_finite_difference_table[
+            dtype
+        ]() if direction == 1 else generate_backward_finite_difference_table[
+            dtype
+        ]()
+        comptime for i in range(1, 7):
+            if order == i:
+                return materialize[table.get(i).value()]()
+        raise InvalidArgumentError(
+            "derivative", "order", String(order), "an integer from 1 to 6"
         )
-    var step: Scalar[dtype] = initial_step
-
-    for i in range(max_iter):
-        diff_estimate = 0.0
-        var j: Int = 0
-        for ref coeff in coefficients:
-            diff_estimate += coeff * deriv_func(
-                x0 + step * Scalar[dtype](j), args
-            )
-            j += 1
-        diff_estimate /= step
-        if i > 0:
-            var diff_change = abs(diff_estimate - prev_diff)
-            var tolerance_threshold = atol + rtol * abs(diff_estimate)
-            if diff_change < tolerance_threshold:
-                return DiffResult[dtype](
-                    success=True,
-                    df=diff_estimate,
-                    error=diff_change,
-                    nit=i + 1,
-                    nfev=(i + 1) * len(coefficients),
-                    x=x0,
-                )
-
-        prev_diff = diff_estimate
-        step /= step_factor
-
-    return DiffResult[dtype](
-        success=False,
-        df=diff_estimate,
-        error=0.0,
-        nit=max_iter,
-        nfev=max_iter * len(coefficients),
-        x=x0,
-    )
-
-
-def _derivative_backward_difference[
-    dtype: DType,
-    F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
-](
-    deriv_func: F,
-    x0: Scalar[dtype],
-    args: Optional[List[Scalar[dtype]]],
-    atol: Scalar[dtype] = 1e-6,
-    rtol: Scalar[dtype] = 1e-6,
-    order: Int = 8,
-    initial_step: Scalar[dtype] = 0.5,
-    step_factor: Scalar[dtype] = 2.0,
-    max_iter: Int = 10,
-) raises -> DiffResult[dtype] where dtype.is_floating_point():
-    """Computes first derivative using backward finite difference method.
-
-    Uses one-sided stencils in the backward direction with adaptive step size
-    reduction. Suitable for right boundary conditions or when forward evaluations
-    are not available.
-
-    Parameters:
-        dtype: The floating-point data type.
-        F: Inferred callback type.
-
-    Args:
-        deriv_func: Function to differentiate with signature def(x, args) -> Scalar[dtype].
-        x0: Point at which to evaluate the derivative.
-        args: Optional arguments to pass to the function.
-        atol: Absolute convergence tolerance.
-        rtol: Relative convergence tolerance.
-        order: Accuracy order (1, 2, 3, 4, 5, or 6).
-        initial_step: Initial step size for finite differences.
-        step_factor: Factor by which to reduce step size in each iteration.
-        max_iter: Maximum number of iterations.
-
-    Returns:
-        DiffResult[dtype] containing the derivative and convergence information.
-
-    Raises:
-        Error: If the specified order is not in {1, 2, 3, 4, 5, 6}.
-        Error: If tolerances, step size, step factor, or max_iter are invalid.
-    """
-    comptime first_order_coefficients_compiletime: Dict[
-        Int, List[Scalar[dtype]]
-    ] = generate_backward_finite_difference_table[dtype]()
-    var first_order_coefficients = materialize[
-        first_order_coefficients_compiletime
-    ]()
-
-    var diff_estimate: Scalar[dtype] = 0.0
-    var prev_diff: Scalar[dtype] = 0.0
-
-    if atol < 0:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid absolute tolerances.\n"
-            "  Expected: atol ≥ 0\n"
-            "  Got: atol = "
-            + String(atol)
-            + "\n  Note: Absolute tolerances must be non-negative for"
-            " convergence testing."
-        )
-    if rtol < 0:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid relative tolerances.\n"
-            "  Expected: rtol ≥ 0\n"
-            "  Got: rtol = "
-            + String(rtol)
-            + "\n  Note: Relative tolerances must be non-negative for"
-            " convergence testing."
-        )
-
-    if initial_step <= 0:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid initial step size.\n"
-            "  Expected: initial_step > 0\n"
-            "  Got: initial_step = "
-            + String(initial_step)
-            + "\n  Note: Step size must be positive for finite difference"
-            " computation."
-        )
-    if step_factor <= 1:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid step reduction factor.\n"
-            "  Expected: step_factor > 1\n"
-            "  Got: step_factor = "
-            + String(step_factor)
-            + "\n  Note: Step factor must be > 1 for Richardson extrapolation"
-            " convergence."
-        )
-
-    if max_iter <= 0:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid maximum iterations.\n"
-            "  Expected: max_iter > 0\n"
-            "  Got: max_iter = "
-            + String(max_iter)
-            + "\n  Note: At least one iteration is required for derivative"
-            " computation."
-        )
-
-    var coefficients: List[Scalar[dtype]]
-    if order in (1, 2, 3, 4, 5, 6):
-        coefficients = first_order_coefficients[order].copy()
-    else:
-        raise Error(
-            "SciJo Derivative (Backward): Invalid accuracy order specified.\n"
-            "  Expected: order ∈ {1, 2, 3, 4, 5, 6}\n"
-            "  Got: order = "
-            + String(order)
-            + "\n  Note: Backward differences are limited to order 6 due to"
-            " numerical stability.\n  Available orders map to truncation"
-            " errors: 1→O(h), 2→O(h²), ..., 6→O(h⁶)"
-        )
-    var step: Scalar[dtype] = initial_step
-
-    for i in range(max_iter):
-        diff_estimate = 0.0
-        var j: Int = 0
-        for ref coeff in coefficients:
-            diff_estimate += coeff * deriv_func(
-                x0 + step * Scalar[dtype](j - len(coefficients) + 1), args
-            )
-            j += 1
-        diff_estimate /= step
-        if i > 0:
-            var diff_change = abs(diff_estimate - prev_diff)
-            var tolerance_threshold = atol + rtol * abs(diff_estimate)
-            if diff_change < tolerance_threshold:
-                return DiffResult[dtype](
-                    success=True,
-                    df=diff_estimate,
-                    error=diff_change,
-                    nit=i + 1,
-                    nfev=(i + 1) * len(coefficients),
-                    x=x0,
-                )
-
-        prev_diff = diff_estimate
-        step /= step_factor
-
-    return DiffResult[dtype](
-        success=False,
-        df=diff_estimate,
-        error=0.0,
-        nit=max_iter,
-        nfev=max_iter * len(coefficients),
-        x=x0,
-    )

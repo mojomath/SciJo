@@ -6,6 +6,12 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- **Breaking change for differentiation**. `derivative` returns
+  `DerivativeResult` in place of `DiffResult`. Use `success()`, `message()`
+  and `info` for diagnostics. The optional `error` retains the last measured
+  change on exhaustion and is unavailable before the second completed round.
+  Invalid inputs raise `InvalidArgumentError`. Unsupported step directions
+  fail at compile time.
 - **Scalar root results** now expose `success()` and `message()` as methods.
   Read `info.status`, `info.nit`, `info.nfev` and `info.njev` for diagnostics.
   Newton counts derivative calls separately. Invalid runtime inputs raise
@@ -19,6 +25,9 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   See [Passing a function to SciJo](MANUAL.md#passing-a-function-to-scijo).
 
 ### Fixed
+- Correct the sign of first-order backward derivatives. One-sided methods
+  now default to their highest supported order (6). Central differences
+  keep order 8.
 - **`scijo.fft`** arbitrary-length support: `fft`/`ifft` (and the axes they
   drive in `fftn`/`ifftn`/`fft2`/`ifft2`) no longer require a power-of-2
   length - every other length now goes through Bluestein's algorithm

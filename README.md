@@ -27,9 +27,9 @@ Accurate derivatives using finite difference methods:
 - **`derivative`**: Central, forward, and backward differences
 - **`jacobian`**: Jacobian matrix computation for vector-valued functions
 - **`hessian`**: Hessian matrix for scalar-valued functions, or Hessian tensor (one matrix per output component) for vector-valued functions
-- **Order control**: Specify accuracy order (1-6 for forward/backward, 2-8 for central)
-- **Adaptive stepping**: Automatic step size refinement with Richardson extrapolation
-- **Error estimation**: Built-in convergence tracking
+- **Order control**: Specify accuracy order (1-6 for forward/backward, 2, 4, 6 or 8 for central)
+- **Adaptive stepping**: Step size refinement using successive estimates
+- **Error estimation**: Optional change between successive estimates
 
 ### Integration (`scijo.integrate`)
 Numerical integration with adaptive algorithms:
@@ -246,7 +246,7 @@ def main() raises:
         rtol=1e-8,
         order=6,
     )
-    print("Derivative result:", result.df)
+    print("Derivative result:", result.df, result.info)
 ```
 
 ### Integration

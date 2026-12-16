@@ -16,3 +16,4 @@ check_diagnostic() {
 
 check_diagnostic tests/compile_fail/unknown_root_method.mojo "Unsupported root_scalar method"
 check_diagnostic tests/compile_fail/missing_root_derivative.mojo "Newton requires root_scalar"
+check_diagnostic tests/compile_fail/invalid_step_direction.mojo "Unsupported derivative step_direction"
