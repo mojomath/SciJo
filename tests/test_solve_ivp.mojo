@@ -43,7 +43,7 @@ def test_exponential_decay() raises:
     assert_almost_equal(result.y.item(0, n_last), 2.0 * exp(-3.0), atol=1e-6)
 
 
-def test_captured_decay_rate() raises:
+def test_captured_decay_rate_with_lowercase_method() raises:
     var rate = Float64(2.0)
 
     def decay(
@@ -52,7 +52,7 @@ def test_captured_decay_rate() raises:
         return y * (-rate)
 
     var y0 = nm.fromstring[sj.f64]("[1.0]")
-    var result = solve_ivp[sj.f64](
+    var result = solve_ivp[sj.f64, method="rk45"](
         decay, (0.0, 1.0), y0, atol=1e-10, rtol=1e-10
     )
     assert_true(result.success)

@@ -143,7 +143,7 @@ def _brent_minimize[
 
     if a == b:
         raise Error(
-            "Scijo [_brent_minimize]: Bracket endpoints must be distinct."
+            "SciJo [_brent_minimize]: Bracket endpoints must be distinct."
         )
 
     if a > b:
@@ -281,7 +281,7 @@ def _golden_minimize[
     var b: Scalar[dtype] = bounds[1]
 
     if a == b:
-        raise Error("Scijo [_golden_minimize]: Bounds must be distinct.")
+        raise Error("SciJo [_golden_minimize]: Bounds must be distinct.")
 
     if a > b:
         var tmp = a
@@ -348,7 +348,7 @@ def _bounded_minimize[
     var b: Scalar[dtype] = bounds[1]
 
     if a == b:
-        raise Error("Scijo [_bounded_minimize]: Bounds must be distinct.")
+        raise Error("SciJo [_bounded_minimize]: Bounds must be distinct.")
 
     if a > b:
         var tmp = a

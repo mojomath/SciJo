@@ -49,10 +49,11 @@ def derivative[
     *,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
-    max_iter: Int = 10,
+    maxiter: Optional[Int] = None,
     order: Int = 8 if step_direction == 0 else 6,
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
+    max_iter: Optional[Int] = None,
 ) raises InvalidArgumentError -> DerivativeResult[
     dtype
 ] where dtype.is_floating_point():
@@ -69,11 +70,12 @@ def derivative[
         args: Optional arguments to pass to the function.
         atol: Absolute convergence tolerance (default 1e-6).
         rtol: Relative convergence tolerance (default 1e-6).
-        max_iter: Maximum number of iterations.
+        maxiter: Maximum number of iterations (default 10).
         order: Accuracy order (default 8 for central, 6 for one-sided).
             Central: {2, 4, 6, 8}. Forward/Backward: {1, 2, 3, 4, 5, 6}.
         initial_step: Initial step size for finite differences.
         step_factor: Factor by which to reduce step size in each iteration (must be > 1).
+        max_iter: Compatibility alias for maxiter. Supply at most one.
 
     Returns:
         DerivativeResult[dtype] containing the derivative, convergence status,
@@ -110,10 +112,11 @@ def derivative[
         x0,
         atol=atol,
         rtol=rtol,
-        max_iter=max_iter,
+        maxiter=maxiter,
         order=order,
         initial_step=initial_step,
         step_factor=step_factor,
+        max_iter=max_iter,
     )
 
 
@@ -128,10 +131,11 @@ def derivative[
     *,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
-    max_iter: Int = 10,
+    maxiter: Optional[Int] = None,
     order: Int = 8 if step_direction == 0 else 6,
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
+    max_iter: Optional[Int] = None,
 ) raises InvalidArgumentError -> DerivativeResult[
     dtype
 ] where dtype.is_floating_point():
@@ -153,11 +157,12 @@ def derivative[
         x0: Point at which to evaluate the derivative.
         atol: Absolute convergence tolerance (default 1e-6).
         rtol: Relative convergence tolerance (default 1e-6).
-        max_iter: Maximum number of iterations.
+        maxiter: Maximum number of iterations (default 10).
         order: Accuracy order (default 8 for central, 6 for one-sided).
             Central: {2, 4, 6, 8}. Forward/Backward: {1, 2, 3, 4, 5, 6}.
         initial_step: Initial step size for finite differences.
         step_factor: Factor by which to reduce step size in each iteration (must be > 1).
+        max_iter: Compatibility alias for maxiter. Supply at most one.
 
     Returns:
         DerivativeResult[dtype] containing the derivative, convergence status,
@@ -196,11 +201,18 @@ def derivative[
         raise InvalidArgumentError(
             "derivative", "rtol", String(rtol), "a finite nonnegative tolerance"
         )
-    if max_iter <= 0:
+    if maxiter and max_iter:
+        raise InvalidArgumentError(
+            "derivative", "maxiter", "maxiter and max_iter", "only one keyword"
+        )
+    var iteration_budget = (
+        maxiter.value() if maxiter else max_iter.value() if max_iter else 10
+    )
+    if iteration_budget <= 0:
         raise InvalidArgumentError(
             "derivative",
-            "max_iter",
-            String(max_iter),
+            "max_iter" if max_iter else "maxiter",
+            String(iteration_budget),
             "a positive iteration budget",
         )
     if not isfinite(initial_step) or initial_step <= 0:
@@ -226,7 +238,7 @@ def derivative[
     var change: Optional[Scalar[dtype]] = None
     var info = SolverInfo(SolverStatus.max_iterations, 0, 0, 0)
 
-    for i in range(max_iter):
+    for i in range(iteration_budget):
         if (center > 0 and x0 - step == x0) or (
             center < order and x0 + step == x0
         ):

@@ -6,7 +6,8 @@
 =================================================
 `solve_ivp`: adaptive-step numerical integration of `dy/dt = f(t, y)`.
 
-Currently implements `method="RK45"` (Dormand-Prince 5(4), the same pair
+Currently implements `method="RK45"` or `method="rk45"` (Dormand-Prince
+5(4), the same pair
 SciPy's own `RK45` class uses) for non-stiff systems; other methods
 (RK23, DOP853, Radau, BDF, LSODA), event functions, and a standalone
 queryable dense-output object are not yet implemented.
@@ -107,7 +108,7 @@ def solve_ivp[
 ) raises -> OdeResult[dtype] where dtype.is_floating_point():
     """Solves the initial value problem `dy/dt = f(t, y)`, `y(t_span[0]) = y0`.
 
-    With `method="RK45"` (the only method currently supported), the
+    With `method="RK45"` or `method="rk45"`, the
     solution is advanced with the 7-stage Dormand-Prince pair: a 5th-order
     solution propagated each step, checked against an embedded 4th-order
     estimate to adapt the step size (shrinking and retrying a step whose
@@ -125,7 +126,7 @@ def solve_ivp[
     Parameters:
         dtype: The floating-point data type.
         F: Inferred callable type of `rhs_func`.
-        method: Integration method. Only `"RK45"` is currently supported.
+        method: Integration method. Accepts `"RK45"` and `"rk45"`.
 
     Args:
         rhs_func: The right-hand side, with signature `def(t, y, args) -> NDArray[dtype]`.
@@ -215,7 +216,7 @@ def solve_ivp[
     Parameters:
         dtype: The floating-point data type.
         F: Inferred callable type of `rhs_func`.
-        method: Integration method. Only `"RK45"` is currently supported.
+        method: Integration method. Accepts `"RK45"` and `"rk45"`.
 
     Args:
         rhs_func: The right-hand side, with signature `def(t, y) -> NDArray[dtype]`.
@@ -240,7 +241,7 @@ def solve_ivp[
             Exceptions raised by the callback propagate to the caller.
     """
     comptime assert (
-        method == "RK45"
+        method == "RK45" or method == "rk45"
     ), "Unsupported solve_ivp method. Choose RK45."
 
     return _rk45_impl[dtype](

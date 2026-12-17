@@ -52,6 +52,16 @@ def test_basic_trapezoid() raises:
     )
 
 
+def test_trapezoid_reports_input_rank() raises:
+    var matrix = nm.fromstring[sj.f64]("[[1, 2]]")
+    try:
+        _ = trapezoid(matrix)
+    except err:
+        assert_equal("ndim=2" in String(err), True)
+        return
+    raise Error("Expected trapezoid to reject a matrix")
+
+
 def test_edge_cases() raises:
     """Test edge cases for trapezoid integration."""
 
