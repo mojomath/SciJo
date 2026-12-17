@@ -23,6 +23,13 @@ def test_detrend_linear_removes_pure_trend() raises:
         assert_almost_equal(result.item(i), 0.0, atol=1e-8)
 
 
+def test_detrend_singleton_linear() raises:
+    var y = nm.fromstring[sj.f64]("[7.0]")
+    var result = detrend(y, type="linear")
+    assert_true(result.size == 1)
+    assert_almost_equal(result.item(0), 0.0, atol=1e-8)
+
+
 def test_detrend_constant_removes_mean() raises:
     var y = nm.fromstring[sj.f64]("[1.0, 3.0, 5.0, 7.0]")
     var result = detrend(y, type="constant")

@@ -191,7 +191,7 @@ def _zpk_to_tf_real[
             Scalar[dtype](1), Scalar[dtype](abs(c.re.cast[dtype]()))
         ):
             raise Error(
-                "Scijo [butter]: internal error - non-negligible imaginary"
+                "SciJo [butter]: internal error - non-negligible imaginary"
                 " part in numerator coefficients"
             )
         b.store(i, val=c.re.cast[dtype]())
@@ -203,7 +203,7 @@ def _zpk_to_tf_real[
             Scalar[dtype](1), Scalar[dtype](abs(c.re.cast[dtype]()))
         ):
             raise Error(
-                "Scijo [butter]: internal error - non-negligible imaginary"
+                "SciJo [butter]: internal error - non-negligible imaginary"
                 " part in denominator coefficients"
             )
         a.store(i, val=c.re.cast[dtype]())
@@ -261,12 +261,12 @@ def butter[
         ```
     """
     if N < 1:
-        raise Error("Scijo [butter]: N must be >= 1")
+        raise Error("SciJo [butter]: N must be >= 1")
     if not (Wn > 0 and Wn < 1):
-        raise Error("Scijo [butter]: Wn must be in (0, 1)")
+        raise Error("SciJo [butter]: Wn must be in (0, 1)")
     if btype != "low" and btype != "high":
         raise Error(
-            "Scijo [butter]: btype must be 'low' or 'high' (bandpass/"
+            "SciJo [butter]: btype must be 'low' or 'high' (bandpass/"
             "bandstop are not implemented), got '"
             + btype
             + "'"

@@ -18,6 +18,7 @@ References
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from std.utils.numerics import nan
 from scijo.special.psi import digamma
 from scijo.types import (
     NumericComparable,
@@ -106,7 +107,8 @@ def polygamma[T: NumericComparable](m: Int, x: T) -> T:
         x: The point at which to evaluate `psi^(m)`. Must be positive.
 
     Returns:
-        `psi^(m)(x)`.
+        `psi^(m)(x)`. Negative orders and nonpositive inputs for positive
+        orders return NaN. Order zero follows `digamma`.
 
     Examples:
         ```mojo
@@ -118,6 +120,9 @@ def polygamma[T: NumericComparable](m: Int, x: T) -> T:
     """
     if m == 0:
         return digamma(x)
+    # Outside the positive domain, adding 1 may never advance the recurrence.
+    if m < 0 or x <= 0.0:
+        return T.constant(nan[DType.float64]())
 
     var sign = -1.0 if m % 2 == 0 else 1.0
     var fact_m = _factorial(m)
@@ -142,6 +147,7 @@ def polygamma[
         x: The point at which to evaluate `psi^(m)`. Must be positive.
 
     Returns:
-        `psi^(m)(x)`.
+        `psi^(m)(x)`. Negative orders and nonpositive inputs for positive
+        orders return NaN. Order zero follows `digamma`.
     """
     return polygamma(m, Primal[dtype](x)).v[0]

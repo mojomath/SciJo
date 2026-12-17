@@ -8,6 +8,8 @@ Internal utility functions for interpolation, including binary search and
 input validation.
 """
 
+from std.math import isfinite
+
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
@@ -64,15 +66,23 @@ def _validate_interpolation_input[
         y: Array of y-coordinates.
 
     Raises:
-        Error: If arrays differ in length, have fewer than 2 points, or x is
-            not strictly increasing.
+        Error: If either array is not 1-D, the arrays differ in length,
+            there are fewer than 2 points, or x is not finite and strictly
+            increasing.
     """
+    if x.ndim != 1 or y.ndim != 1:
+        raise Error("x and y arrays must be 1-D")
+
     if x.size != y.size:
         raise Error("x and y arrays must have the same length")
 
     if x.size < 2:
         raise Error("x and y arrays must have at least 2 points")
 
-    for i in range(1, x.size):
-        if x.item(i) <= x.item(i - 1):
+    for i in range(x.size):
+        var current = x.item(i)
+        comptime if dtype.is_floating_point():
+            if not isfinite(current):
+                raise Error("x array must contain only finite coordinates")
+        if i > 0 and current <= x.item(i - 1):
             raise Error("x array must be strictly increasing")

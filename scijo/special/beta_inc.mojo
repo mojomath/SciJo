@@ -91,8 +91,9 @@ def beta_inc[T: NumericComparable](a: T, b: T, x: T) -> T:
     """
     if x <= 0.0:
         return T.constant(0.0)
-    if not (x < 1.0):
-        return T.constant(1.0)
+    var one = T.one()
+    if x > one or x == one:
+        return one
     var bt = (
         lngamma(a + b)
         - lngamma(a)

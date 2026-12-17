@@ -60,7 +60,7 @@ def _trim_to_mode[
         target = hi - lo + 1
     else:
         raise Error(
-            "Scijo [signal]: mode must be 'full', 'same', or 'valid', got '"
+            "SciJo [signal]: mode must be 'full', 'same', or 'valid', got '"
             + mode
             + "'"
         )

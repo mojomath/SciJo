@@ -67,10 +67,10 @@ def detrend[
         ```
     """
     if data.ndim != 1:
-        raise Error("Scijo [detrend]: data must be a 1-D array")
+        raise Error("SciJo [detrend]: data must be a 1-D array")
     var n = data.size
     if n == 0:
-        raise Error("Scijo [detrend]: data must be non-empty")
+        raise Error("SciJo [detrend]: data must be non-empty")
 
     var result = NDArray[dtype](Shape(n))
 
@@ -83,6 +83,9 @@ def detrend[
             result.store(i, val=data.item(i) - mean)
         return result^
     elif type == "linear":
+        if n == 1:
+            result.store(0, val=data.item(0) - data.item(0))
+            return result^
         var X = zeros[dtype](Shape(n, 2))
         for i in range(n):
             X.store(i, 0, val=Scalar[dtype](i))
@@ -96,7 +99,7 @@ def detrend[
         return result^
     else:
         raise Error(
-            "Scijo [detrend]: type must be 'linear' or 'constant', got '"
+            "SciJo [detrend]: type must be 'linear' or 'constant', got '"
             + type
             + "'"
         )

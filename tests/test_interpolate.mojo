@@ -15,6 +15,7 @@ from std.testing import (
     assert_true,
     TestSuite,
 )
+from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # External
@@ -85,6 +86,64 @@ def test_input_validation() raises:
     except:
         caught_error = True
     assert_true(caught_error, "Should raise error for duplicate x values")
+
+
+def test_one_dimensional_interpolation_rejects_invalid_coordinates() raises:
+    var x = nm.array[nm.f64]([0.0, 1.0, 2.0, 3.0], [2, 2])
+    var y = nm.array[nm.f64]([0.0, 1.0, 2.0, 3.0], [4])
+    var caught_error = False
+    try:
+        var _ = LinearInterpolator(x, y)
+    except:
+        caught_error = True
+    assert_true(caught_error, "Should reject 2-D sample coordinates")
+
+    var x_nan = y.copy()
+    x_nan.store(1, val=nan[nm.f64]())
+    caught_error = False
+    try:
+        var _ = LinearInterpolator(x_nan, y)
+    except:
+        caught_error = True
+    assert_true(caught_error, "Should reject NaN sample coordinates")
+
+    var x_inf = y.copy()
+    var large = Float64(1e308)
+    x_inf.store(3, val=large * large)
+    caught_error = False
+    try:
+        var _ = LinearInterpolator(x_inf, y)
+    except:
+        caught_error = True
+    assert_true(caught_error, "Should reject infinite sample coordinates")
+
+
+def test_regular_grid_rejects_multidimensional_axis() raises:
+    var axis = nm.array[nm.f64]([0.0, 1.0, 2.0, 3.0], [2, 2])
+    var values = nm.array[nm.f64]([0.0, 1.0, 2.0, 3.0], [4])
+    var points: List[nm.NDArray[nm.f64]] = [axis^]
+    var caught_error = False
+    try:
+        var _ = RegularGridInterpolator[nm.f64](points, values)
+    except:
+        caught_error = True
+    assert_true(caught_error, "Should reject a 2-D grid axis")
+
+
+def test_regular_grid_rejects_nonfinite_singleton_axis() raises:
+    var large = Float64(1e308)
+    var invalid_coordinates: List[Float64] = [nan[nm.f64](), large * large]
+    var values = nm.array[nm.f64]([0.0], [1])
+    for coordinate in invalid_coordinates:
+        var axis = values.copy()
+        axis.store(0, val=coordinate)
+        var points: List[nm.NDArray[nm.f64]] = [axis^]
+        var caught_error = False
+        try:
+            var _ = RegularGridInterpolator[nm.f64](points, values)
+        except:
+            caught_error = True
+        assert_true(caught_error, "Should reject a nonfinite singleton axis")
 
 
 def test_bounds_handling() raises:
@@ -1119,6 +1178,8 @@ def test_pchip_n2_linear() raises:
 
     assert_almost_equal(pc(Scalar[nm.f64](1.0)), 3.0, atol=1e-10)
     assert_almost_equal(pc(Scalar[nm.f64](0.5)), 2.0, atol=1e-10)
+
+
 def test_regular_grid_interpolator_2d_linear() raises:
     """Bilinear interpolation on a 2-D grid: values[i, j] = x[i] + 2*y[j]."""
     var x = nm.fromstring[nm.f64]("[0.0, 1.0, 2.0]")
