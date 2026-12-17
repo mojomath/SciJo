@@ -22,6 +22,8 @@ check_diagnostic tests/compile_fail/invalid_quad_method.mojo "Unsupported quad m
 check_diagnostic tests/compile_fail/qng_rule.mojo "QNG uses a fixed rule cascade"
 check_diagnostic tests/compile_fail/invalid_least_squares_method.mojo "Unsupported least_squares method"
 check_diagnostic tests/compile_fail/invalid_minimize_method.mojo "Unsupported minimize method"
+check_diagnostic tests/compile_fail/mismatched_minimize_options.mojo "Options type does not match the minimize method."
+check_diagnostic tests/compile_fail/irrelevant_minimize_option.mojo "unexpected keyword argument 'xatol'"
 check_diagnostic tests/compile_fail/invalid_solve_ivp_method.mojo "Unsupported solve_ivp method"
 check_diagnostic tests/compile_fail/invalid_root_method.mojo "Unsupported root method"
 check_diagnostic tests/compile_fail/invalid_minimize_scalar_method.mojo "Unsupported minimize_scalar method"

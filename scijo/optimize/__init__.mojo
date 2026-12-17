@@ -46,6 +46,13 @@ from .min_scalar import (
     OptimizeResult,
 )
 from .minimize import minimize
+from .minimize_options import (
+    BFGSOptions,
+    CGOptions,
+    LBFGSBOptions,
+    NelderMeadOptions,
+    PowellOptions,
+)
 from .root import root
 from .root_scalar import (
     bisect,

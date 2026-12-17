@@ -31,6 +31,13 @@ from numojo.routines.creation import zeros
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.linalg.norms import norm
+from scijo.optimize.minimize_options import (
+    BFGSOptions,
+    CGOptions,
+    LBFGSBOptions,
+    NelderMeadOptions,
+    PowellOptions,
+)
 from scijo.optimize.utility import OptimizeResultVector
 
 comptime _nm_alpha: Float64 = 1.0
@@ -56,11 +63,69 @@ comptime _lbfgs_m: Int = 10
 """Number of (s, y) correction pairs kept by L-BFGS-B."""
 
 
+# The canonical method is used for dispatch and result messages.
+def _canonical_method(method: String) -> String:
+    if method == "nelder-mead":
+        return "Nelder-Mead"
+    if method == "bfgs":
+        return "BFGS"
+    if method == "cg":
+        return "CG"
+    if method == "powell":
+        return "Powell"
+    if method == "l-bfgs-b":
+        return "L-BFGS-B"
+    return method.copy()
+
+
+struct _DefaultMinimizeOptions(ImplicitlyCopyable):
+    def __init__(out self):
+        pass
+
+
+def _resolve_options[
+    T: ImplicitlyCopyable, O: ImplicitlyCopyable
+](options: O, default: T) -> T:
+    comptime assert (
+        O == T or O == _DefaultMinimizeOptions
+    ), "Options type does not match the minimize method."
+    comptime if O == T:
+        return rebind[T](options)
+    else:
+        return default
+
+
+def _validate_minimize_maxiter(maxiter: Int) raises:
+    if maxiter <= 0:
+        raise Error("SciJo [minimize]: maxiter must be positive.")
+
+
+def _validate_minimize_spread[
+    dtype: DType
+](xatol: Scalar[dtype], fatol: Scalar[dtype], maxiter: Int) raises:
+    _validate_minimize_maxiter(maxiter)
+    if not isfinite(xatol) or xatol < 0:
+        raise Error("SciJo [minimize]: xatol must be finite and nonnegative.")
+    if not isfinite(fatol) or fatol < 0:
+        raise Error("SciJo [minimize]: fatol must be finite and nonnegative.")
+
+
+def _validate_minimize_gradient[
+    dtype: DType
+](gtol: Scalar[dtype], fd_step: Scalar[dtype], maxiter: Int) raises:
+    _validate_minimize_maxiter(maxiter)
+    if not isfinite(gtol) or gtol < 0:
+        raise Error("SciJo [minimize]: gtol must be finite and nonnegative.")
+    if not isfinite(fd_step) or fd_step <= 0:
+        raise Error("SciJo [minimize]: fd_step must be finite and positive.")
+
+
 def minimize[
     dtype: DType,
     F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
         dtype
     ],
+    O: ImplicitlyCopyable = _DefaultMinimizeOptions,
     *,
     method: String = "Nelder-Mead",
 ](
@@ -69,12 +134,7 @@ def minimize[
     args: Optional[List[Scalar[dtype]]] = None,
     *,
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
-    xatol: Scalar[dtype] = 1e-4,
-    fatol: Scalar[dtype] = 1e-4,
-    gtol: Scalar[dtype] = 1e-5,
-    maxiter: Int = 1000,
-    initial_step: Scalar[dtype] = 0.05,
-    fd_step: Scalar[dtype] = 1.4901161193847656e-8,
+    options: O = _DefaultMinimizeOptions(),
 ) raises -> OptimizeResultVector[dtype] where dtype.is_floating_point():
     """Minimizes a scalar-valued function of several variables.
 
@@ -113,8 +173,9 @@ def minimize[
     Parameters:
         dtype: The floating-point data type.
         F: Inferred callable type of `f`.
+        O: Inferred method-specific options type.
         method: Minimization method: `"Nelder-Mead"`, `"BFGS"`, `"CG"`,
-            `"Powell"`, or `"L-BFGS-B"`.
+            `"Powell"`, or `"L-BFGS-B"`. Lowercase spellings also work.
 
     Args:
         f: Scalar-valued function with signature `def(x, args) -> Scalar[dtype]`.
@@ -122,22 +183,10 @@ def minimize[
         args: Optional arguments forwarded to `f`.
         bounds: Optional `(lo, hi)` box constraints, each of shape `(n,)`
             (only used by `method="Powell"` or `method="L-BFGS-B"`).
-        xatol: Absolute tolerance on the simplex's point-to-point spread
-            (`method="Nelder-Mead"`) or on the per-iteration displacement
-            (`method="Powell"`).
-        fatol: Absolute tolerance on the simplex's function-value spread
-            (only used by `method="Nelder-Mead"` or `method="Powell"`).
-        gtol: Absolute tolerance on the (projected) gradient norm
-            (only used by `method="BFGS"`, `method="CG"`, or
-            `method="L-BFGS-B"`).
-        maxiter: Maximum number of iterations.
-        initial_step: Fractional step used to build the initial simplex:
-            each non-pivot vertex offsets one coordinate of `x0` by
-            `initial_step * x0[i]` (or a small fixed step if `x0[i] == 0`)
-            (only used by `method="Nelder-Mead"`).
-        fd_step: Finite-difference step size used to estimate the
-            gradient (only used by `method="BFGS"`, `method="CG"`, or
-            `method="L-BFGS-B"`).
+        options: Method-specific settings. Use `NelderMeadOptions`,
+            `BFGSOptions`, `CGOptions`, `PowellOptions`, or
+            `LBFGSBOptions` for the corresponding method. Omitting
+            options selects the defaults for that method.
 
     Returns:
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
@@ -166,25 +215,29 @@ def minimize[
         # result.x ~= [1, 1]
         ```
     """
+    comptime selected_method = _canonical_method(method)
     comptime assert (
-        method == "Nelder-Mead"
-        or method == "BFGS"
-        or method == "CG"
-        or method == "Powell"
-        or method == "L-BFGS-B"
-    ), "Unsupported minimize method. Choose Nelder-Mead, BFGS, CG, Powell or L-BFGS-B."
+        selected_method == "Nelder-Mead"
+        or selected_method == "BFGS"
+        or selected_method == "CG"
+        or selected_method == "Powell"
+        or selected_method == "L-BFGS-B"
+    ), (
+        "Unsupported minimize method. Choose Nelder-Mead, BFGS, CG, Powell or"
+        " L-BFGS-B."
+    )
 
     if x0.ndim != 1 or x0.size == 0:
         raise Error("SciJo [minimize]: x0 must be a nonempty vector.")
     for i in range(x0.size):
         if not isfinite(x0.load(i)):
             raise Error("SciJo [minimize]: x0 must contain finite values.")
-    if maxiter <= 0:
-        raise Error("SciJo [minimize]: maxiter must be positive.")
     if bounds:
-        comptime if method != "Powell" and method != "L-BFGS-B":
+        comptime if selected_method != "Powell" and selected_method != "L-BFGS-B":
             raise Error(
-                "SciJo [minimize]: " + method + " does not support bounds."
+                "SciJo [minimize]: "
+                + selected_method
+                + " does not support bounds."
             )
         else:
             ref box = bounds.value()
@@ -204,46 +257,53 @@ def minimize[
                     raise Error(
                         "SciJo [minimize]: bounds require finite lo <= hi."
                     )
-    comptime if method == "Nelder-Mead" or method == "Powell":
-        if not isfinite(xatol) or xatol < 0:
-            raise Error(
-                "SciJo [minimize]: xatol must be finite and nonnegative."
-            )
-        if not isfinite(fatol) or fatol < 0:
-            raise Error(
-                "SciJo [minimize]: fatol must be finite and nonnegative."
-            )
-    else:
-        if not isfinite(gtol) or gtol < 0:
-            raise Error(
-                "SciJo [minimize]: gtol must be finite and nonnegative."
-            )
-        if not isfinite(fd_step) or fd_step <= 0:
-            raise Error(
-                "SciJo [minimize]: fd_step must be finite and positive."
-            )
-
-    comptime if method == "Nelder-Mead":
+    comptime if selected_method == "Nelder-Mead":
+        var settings = _resolve_options(options, NelderMeadOptions())
+        var xatol = Scalar[dtype](settings.xatol)
+        var fatol = Scalar[dtype](settings.fatol)
+        var initial_step = Scalar[dtype](settings.initial_step)
+        _validate_minimize_spread(xatol, fatol, settings.maxiter)
         if not isfinite(initial_step) or initial_step <= 0:
             raise Error(
                 "SciJo [minimize]: initial_step must be finite and positive."
             )
         return _nelder_mead[dtype](
-            f, x0, args, xatol, fatol, maxiter, initial_step
+            f, x0, args, xatol, fatol, settings.maxiter, initial_step
         )
-    elif method == "BFGS":
-        return _bfgs[dtype](f, x0, args, gtol, maxiter, fd_step)
-    elif method == "CG":
-        return _cg[dtype](f, x0, args, gtol, maxiter, fd_step)
-    elif method == "Powell":
-        return _powell[dtype](f, x0, args, bounds, xatol, fatol, maxiter)
+    elif selected_method == "Powell":
+        var settings = _resolve_options(options, PowellOptions())
+        var xatol = Scalar[dtype](settings.xatol)
+        var fatol = Scalar[dtype](settings.fatol)
+        _validate_minimize_spread(xatol, fatol, settings.maxiter)
+        return _powell[dtype](
+            f, x0, args, bounds, xatol, fatol, settings.maxiter
+        )
+    elif selected_method == "BFGS":
+        var settings = _resolve_options(options, BFGSOptions())
+        var gtol = Scalar[dtype](settings.gtol)
+        var fd_step = Scalar[dtype](settings.fd_step)
+        _validate_minimize_gradient(gtol, fd_step, settings.maxiter)
+        return _bfgs[dtype](f, x0, args, gtol, settings.maxiter, fd_step)
+    elif selected_method == "CG":
+        var settings = _resolve_options(options, CGOptions())
+        var gtol = Scalar[dtype](settings.gtol)
+        var fd_step = Scalar[dtype](settings.fd_step)
+        _validate_minimize_gradient(gtol, fd_step, settings.maxiter)
+        return _cg[dtype](f, x0, args, gtol, settings.maxiter, fd_step)
     else:
-        return _lbfgsb[dtype](f, x0, args, bounds, gtol, maxiter, fd_step)
+        var settings = _resolve_options(options, LBFGSBOptions())
+        var gtol = Scalar[dtype](settings.gtol)
+        var fd_step = Scalar[dtype](settings.fd_step)
+        _validate_minimize_gradient(gtol, fd_step, settings.maxiter)
+        return _lbfgsb[dtype](
+            f, x0, args, bounds, gtol, settings.maxiter, fd_step
+        )
 
 
 def minimize[
     dtype: DType,
     F: def(NDArray[dtype]) raises -> Scalar[dtype],
+    O: ImplicitlyCopyable = _DefaultMinimizeOptions,
     *,
     method: String = "Nelder-Mead",
 ](
@@ -251,12 +311,7 @@ def minimize[
     x0: NDArray[dtype],
     *,
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
-    xatol: Scalar[dtype] = 1e-4,
-    fatol: Scalar[dtype] = 1e-4,
-    gtol: Scalar[dtype] = 1e-5,
-    maxiter: Int = 1000,
-    initial_step: Scalar[dtype] = 0.05,
-    fd_step: Scalar[dtype] = 1.4901161193847656e-8,
+    options: O = _DefaultMinimizeOptions(),
 ) raises -> OptimizeResultVector[dtype] where dtype.is_floating_point():
     """Minimizes a scalar-valued function of several variables (args-free overload).
 
@@ -269,28 +324,19 @@ def minimize[
     Parameters:
         dtype: The floating-point data type.
         F: Inferred callable type of `f`.
+        O: Inferred method-specific options type.
         method: Minimization method: `"Nelder-Mead"`, `"BFGS"`, `"CG"`,
-            `"Powell"`, or `"L-BFGS-B"`.
+            `"Powell"`, or `"L-BFGS-B"`. Lowercase spellings also work.
 
     Args:
         f: Scalar-valued function with signature `def(x) -> Scalar[dtype]`.
         x0: Initial guess, of shape `(n,)`.
         bounds: Optional `(lo, hi)` box constraints, each of shape `(n,)`
             (only used by `method="Powell"` or `method="L-BFGS-B"`).
-        xatol: Absolute tolerance on the simplex's point-to-point spread
-            (`method="Nelder-Mead"`) or on the per-iteration displacement
-            (`method="Powell"`).
-        fatol: Absolute tolerance on the simplex's function-value spread
-            (only used by `method="Nelder-Mead"` or `method="Powell"`).
-        gtol: Absolute tolerance on the (projected) gradient norm
-            (only used by `method="BFGS"`, `method="CG"`, or
-            `method="L-BFGS-B"`).
-        maxiter: Maximum number of iterations.
-        initial_step: Fractional step used to build the initial simplex
-            (only used by `method="Nelder-Mead"`).
-        fd_step: Finite-difference step size used to estimate the
-            gradient (only used by `method="BFGS"`, `method="CG"`, or
-            `method="L-BFGS-B"`).
+        options: Method-specific settings. Use `NelderMeadOptions`,
+            `BFGSOptions`, `CGOptions`, `PowellOptions`, or
+            `LBFGSBOptions` for the corresponding method. Omitting
+            options selects the defaults for that method.
 
     Returns:
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
@@ -309,12 +355,7 @@ def minimize[
         _with_args,
         x0=x0,
         bounds=bounds,
-        xatol=xatol,
-        fatol=fatol,
-        gtol=gtol,
-        maxiter=maxiter,
-        initial_step=initial_step,
-        fd_step=fd_step,
+        options=options,
     )
 
 
