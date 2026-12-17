@@ -77,15 +77,11 @@ def trapezoid[
 
     if y.ndim != 1:
         raise Error(
-            t"Scijo [trapezoid]: Expected y to be 1-D array, received"
-            t" ndim={{y.ndim}}."
+            "SciJo [trapezoid]: Expected 1-D y, got ndim=" + String(y.ndim)
         )
 
     if y.size == 0:
-        raise Error(
-            t"Scijo [trapezoid]: y.size = 0, Cannot interage over an empty"
-            t" array."
-        )
+        raise Error("SciJo [trapezoid]: Cannot integrate an empty array.")
 
     if y.size == 1:
         return Scalar[dtype](0.0)
@@ -561,12 +557,12 @@ def cumulative_trapezoid[
     """
     if y.ndim != 1:
         raise Error(
-            "Scijo [cumulative_trapezoid]: Expected 1-D array, got ndim="
+            "SciJo [cumulative_trapezoid]: Expected 1-D array, got ndim="
             + String(y.ndim)
         )
     if y.size < 2:
         raise Error(
-            "Scijo [cumulative_trapezoid]: Need at least 2 elements, got "
+            "SciJo [cumulative_trapezoid]: Need at least 2 elements, got "
             + String(y.size)
         )
 
@@ -631,17 +627,17 @@ def cumulative_trapezoid[
     """
     if y.ndim != 1:
         raise Error(
-            "Scijo [cumulative_trapezoid]: Expected 1-D y, got ndim="
+            "SciJo [cumulative_trapezoid]: Expected 1-D y, got ndim="
             + String(y.ndim)
         )
     if x.ndim != 1:
         raise Error(
-            "Scijo [cumulative_trapezoid]: Expected 1-D x, got ndim="
+            "SciJo [cumulative_trapezoid]: Expected 1-D x, got ndim="
             + String(x.ndim)
         )
     if y.size != x.size:
         raise Error(
-            "Scijo [cumulative_trapezoid]: y.size ("
+            "SciJo [cumulative_trapezoid]: y.size ("
             + String(y.size)
             + ") != x.size ("
             + String(x.size)
@@ -649,7 +645,7 @@ def cumulative_trapezoid[
         )
     if y.size < 2:
         raise Error(
-            "Scijo [cumulative_trapezoid]: Need at least 2 elements, got "
+            "SciJo [cumulative_trapezoid]: Need at least 2 elements, got "
             + String(y.size)
         )
 
@@ -723,12 +719,12 @@ def cumulative_simpson[
     """
     if y.ndim != 1:
         raise Error(
-            "Scijo [cumulative_simpson]: Expected 1-D array, got ndim="
+            "SciJo [cumulative_simpson]: Expected 1-D array, got ndim="
             + String(y.ndim)
         )
     if y.size < 3:
         raise Error(
-            "Scijo [cumulative_simpson]: Need at least 3 elements, got "
+            "SciJo [cumulative_simpson]: Need at least 3 elements, got "
             + String(y.size)
         )
 

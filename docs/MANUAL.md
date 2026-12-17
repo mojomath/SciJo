@@ -167,7 +167,7 @@ control.
 
 `derivative` computes the first derivative of a scalar function at a point,
 using central, forward, or backward finite differences, refining the step
-size until two successive estimates agree within tolerance (or `max_iter`
+size until two successive estimates agree within tolerance (or `maxiter`
 is reached).
 
 ```mojo
@@ -220,8 +220,10 @@ even in an interrupted round. Each full round uses `order + 1` calls.
 
 Invalid runtime arguments raise `InvalidArgumentError` before any callback.
 Use a supported order, a finite `x0`, finite nonnegative tolerances,
-a positive `max_iter`, a finite positive `initial_step` and a finite
-`step_factor` greater than one.
+a positive `maxiter`, a finite positive `initial_step` and a finite
+`step_factor` greater than one. The default budget is 10 iterations.
+The legacy keyword `max_iter` still works. Supplying both spellings raises
+`InvalidArgumentError` before the first evaluation.
 
 ### `jacobian` and `hessian`
 
@@ -345,6 +347,7 @@ and a positive `limit`. These checks run before the first callback.
 
 ### Initial value problems with `solve_ivp`
 
+`solve_ivp` accepts both `method="RK45"` and `method="rk45"`.
 RK45 counts every attempted step against `maxiter`, including rejected
 steps. `nsteps` records those attempts and `nfev` counts calls to the
 right-hand side. Without `t_eval`, the trajectory contains the initial
@@ -1026,7 +1029,7 @@ its `write_to`, producing a multi-line report rather than the compact
 ### `minimize` - multi-dimensional minimization
 
 ```mojo
-from scijo.optimize import minimize
+from scijo.optimize import BFGSOptions, NelderMeadOptions, minimize
 import numojo as nm
 
 def rosenbrock[dtype: DType](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
@@ -1036,14 +1039,38 @@ def rosenbrock[dtype: DType](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[-1.2, 1.0]")
-    var result = minimize[nm.f64](rosenbrock[nm.f64], x0, maxiter=2000)
+    var result = minimize[nm.f64](
+        rosenbrock[nm.f64], x0, options=NelderMeadOptions(maxiter=2000)
+    )
     print(result)
+    var bfgs = minimize[nm.f64, method="BFGS"](
+        rosenbrock[nm.f64], x0, options=BFGSOptions(gtol=1e-6, maxiter=500)
+    )
+    print(bfgs)
 ```
 
-`minimize` mirrors `scipy.optimize.minimize`'s frontend: `f` maps
-`R^n -> R` (a scalar-valued function of several variables), and the result
-is the point where it is (locally) smallest. Like `root`, `method` is a
-compile-time, keyword-only parameter, with five supported values:
+`minimize` searches for a local minimum of a scalar function of a vector.
+Choose `method` at compile time. Omit `options` to use the defaults, or
+move settings such as `maxiter` into the matching options constructor.
+Mojo rejects mismatched options and unsupported fields at compile time.
+For example, `BFGSOptions(xatol=1e-6)` fails because BFGS uses `gtol`.
+
+| Method | Options type | Accepted settings |
+|---|---|---|
+| `Nelder-Mead` (default) | `NelderMeadOptions` | `maxiter`, `xatol`, `fatol`, `initial_step` |
+| `Powell` | `PowellOptions` | `maxiter`, `xatol`, `fatol` |
+| `BFGS` | `BFGSOptions` | `maxiter`, `gtol`, `fd_step` |
+| `CG` | `CGOptions` | `maxiter`, `gtol`, `fd_step` |
+| `L-BFGS-B` | `LBFGSBOptions` | `maxiter`, `gtol`, `fd_step` |
+
+All five methods default to 1,000 iterations. Lowercase spellings such as
+`"bfgs"` and `"l-bfgs-b"` also work. The result uses the spelling in the
+table. Pass `bounds` directly to `minimize` for Powell or L-BFGS-B.
+
+Options store tolerances and step sizes as Float64. The solver converts
+them to the input dtype before validation. For Float32, choose an
+`fd_step` large enough to change the coordinates when added or subtracted.
+For coordinates near 1, try `BFGSOptions(fd_step=1e-3, gtol=1e-4)`.
 
 - `"Nelder-Mead"` (the default), the derivative-free simplex method. It
   never evaluates a gradient or Hessian, only `f` itself, which makes it

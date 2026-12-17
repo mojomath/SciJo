@@ -20,7 +20,14 @@ import numojo as nm
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.optimize import minimize
+from scijo.optimize import (
+    BFGSOptions,
+    CGOptions,
+    LBFGSBOptions,
+    NelderMeadOptions,
+    PowellOptions,
+    minimize,
+)
 from scijo.prelude import *
 
 
@@ -74,7 +81,9 @@ def rosenbrock_example() raises:
     print("=" * 80)
 
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
-    var result = minimize[f64](rosenbrock[f64], x0, maxiter=2000)
+    var result = minimize[f64](
+        rosenbrock[f64], x0, options=NelderMeadOptions(maxiter=2000)
+    )
     print(result)
 
 
@@ -117,10 +126,14 @@ def bfgs_vs_cg_example() raises:
 
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
 
-    var r_bfgs = minimize[f64, method="BFGS"](rosenbrock[f64], x0, maxiter=200)
+    var r_bfgs = minimize[f64, method="BFGS"](
+        rosenbrock[f64], x0, options=BFGSOptions(maxiter=200)
+    )
     print("BFGS:", r_bfgs.x, " fun =", r_bfgs.fun, " nit =", r_bfgs.nit)
 
-    var r_cg = minimize[f64, method="CG"](rosenbrock[f64], x0, maxiter=2000)
+    var r_cg = minimize[f64, method="CG"](
+        rosenbrock[f64], x0, options=CGOptions(maxiter=2000)
+    )
     print("CG:  ", r_cg.x, " fun =", r_cg.fun, " nit =", r_cg.nit)
 
 
@@ -138,7 +151,7 @@ def powell_and_lbfgsb_example() raises:
     var x0 = nm.fromstring[f64]("[-1.2, 1.0]")
 
     var r_powell = minimize[f64, method="Powell"](
-        rosenbrock[f64], x0, maxiter=500
+        rosenbrock[f64], x0, options=PowellOptions(maxiter=500)
     )
     print(
         "Powell:  ",
@@ -150,7 +163,7 @@ def powell_and_lbfgsb_example() raises:
     )
 
     var r_lbfgsb = minimize[f64, method="L-BFGS-B"](
-        rosenbrock[f64], x0, maxiter=2000
+        rosenbrock[f64], x0, options=LBFGSBOptions(maxiter=2000)
     )
     print(
         "L-BFGS-B:",

@@ -305,7 +305,7 @@ def test_different_step_directions() raises:
         x0=x_test,
         args=None,
         order=6,
-        max_iter=50,
+        maxiter=50,
     )
     assert_true(result_forward.success(), "Forward difference should converge")
     assert_almost_equal(
@@ -321,7 +321,7 @@ def test_different_step_directions() raises:
         x0=x_test,
         args=None,
         order=6,
-        max_iter=50,
+        maxiter=50,
     )
     assert_true(
         result_backward.success(), "Backward difference should converge"
@@ -395,7 +395,7 @@ def test_convergence_properties() raises:
     """Test convergence properties and diagnostic information."""
 
     var result = derivative[DType.float64, step_direction=0](
-        quadratic_function[DType.float64], x0=1.0, args=None, max_iter=5
+        quadratic_function[DType.float64], x0=1.0, args=None, maxiter=5
     )
 
     assert_true(result.info.nit > 0, "Number of iterations should be positive")
@@ -422,7 +422,7 @@ def _check_exhausted_budget[direction: Int]() raises:
     # on either side. Both h=1/2 and h=1/4 are exact in binary.
     var first: DerivativeResult[sj.f64] = derivative[
         sj.f64, step_direction=direction
-    ](cubic, 0.0, order=2, max_iter=1)
+    ](cubic, 0.0, order=2, maxiter=1)
     assert_equal(first.info.status, SolverStatus.max_iterations)
     assert_equal(first.success(), False)
     assert_true(not first.error)
@@ -433,7 +433,7 @@ def _check_exhausted_budget[direction: Int]() raises:
 
     calls = 0
     var second = derivative[sj.f64, step_direction=direction](
-        cubic, 0.0, order=2, max_iter=2, atol=0.0, rtol=0.0
+        cubic, 0.0, order=2, maxiter=2, atol=0.0, rtol=0.0
     )
     assert_equal(second.info.status, SolverStatus.max_iterations)
     assert_equal(second.info.nit, 2)
@@ -504,7 +504,7 @@ def test_validation_precedes_callback() raises:
         "atol",
         "rtol",
         "rtol",
-        "max_iter",
+        "maxiter",
         "initial_step",
         "initial_step",
         "step_factor",
@@ -526,7 +526,7 @@ def test_validation_precedes_callback() raises:
             elif i == 4:
                 _ = derivative[sj.f64](f, 1.0, rtol=invalid)
             elif i == 5:
-                _ = derivative[sj.f64](f, 1.0, max_iter=0)
+                _ = derivative[sj.f64](f, 1.0, maxiter=0)
             elif i == 6:
                 _ = derivative[sj.f64](f, 1.0, initial_step=0.0)
             elif i == 7:
@@ -547,6 +547,38 @@ def test_validation_precedes_callback() raises:
             continue
         raise Error("Expected invalid derivative input for " + arguments[i])
     assert_equal(calls, 0)
+
+
+def test_derivative_iteration_budget_alias() raises:
+    def plain(x: Float64) -> Float64:
+        return x * x
+
+    def with_args(x: Float64, args: Optional[List[Float64]]) -> Float64:
+        return x * x
+
+    var current = derivative[sj.f64](plain, 1.0, maxiter=1)
+    var legacy = derivative[sj.f64](plain, 1.0, max_iter=1)
+    assert_equal(current.info.nit, 1)
+    assert_equal(legacy.info.nit, current.info.nit)
+    assert_equal(legacy.df, current.df)
+
+    current = derivative[sj.f64](with_args, 1.0, maxiter=1)
+    legacy = derivative[sj.f64](with_args, 1.0, max_iter=1)
+    assert_equal(current.info.nit, 1)
+    assert_equal(legacy.info.nit, current.info.nit)
+    assert_equal(legacy.df, current.df)
+
+    for with_optional_args in [False, True]:
+        try:
+            if with_optional_args:
+                _ = derivative[sj.f64](with_args, 1.0, maxiter=1, max_iter=1)
+            else:
+                _ = derivative[sj.f64](plain, 1.0, maxiter=1, max_iter=1)
+        except err:
+            assert_equal(err.operation, "derivative")
+            assert_equal(err.argument, "maxiter")
+            continue
+        raise Error("Expected conflicting derivative iteration keywords")
 
 
 def test_non_finite_callback() raises:

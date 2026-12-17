@@ -1,7 +1,7 @@
 """
 Tests for multi-dimensional minimization (scijo.optimize.minimize).
 
-To run: `mojo test tests/test_minimize.mojo -I .` from the project root directory.
+To run: `mojo run -I . tests/test_minimize.mojo` from the project root directory.
 """
 
 # ===----------------------------------------------------------------------=== #
@@ -24,7 +24,14 @@ import numojo as nm
 # SciJo
 # ===----------------------------------------------------------------------=== #
 import scijo as sj
-from scijo.optimize import minimize
+from scijo.optimize import (
+    BFGSOptions,
+    CGOptions,
+    LBFGSBOptions,
+    NelderMeadOptions,
+    PowellOptions,
+    minimize,
+)
 
 
 def test_minimize_quadratic_bowl() raises:
@@ -40,7 +47,9 @@ def test_minimize_quadratic_bowl() raises:
         return a * a + b * b
 
     var x0 = nm.fromstring[sj.f64]("[0, 0]")
-    var result = minimize[sj.f64](f[sj.f64], x0, xatol=1e-8, fatol=1e-10)
+    var result = minimize[sj.f64](
+        f[sj.f64], x0, options=NelderMeadOptions(xatol=1e-8, fatol=1e-10)
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 3.0, atol=1e-4)
     assert_almost_equal(result.x.item(1), -1.0, atol=1e-4)
@@ -61,7 +70,9 @@ def test_minimize_rosenbrock() raises:
         return a * a + 100.0 * b * b
 
     var x0 = nm.fromstring[sj.f64]("[-1.2, 1.0]")
-    var result = minimize[sj.f64](rosenbrock[sj.f64], x0, maxiter=2000)
+    var result = minimize[sj.f64](
+        rosenbrock[sj.f64], x0, options=NelderMeadOptions(maxiter=2000)
+    )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-3)
     assert_almost_equal(result.x.item(1), 1.0, atol=1e-3)
@@ -150,7 +161,7 @@ def test_minimize_bfgs_rosenbrock() raises:
 
     var x0 = nm.fromstring[sj.f64]("[-1.2, 1.0]")
     var result = minimize[sj.f64, method="BFGS"](
-        rosenbrock[sj.f64], x0, maxiter=200
+        rosenbrock[sj.f64], x0, options=BFGSOptions(maxiter=200)
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-3)
@@ -248,7 +259,7 @@ def test_minimize_powell_rosenbrock() raises:
 
     var x0 = nm.fromstring[sj.f64]("[-1.2, 1.0]")
     var result = minimize[sj.f64, method="Powell"](
-        rosenbrock[sj.f64], x0, maxiter=500
+        rosenbrock[sj.f64], x0, options=PowellOptions(maxiter=500)
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-2)
@@ -317,7 +328,7 @@ def test_minimize_lbfgsb_rosenbrock() raises:
 
     var x0 = nm.fromstring[sj.f64]("[-1.2, 1.0]")
     var result = minimize[sj.f64, method="L-BFGS-B"](
-        rosenbrock[sj.f64], x0, maxiter=2000
+        rosenbrock[sj.f64], x0, options=LBFGSBOptions(maxiter=2000)
     )
     assert_equal(result.success, True)
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-2)
@@ -412,23 +423,37 @@ def test_minimize_invalid_options_before_objective() raises:
     for i in range(len(expected)):
         try:
             if i == 0:
-                _ = minimize[sj.f64](_unexpected_objective, x0, maxiter=-1)
+                _ = minimize[sj.f64](
+                    _unexpected_objective,
+                    x0,
+                    options=NelderMeadOptions(maxiter=-1),
+                )
             elif i == 1:
-                _ = minimize[sj.f64](_unexpected_objective, x0, xatol=-1)
+                _ = minimize[sj.f64](
+                    _unexpected_objective,
+                    x0,
+                    options=NelderMeadOptions(xatol=-1),
+                )
             elif i == 2:
                 _ = minimize[sj.f64, method="Powell"](
-                    _unexpected_objective, x0, fatol=nan[sj.f64]()
+                    _unexpected_objective,
+                    x0,
+                    options=PowellOptions(fatol=nan[sj.f64]()),
                 )
             elif i == 3:
                 _ = minimize[sj.f64, method="BFGS"](
-                    _unexpected_objective, x0, gtol=-1
+                    _unexpected_objective, x0, options=BFGSOptions(gtol=-1)
                 )
             elif i == 4:
                 _ = minimize[sj.f64, method="CG"](
-                    _unexpected_objective, x0, fd_step=0
+                    _unexpected_objective, x0, options=CGOptions(fd_step=0)
                 )
             elif i == 5:
-                _ = minimize[sj.f64](_unexpected_objective, x0, initial_step=0)
+                _ = minimize[sj.f64](
+                    _unexpected_objective,
+                    x0,
+                    options=NelderMeadOptions(initial_step=0),
+                )
             elif i == 6:
                 var lo = nm.fromstring[sj.f64]("[0, 0]")
                 _ = minimize[sj.f64, method="L-BFGS-B"](
@@ -466,6 +491,41 @@ def test_minimize_nonfinite_objective() raises:
     _check_nonfinite["BFGS"]()
     _check_nonfinite["CG"]()
     _check_nonfinite["L-BFGS-B"]()
+
+
+def test_minimize_typed_float32_options() raises:
+    def quadratic(x: nm.NDArray[DType.float32]) raises -> Float32:
+        var delta = x.item(0) - 3.0
+        return delta * delta
+
+    var x0 = nm.fromstring[DType.float32]("[1]")
+    var loose = minimize[DType.float32, method="bfgs"](
+        quadratic, x0, options=BFGSOptions(gtol=10.0, fd_step=1e-3)
+    )
+    assert_true(loose.success)
+    assert_equal(loose.nit, 0)
+    assert_equal(loose.method, "BFGS")
+
+    var tight = minimize[DType.float32, method="bfgs"](
+        quadratic, x0, options=BFGSOptions(gtol=1e-4, fd_step=1e-3)
+    )
+    assert_true(tight.success)
+    assert_almost_equal(tight.x.item(0), Float32(3.0), atol=1e-4)
+
+
+def test_minimize_rejects_fd_step_underflow() raises:
+    def unexpected(x: nm.NDArray[DType.float32]) raises -> Float32:
+        raise Error("objective must not be called")
+
+    var x0 = nm.fromstring[DType.float32]("[1]")
+    try:
+        _ = minimize[DType.float32, method="CG"](
+            unexpected, x0, options=CGOptions(fd_step=1e-100)
+        )
+    except e:
+        assert_true("fd_step must be finite and positive" in String(e))
+        return
+    raise Error("Expected invalid fd_step")
 
 
 def test_minimize_failed_line_search() raises:

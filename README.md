@@ -386,7 +386,7 @@ def main() raises:
 
 ### Multi-Dimensional Minimization
 ```mojo
-from scijo.optimize import minimize
+from scijo.optimize import BFGSOptions, NelderMeadOptions, minimize
 import numojo as nm
 
 def rosenbrock[
@@ -398,11 +398,15 @@ def rosenbrock[
 
 def main() raises:
     var x0 = nm.fromstring[nm.f64]("[-1.2, 1.0]")
-    var result = minimize[nm.f64](rosenbrock[nm.f64], x0, maxiter=2000)
+    var result = minimize[nm.f64](
+        rosenbrock[nm.f64], x0, options=NelderMeadOptions(maxiter=2000)
+    )
     print("Minimum at:", result.x)
 
     # Or a gradient-based method (gradient estimated via finite differences):
-    var result_bfgs = minimize[nm.f64, method="BFGS"](rosenbrock[nm.f64], x0)
+    var result_bfgs = minimize[nm.f64, method="BFGS"](
+        rosenbrock[nm.f64], x0, options=BFGSOptions(gtol=1e-6, maxiter=500)
+    )
     print("Minimum at:", result_bfgs.x)
 ```
 
