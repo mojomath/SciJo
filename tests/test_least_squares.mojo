@@ -7,6 +7,8 @@ To run: `mojo test tests/test_least_squares.mojo -I .` from the project root dir
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
+from std.atomic import Atomic, Ordering
+from std.utils.numerics import nan
 from std.testing import (
     assert_almost_equal,
     assert_equal,
@@ -160,6 +162,64 @@ def test_curve_fit_quadratic() raises:
     assert_almost_equal(result.x.item(0), 1.0, atol=1e-5)
     assert_almost_equal(result.x.item(1), -2.0, atol=1e-5)
     assert_almost_equal(result.x.item(2), 1.0, atol=1e-5)
+
+
+def test_least_squares_evaluation_counts() raises:
+    var calls = Atomic[Int64](0)
+
+    def f(x: nm.NDArray[sj.f64]) raises {mut calls} -> nm.NDArray[sj.f64]:
+        _ = calls.fetch_add[ordering=Ordering.relaxed](1)
+        return x.copy()
+
+    var x0 = nm.fromstring[sj.f64]("[1, 1]")
+    var result = least_squares[sj.f64](f, x0, maxiter=1)
+    assert_equal(result.nit, 1)
+    assert_equal(result.njev, 1)
+    assert_equal(result.nfev, 7)
+    assert_equal(result.nfev, Int(calls.load[ordering=Ordering.relaxed]()))
+    assert_equal(result.message, "maximum iterations exceeded")
+
+
+def test_least_squares_nonfinite_and_singular() raises:
+    def invalid(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return x * nan[sj.f64]()
+
+    def rank_deficient(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        var out = x.copy()
+        out.store(1, val=Float64(0))
+        return out^
+
+    var x0 = nm.fromstring[sj.f64]("[1, 1]")
+    var result = least_squares[sj.f64](invalid, x0)
+    assert_equal(result.success, False)
+    assert_true("non-finite" in result.message)
+    assert_equal(result.nfev, 1)
+    assert_equal(result.njev, 0)
+    var singular = least_squares[sj.f64](rank_deficient, x0)
+    assert_equal(singular.success, False)
+    assert_true("singular" in singular.message)
+    assert_equal(singular.nfev, 6)
+    assert_equal(singular.njev, 1)
+
+
+def test_least_squares_validation() raises:
+    def f(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        raise Error("unexpected callback")
+
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var names: List[String] = ["maxiter", "atol", "fd_step"]
+    for i in range(len(names)):
+        try:
+            if i == 0:
+                _ = least_squares[sj.f64](f, x0, maxiter=-1)
+            elif i == 1:
+                _ = least_squares[sj.f64](f, x0, atol=-1.0)
+            else:
+                _ = least_squares[sj.f64](f, x0, fd_step=nan[sj.f64]())
+        except e:
+            assert_true(names[i] in String(e))
+            continue
+        raise Error("Expected least_squares to reject " + names[i])
 
 
 def main() raises:

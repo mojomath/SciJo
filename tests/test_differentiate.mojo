@@ -4,6 +4,7 @@
 from std.math import (
     cos,
     exp,
+    isnan,
     sin,
 )
 from std.testing import (
@@ -12,6 +13,7 @@ from std.testing import (
     assert_true,
     TestSuite,
 )
+from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # External
@@ -25,9 +27,11 @@ from numojo.core import NDArray
 import scijo as sj
 from scijo.differentiate import (
     derivative,
+    DerivativeResult,
     hessian,
     jacobian,
 )
+from scijo.solver import SolverStatus
 
 
 def constant_function[
@@ -119,7 +123,7 @@ def test_basic_derivatives() raises:
         constant_function[DType.float64], x0=2.0, args=None
     )
     assert_true(
-        result_const.success, "Constant function derivative should converge"
+        result_const.success(), "Constant function derivative should converge"
     )
     assert_almost_equal(
         result_const.df,
@@ -133,7 +137,7 @@ def test_basic_derivatives() raises:
         linear_function[DType.float64], x0=1.5, args=None
     )
     assert_true(
-        result_linear.success, "Linear function derivative should converge"
+        result_linear.success(), "Linear function derivative should converge"
     )
     assert_almost_equal(
         result_linear.df, 3.0, atol=1e-8, msg="Derivative of 3x + 2 should be 3"
@@ -146,7 +150,7 @@ def test_basic_derivatives() raises:
         quadratic_function[DType.float64], x0=x_quad, args=None
     )
     assert_true(
-        result_quad.success, "Quadratic function derivative should converge"
+        result_quad.success(), "Quadratic function derivative should converge"
     )
     assert_almost_equal(
         result_quad.df,
@@ -163,7 +167,7 @@ def test_derivative_captures_coefficient() raises:
         return coefficient * x * x
 
     var result = derivative[sj.f32](f, Float32(2), order=2)
-    assert_true(result.success)
+    assert_true(result.success())
     assert_almost_equal(result.df, Float32(12), atol=1e-5)
 
 
@@ -193,7 +197,9 @@ def test_cubic_derivatives() raises:
         var result = derivative[DType.float64, step_direction=0](
             cubic_function[DType.float64], x0=x, args=None
         )
-        assert_true(result.success, "Cubic function derivative should converge")
+        assert_true(
+            result.success(), "Cubic function derivative should converge"
+        )
         assert_almost_equal(
             result.df,
             expected,
@@ -211,7 +217,7 @@ def test_trigonometric_derivatives() raises:
     var result_sin = derivative[DType.float64, step_direction=0](
         sin_function[DType.float64], x0=x_sin, args=None, order=6
     )
-    assert_true(result_sin.success, "Sin function derivative should converge")
+    assert_true(result_sin.success(), "Sin function derivative should converge")
     assert_almost_equal(
         result_sin.df,
         expected_sin,
@@ -225,7 +231,7 @@ def test_trigonometric_derivatives() raises:
     var result_cos = derivative[DType.float64, step_direction=0](
         cos_function[DType.float64], x0=x_cos, args=None, order=6
     )
-    assert_true(result_cos.success, "Cos function derivative should converge")
+    assert_true(result_cos.success(), "Cos function derivative should converge")
     assert_almost_equal(
         result_cos.df,
         expected_cos,
@@ -243,7 +249,7 @@ def test_exponential_derivative() raises:
     var result_exp = derivative[DType.float64, step_direction=0](
         exp_function[DType.float64], x0=x_exp, args=None, order=6
     )
-    assert_true(result_exp.success, "Exp function derivative should converge")
+    assert_true(result_exp.success(), "Exp function derivative should converge")
     assert_almost_equal(
         result_exp.df,
         expected_exp,
@@ -264,7 +270,7 @@ def test_parameterized_function() raises:
         parameterized_function[DType.float64], x0=x_param, args=args^
     )
     assert_true(
-        result_param.success,
+        result_param.success(),
         "Parameterized function derivative should converge",
     )
     assert_almost_equal(
@@ -285,7 +291,7 @@ def test_different_step_directions() raises:
     var result_central = derivative[DType.float64, step_direction=0](
         quadratic_function[DType.float64], x0=x_test, args=None
     )
-    assert_true(result_central.success, "Central difference should converge")
+    assert_true(result_central.success(), "Central difference should converge")
     assert_almost_equal(
         result_central.df,
         expected,
@@ -301,7 +307,7 @@ def test_different_step_directions() raises:
         order=6,
         max_iter=50,
     )
-    assert_true(result_forward.success, "Forward difference should converge")
+    assert_true(result_forward.success(), "Forward difference should converge")
     assert_almost_equal(
         result_forward.df,
         expected,
@@ -317,7 +323,9 @@ def test_different_step_directions() raises:
         order=6,
         max_iter=50,
     )
-    assert_true(result_backward.success, "Backward difference should converge")
+    assert_true(
+        result_backward.success(), "Backward difference should converge"
+    )
     assert_almost_equal(
         result_backward.df,
         expected,
@@ -339,7 +347,7 @@ def test_different_orders() raises:
         var result = derivative[DType.float64, step_direction=0](
             quadratic_function[DType.float64], x0=x_test, args=None, order=order
         )
-        assert_true(result.success, "Higher order should converge")
+        assert_true(result.success(), "Higher order should converge")
         assert_almost_equal(
             result.df,
             expected,
@@ -390,27 +398,200 @@ def test_convergence_properties() raises:
         quadratic_function[DType.float64], x0=1.0, args=None, max_iter=5
     )
 
-    assert_true(result.nit > 0, "Number of iterations should be positive")
+    assert_true(result.info.nit > 0, "Number of iterations should be positive")
     assert_true(
-        result.nfev > 0, "Number of function evaluations should be positive"
+        result.info.nfev > 0,
+        "Number of function evaluations should be positive",
     )
     assert_almost_equal(
         result.x, 1.0, msg="Evaluation point should be preserved"
     )
-    assert_true(result.error >= 0.0, "Error estimate should be non-negative")
+    assert_true(
+        result.error.value() >= 0.0, "Error estimate should be non-negative"
+    )
 
 
-def test_error_conditions() raises:
-    """Test error conditions and invalid parameters."""
+def _check_exhausted_budget[direction: Int]() raises:
+    var calls = 0
 
-    var raised = False
-    try:
-        var _ = derivative[DType.float64, step_direction=5](
-            quadratic_function[DType.float64], x0=1.0, args=None
+    def cubic(x: Float64) {mut calls} -> Float64:
+        calls += 1
+        return x * x * x
+
+    # At zero the second-order estimates are h² centrally and -2h²
+    # on either side. Both h=1/2 and h=1/4 are exact in binary.
+    var first: DerivativeResult[sj.f64] = derivative[
+        sj.f64, step_direction=direction
+    ](cubic, 0.0, order=2, max_iter=1)
+    assert_equal(first.info.status, SolverStatus.max_iterations)
+    assert_equal(first.success(), False)
+    assert_true(not first.error)
+    assert_equal(first.info.nit, 1)
+    assert_equal(calls, 3)
+    assert_equal(first.info.nfev, calls)
+    assert_equal(first.info.njev, 0)
+
+    calls = 0
+    var second = derivative[sj.f64, step_direction=direction](
+        cubic, 0.0, order=2, max_iter=2, atol=0.0, rtol=0.0
+    )
+    assert_equal(second.info.status, SolverStatus.max_iterations)
+    assert_equal(second.info.nit, 2)
+    assert_equal(calls, 6)
+    assert_equal(second.info.nfev, calls)
+    assert_equal(second.info.njev, 0)
+    assert_equal(second.error.value(), abs(second.df - first.df))
+    comptime if direction == 0:
+        assert_equal(second.df, Float64(0.0625))
+        assert_equal(second.error.value(), Float64(0.1875))
+    else:
+        assert_equal(second.df, Float64(-0.125))
+        assert_equal(second.error.value(), Float64(0.375))
+
+
+def test_exhausted_budget_preserves_error() raises:
+    _check_exhausted_budget[0]()
+    _check_exhausted_budget[1]()
+    _check_exhausted_budget[-1]()
+
+
+def test_default_precision() raises:
+    def square[dtype: DType](x: Scalar[dtype]) -> Scalar[dtype]:
+        return x * x
+
+    var single = derivative[sj.f32](square[sj.f32], Float32(1))
+    var double = derivative[sj.f64](square[sj.f64], Float64(1))
+    assert_equal(single.info.status, SolverStatus.converged)
+    assert_equal(double.info.status, SolverStatus.converged)
+    assert_almost_equal(single.df, Float32(2), atol=1e-5)
+    assert_almost_equal(double.df, Float64(2), atol=1e-12)
+    assert_equal(single.message(), "converged")
+    assert_true("status=converged" in String(double))
+
+
+def test_one_sided_orders() raises:
+    def line(x: Float64) -> Float64:
+        return 3 * x + 1
+
+    var left = derivative[sj.f64, step_direction=-1](line, 1.0)
+    var right = derivative[sj.f64, step_direction=1](line, 1.0)
+    assert_true(left.success() and right.success())
+    assert_equal(left.info.nfev, left.info.nit * 7)
+    assert_equal(right.info.nfev, right.info.nit * 7)
+
+    for order in range(1, 7):
+        var forward = derivative[sj.f64, step_direction=1](
+            line, 1.0, order=order
         )
-    except:
-        raised = True
-    assert_true(raised, "Invalid step direction should raise an error")
+        var backward = derivative[sj.f64, step_direction=-1](
+            line, 1.0, order=order
+        )
+        assert_almost_equal(forward.df, Float64(3), atol=1e-10)
+        assert_almost_equal(backward.df, Float64(3), atol=1e-10)
+
+
+def test_validation_precedes_callback() raises:
+    var calls = 0
+
+    def f(x: Float64) {mut calls} -> Float64:
+        calls += 1
+        return x
+
+    var invalid = nan[sj.f64]()
+    var arguments: List[String] = [
+        "x0",
+        "atol",
+        "atol",
+        "rtol",
+        "rtol",
+        "max_iter",
+        "initial_step",
+        "initial_step",
+        "step_factor",
+        "step_factor",
+        "order",
+        "order",
+        "order",
+    ]
+    for i in range(len(arguments)):
+        try:
+            if i == 0:
+                _ = derivative[sj.f64](f, invalid)
+            elif i == 1:
+                _ = derivative[sj.f64](f, 1.0, atol=-1.0)
+            elif i == 2:
+                _ = derivative[sj.f64](f, 1.0, atol=invalid)
+            elif i == 3:
+                _ = derivative[sj.f64](f, 1.0, rtol=-1.0)
+            elif i == 4:
+                _ = derivative[sj.f64](f, 1.0, rtol=invalid)
+            elif i == 5:
+                _ = derivative[sj.f64](f, 1.0, max_iter=0)
+            elif i == 6:
+                _ = derivative[sj.f64](f, 1.0, initial_step=0.0)
+            elif i == 7:
+                _ = derivative[sj.f64](f, 1.0, initial_step=invalid)
+            elif i == 8:
+                _ = derivative[sj.f64](f, 1.0, step_factor=1.0)
+            elif i == 9:
+                _ = derivative[sj.f64](f, 1.0, step_factor=invalid)
+            elif i == 10:
+                _ = derivative[sj.f64](f, 1.0, order=3)
+            elif i == 11:
+                _ = derivative[sj.f64, step_direction=1](f, 1.0, order=7)
+            else:
+                _ = derivative[sj.f64, step_direction=-1](f, 1.0, order=0)
+        except e:
+            assert_equal(e.operation, "derivative")
+            assert_equal(e.argument, arguments[i])
+            continue
+        raise Error("Expected invalid derivative input for " + arguments[i])
+    assert_equal(calls, 0)
+
+
+def test_non_finite_callback() raises:
+    var calls = 0
+
+    def f(x: Float64) {mut calls} -> Float64:
+        calls += 1
+        return nan[sj.f64]()
+
+    var result = derivative[sj.f64](f, 1.0)
+    assert_equal(result.info.status, SolverStatus.non_finite)
+    assert_equal(result.success(), False)
+    assert_true(not result.error)
+    assert_true(isnan(result.df))
+    assert_equal(result.info.nit, 0)
+    assert_equal(result.info.nfev, calls)
+    assert_true(calls > 0)
+
+
+def test_step_too_small_preserves_last_round() raises:
+    def line(x: Float32) -> Float32:
+        return x
+
+    # At 2^23, Float32 can resolve +1 but not +0.5.
+    var result = derivative[sj.f32, step_direction=1](
+        line, Float32(8388608), order=1, initial_step=Float32(1)
+    )
+    assert_equal(result.info.status, SolverStatus.step_too_small)
+    assert_equal(result.info.nit, 1)
+    assert_equal(result.info.nfev, 2)
+    assert_equal(result.df, Float32(1))
+    assert_true(not result.error)
+    assert_true("error=unavailable" in String(result))
+
+
+def test_partial_round_preserves_estimate_and_change() raises:
+    def f(x: Float64) -> Float64:
+        return nan[sj.f64]() if x == 0.125 else x * x * x
+
+    var result = derivative[sj.f64](f, 0.0, order=2)
+    assert_equal(result.info.status, SolverStatus.non_finite)
+    assert_equal(result.info.nit, 2)
+    assert_equal(result.info.nfev, 9)
+    assert_equal(result.df, Float64(0.0625))
+    assert_equal(result.error.value(), Float64(0.1875))
 
 
 def test_step_size_parameters() raises:
@@ -429,7 +610,9 @@ def test_step_size_parameters() raises:
             args=None,
             initial_step=step,
         )
-        assert_true(result.success, "Different initial step sizes should work")
+        assert_true(
+            result.success(), "Different initial step sizes should work"
+        )
         assert_almost_equal(
             result.df,
             expected,
@@ -447,7 +630,7 @@ def test_step_size_parameters() raises:
             args=None,
             step_factor=factor,
         )
-        assert_true(result.success, "Different step factors should work")
+        assert_true(result.success(), "Different step factors should work")
         assert_almost_equal(
             result.df,
             expected,

@@ -16,101 +16,39 @@ References
   Arbitrarily Spaced Grids. Mathematics of Computation, 51(184), 699-706.
 """
 
-# ===----------------------------------------------------------------------=== #
-# Result types
-# ===----------------------------------------------------------------------=== #
+from scijo.solver import SolverInfo
 
 
-struct DiffResult[dtype: DType](ImplicitlyCopyable, Writable):
-    """Result structure for numerical differentiation operations.
+@fieldwise_init
+struct DerivativeResult[dtype: DType](ImplicitlyCopyable, Writable):
+    """First derivative estimate and diagnostics for one evaluation point."""
 
-    Encapsulates the results of derivative computations, including the computed
-    derivative value, convergence information, and diagnostic data.
-
-    Parameters:
-        dtype: The floating-point data type (e.g., DType.float32, DType.float64).
-    """
-
-    var success: Bool
-    """Whether the computation converged successfully."""
     var df: Scalar[Self.dtype]
-    """The computed derivative value."""
-    var error: Scalar[Self.dtype]
-    """Estimated error or convergence tolerance achieved."""
-    var nit: Int
-    """Number of iterations performed."""
-    var nfev: Int
-    """Number of function evaluations used."""
+    """Last finite derivative estimate, or NaN if no round completed."""
     var x: Scalar[Self.dtype]
-    """The point at which the derivative was evaluated."""
+    """Point at which the derivative was requested."""
+    var error: Optional[Scalar[Self.dtype]]
+    """Absolute change between the last two estimates, if available."""
+    var info: SolverInfo
+    """Termination reason, completed rounds and callback counts."""
 
-    def __init__(
-        out self,
-        success: Bool,
-        df: Scalar[Self.dtype],
-        error: Scalar[Self.dtype],
-        nit: Int,
-        nfev: Int,
-        x: Scalar[Self.dtype],
-    ):
-        """Constructs a DiffResult from the outcome of a differentiation run.
+    def success(self) -> Bool:
+        """Returns whether successive estimates met the tolerance."""
+        return self.info.success()
 
-        Args:
-            success: Whether the computation converged successfully.
-            df: The computed derivative value.
-            error: Estimated error or convergence tolerance achieved.
-            nit: Number of iterations performed.
-            nfev: Number of function evaluations used.
-            x: The point at which the derivative was evaluated.
-        """
-        self.success = success
-        self.df = df
-        self.error = error
-        self.nit = nit
-        self.nfev = nfev
-        self.x = x
-
-    def __str__(self) raises -> String:
-        """Returns a single-line summary of the result.
-
-        Returns:
-            A compact string representation of this DiffResult.
-        """
-        return String(
-            "Result(success={}, df={}, error={:.2e}, nit={}, nfev={}, x={})"
-        ).format(self.success, self.df, self.error, self.nit, self.nfev, self.x)
+    def message(self) -> String:
+        """Describes why refinement stopped."""
+        return self.info.status.message()
 
     def write_to[W: Writer](self, mut writer: W):
-        """Writes a formatted, multi-line report of the result.
-
-        Parameters:
-            W: The writer type.
-
-        Args:
-            writer: The writer to write the report to.
-        """
-        try:
-            writer.write(
-                String(
-                    "\n================================\n"
-                    + "Status      : {}\n"
-                    + "Derivative  : {}\n"
-                    + "Error Est.  : {}\n"
-                    + "Iterations  : {}\n"
-                    + "Func Evals  : {}\n"
-                    + "Point (x)   : {}\n"
-                    + "================================\n"
-                ).format(
-                    "SUCCESS" if self.success else "FAILED",
-                    self.df,
-                    self.error,
-                    self.nit,
-                    self.nfev,
-                    self.x,
-                )
-            )
-        except e:
-            writer.write("Error displaying Result: " + String(e) + "\n")
+        writer.write(
+            "DerivativeResult(df=", self.df, ", x=", self.x, ", error="
+        )
+        if self.error:
+            writer.write(self.error.value())
+        else:
+            writer.write("unavailable")
+        writer.write(", ", self.info, ")")
 
 
 # ===----------------------------------------------------------------------=== #
@@ -242,7 +180,7 @@ def generate_backward_finite_difference_table[
         Available orders: 1, 2, 3, 4, 5, 6 with truncation errors O(h) through O(h⁶).
     """
     var coefficients: Dict[Int, List[Scalar[dtype]]] = {
-        1: [1.0, -1.0],
+        1: [-1.0, 1.0],
         2: [1.0 / 2.0, -2.0, 3.0 / 2.0],
         3: [
             -1.0 / 3.0,

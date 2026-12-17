@@ -20,31 +20,8 @@ Unsupported methods and Newton calls without a derivative fail to compile.
 from std.math import isfinite
 
 from scijo.errors import InvalidArgumentError
-from scijo.optimize.utility import RootResult
+from scijo.optimize.utility import RootResult, _validate_options
 from scijo.solver import SolverInfo, SolverStatus
-
-
-def _validate_options[
-    operation: String, dtype: DType
-](
-    atol: Scalar[dtype], rtol: Scalar[dtype], maxiter: Int
-) raises InvalidArgumentError where dtype.is_floating_point():
-    if not isfinite(atol) or atol < 0:
-        raise InvalidArgumentError(
-            operation, "atol", String(atol), "a finite nonnegative tolerance"
-        )
-    if not isfinite(rtol) or rtol < 0:
-        raise InvalidArgumentError(
-            operation, "rtol", String(rtol), "a finite nonnegative tolerance"
-        )
-    if atol == 0 and rtol == 0:
-        raise InvalidArgumentError(
-            operation, "atol, rtol", "0, 0", "at least one positive tolerance"
-        )
-    if maxiter <= 0:
-        raise InvalidArgumentError(
-            operation, "maxiter", String(maxiter), "a positive iteration budget"
-        )
 
 
 def _validate_bracket[

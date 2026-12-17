@@ -11,6 +11,8 @@ from std.python import (
     Python,
     PythonObject,
 )
+from std.atomic import Atomic, Ordering
+from std.utils.numerics import nan
 from std.testing import (
     assert_almost_equal,
     assert_equal,
@@ -248,6 +250,103 @@ def test_root_shape_mismatch_raises() raises:
     except:
         raised = True
     assert_equal(raised, True)
+
+
+def test_root_evaluation_counts() raises:
+    var calls = Atomic[Int64](0)
+
+    def f(x: nm.NDArray[sj.f64]) raises {mut calls} -> nm.NDArray[sj.f64]:
+        _ = calls.fetch_add[ordering=Ordering.relaxed](1)
+        return x.copy()
+
+    var x0 = nm.fromstring[sj.f64]("[1, 1]")
+    var result = root[sj.f64](f, x0, fd_step=0.5)
+    assert_true(result.success)
+    assert_equal(result.njev, 1)
+    assert_equal(result.nfev, 7)
+    assert_equal(result.nfev, Int(calls.load[ordering=Ordering.relaxed]()))
+
+
+def test_root_analytic_evaluation_counts() raises:
+    var calls = 0
+    var jac_calls = 0
+
+    def f(x: nm.NDArray[sj.f64]) raises {mut calls} -> nm.NDArray[sj.f64]:
+        calls += 1
+        return x.copy()
+
+    def jac(x: nm.NDArray[sj.f64]) raises {mut jac_calls} -> nm.NDArray[sj.f64]:
+        jac_calls += 1
+        return nm.fromstring[sj.f64]("[[1, 0], [0, 1]]")
+
+    var result = root[sj.f64](f, jac, nm.fromstring[sj.f64]("[1, 1]"))
+    assert_true(result.success)
+    assert_equal(result.nfev, calls)
+    assert_equal(result.njev, jac_calls)
+    assert_equal(result.nfev, 2)
+    assert_equal(result.njev, 1)
+
+
+def test_root_stagnation_and_exhaustion() raises:
+    def constant(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return nm.fromstring[sj.f64]("[1]")
+
+    def jac(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return nm.fromstring[sj.f64]("[[1]]")
+
+    var x0 = nm.fromstring[sj.f64]("[100]")
+    var stalled = root[sj.f64](constant, jac, x0, rtol=0.1)
+    assert_equal(stalled.success, False)
+    assert_equal(stalled.nit, 1)
+    assert_true("stalled" in stalled.message)
+    var broyden = root[sj.f64, method="broyden1"](constant, x0, rtol=0.1)
+    assert_true("stalled" in broyden.message)
+    assert_equal(broyden.njev, 0)
+    var exhausted = root[sj.f64](constant, jac, x0, maxiter=1)
+    assert_equal(exhausted.message, "maximum iterations exceeded")
+
+
+def test_root_singular_and_nonfinite() raises:
+    def constant(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return nm.fromstring[sj.f64]("[1]")
+
+    def invalid(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return x * nan[sj.f64]()
+
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var singular = root[sj.f64](constant, x0)
+    assert_equal(singular.success, False)
+    assert_true("singular" in singular.message)
+    assert_equal(singular.nit, 0)
+    assert_equal(singular.nfev, 4)
+    assert_equal(singular.njev, 1)
+    var result = root[sj.f64](invalid, x0)
+    assert_equal(result.success, False)
+    assert_true("non-finite" in result.message)
+    assert_equal(result.nfev, 1)
+    assert_equal(result.njev, 0)
+
+
+def test_root_invalid_options() raises:
+    def f(x: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        raise Error("unexpected callback")
+
+    var x0 = nm.fromstring[sj.f64]("[1]")
+    var names: List[String] = ["maxiter", "atol", "rtol", "fd_step"]
+    for i in range(len(names)):
+        try:
+            if i == 0:
+                _ = root[sj.f64](f, x0, maxiter=-1)
+            elif i == 1:
+                _ = root[sj.f64](f, x0, atol=nan[sj.f64]())
+            elif i == 2:
+                _ = root[sj.f64, method="broyden1"](f, x0, rtol=-1.0)
+            else:
+                _ = root[sj.f64](f, x0, fd_step=0.0)
+        except e:
+            assert_true(names[i] in String(e))
+            continue
+        raise Error("Expected root to reject " + names[i])
 
 
 def main() raises:

@@ -17,6 +17,7 @@ struct SolverStatus(Equatable, ImplicitlyCopyable, Writable):
     comptime zero_derivative = Self(2)
     comptime stalled = Self(3)
     comptime non_finite = Self(4)
+    comptime step_too_small = Self(5)
 
     def __eq__(self, other: Self) -> Bool:
         return self._code == other._code
@@ -33,6 +34,8 @@ struct SolverStatus(Equatable, ImplicitlyCopyable, Writable):
             return "solver stalled"
         if self == Self.non_finite:
             return "non-finite value encountered"
+        if self == Self.step_too_small:
+            return "step too small to resolve distinct points"
         return "unknown solver status"
 
     def write_to[W: Writer](self, mut writer: W):

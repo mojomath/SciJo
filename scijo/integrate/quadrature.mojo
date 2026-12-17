@@ -16,11 +16,13 @@ References:
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import pow
+from std.math import isfinite, pow
+from std.utils import StaticTuple
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import InvalidArgumentError
 from scijo.integrate.utility import (
     gk15_gauss_weights,
     gk15_kronrod_weights,
@@ -28,6 +30,18 @@ from scijo.integrate.utility import (
     gk21_gauss_weights,
     gk21_kronrod_weights,
     gk21_nodes,
+    gk31_gauss_weights,
+    gk31_kronrod_weights,
+    gk31_nodes,
+    gk41_gauss_weights,
+    gk41_kronrod_weights,
+    gk41_nodes,
+    gk51_gauss_weights,
+    gk51_kronrod_weights,
+    gk51_nodes,
+    gk61_gauss_weights,
+    gk61_kronrod_weights,
+    gk61_nodes,
     gk43_gauss21_weights,
     gk43_kronrod_weights,
     gk43_nodes,
@@ -35,6 +49,7 @@ from scijo.integrate.utility import (
     gk87_kronrod_weights,
     gk87_nodes,
     IntegralResult,
+    largest_positive_dtype,
     machine_epsilon,
     QAGSInterval,
     QAGSPriorityQueue,
@@ -118,8 +133,7 @@ def _rescale_error[
             e = result_asc * scale
         else:
             e = result_asc
-    var tiny = Scalar[dtype](1e-292)
-    if result_abs > tiny / (50.0 * eps):
+    if result_abs > 0:
         var min_err = 50.0 * eps * result_abs
         if min_err > e:
             e = min_err
@@ -128,12 +142,14 @@ def _rescale_error[
 
 def _gk_eval[
     dtype: DType,
+    N: Int,
+    G: Int,
     F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
     fn_: F,
-    nodes: List[Float64],
-    kw: List[Float64],
-    gw: List[Float64],
+    nodes: StaticTuple[Float64, N],
+    kw: StaticTuple[Float64, N],
+    gw: StaticTuple[Float64, G],
     a: Scalar[dtype],
     b: Scalar[dtype],
 ) raises -> _GKResult[dtype] where dtype.is_floating_point():
@@ -141,19 +157,20 @@ def _gk_eval[
 
     `nodes[0]` is the center (0.0); `nodes[1:]` are the ascending positive
     half-nodes, each contributing `f(center - x)` and `f(center + x)`.
-    `kw` holds the Kronrod weight for each node. `gw` holds the embedded
-    lower-order Gauss weight for each node, or 0.0 where that node isn't
-    part of the embedded rule (e.g. the 10-point Gauss rule embedded in the
-    21-point Kronrod rule has no center node).
+    `kw` holds a weight for every node. Embedded weights `gw` apply
+    to alternate nodes, starting at the center for odd Gauss orders.
     """
-    var n = len(nodes)
-    var center = (a + b) * Scalar[dtype](0.5)
-    var half_length = (b - a) * Scalar[dtype](0.5)
+    comptime assert G == N // 2
+    var n = N
+    var center = a * 0.5 + b * 0.5
+    var half_length = b * 0.5 - a * 0.5
     var abs_half = abs(half_length)
 
     var f_center = fn_(center)
     var result_kronrod = f_center * Scalar[dtype](kw[0])
-    var result_gauss = f_center * Scalar[dtype](gw[0])
+    var result_gauss = Scalar[dtype](0)
+    comptime if N % 2 == 0:
+        result_gauss = f_center * Scalar[dtype](gw[0])
     var result_abs = abs(result_kronrod)
 
     var fv1 = List[Scalar[dtype]](capacity=n - 1)
@@ -166,7 +183,8 @@ def _gk_eval[
         fv2.append(f2)
         var fsum = f1 + f2
         result_kronrod += Scalar[dtype](kw[i]) * fsum
-        result_gauss += Scalar[dtype](gw[i]) * fsum
+        if i % 2 == N % 2:
+            result_gauss += Scalar[dtype](gw[i // 2]) * fsum
         result_abs += Scalar[dtype](kw[i]) * (abs(f1) + abs(f2))
 
     var mean = result_kronrod * Scalar[dtype](0.5)
@@ -187,125 +205,71 @@ def _gk_eval[
     return res^
 
 
-def _qk15[
-    dtype: DType,
-    F: def(Scalar[dtype]) -> Scalar[dtype],
-](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
-    dtype
-] where dtype.is_floating_point():
-    """7-point Gauss / 15-point Kronrod rule."""
-    ref nds = materialize[gk15_nodes]()
-    ref kws = materialize[gk15_kronrod_weights]()
-    ref gws = materialize[gk15_gauss_weights]()
-    var nodes = List[Float64]()
-    var kw = List[Float64]()
-    var gw = List[Float64]()
-    for i in range(8):
-        nodes.append(nds[i])
-        kw.append(kws[i])
-        gw.append(0.0)
-    # Gauss-7 has a center node: indices 0, 2, 4, 6.
-    gw[0] = gws[0]
-    gw[2] = gws[1]
-    gw[4] = gws[2]
-    gw[6] = gws[3]
-    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
-
-
-def _qk21[
-    dtype: DType,
-    F: def(Scalar[dtype]) -> Scalar[dtype],
-](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
-    dtype
-] where dtype.is_floating_point():
-    """10-point Gauss / 21-point Kronrod rule."""
-    ref nds = materialize[gk21_nodes]()
-    ref kws = materialize[gk21_kronrod_weights]()
-    ref gws = materialize[gk21_gauss_weights]()
-    var nodes = List[Float64]()
-    var kw = List[Float64]()
-    var gw = List[Float64]()
-    for i in range(11):
-        nodes.append(nds[i])
-        kw.append(kws[i])
-        gw.append(0.0)
-    # Gauss-10 has no center node: indices 1, 3, 5, 7, 9.
-    gw[1] = gws[0]
-    gw[3] = gws[1]
-    gw[5] = gws[2]
-    gw[7] = gws[3]
-    gw[9] = gws[4]
-    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
-
-
-def _qk43[
-    dtype: DType,
-    F: def(Scalar[dtype]) -> Scalar[dtype],
-](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
-    dtype
-] where dtype.is_floating_point():
-    """21-point Gauss / 43-point Kronrod rule."""
-    ref nds = materialize[gk43_nodes]()
-    ref kws = materialize[gk43_kronrod_weights]()
-    ref gws = materialize[gk43_gauss21_weights]()
-    var nodes = List[Float64]()
-    var kw = List[Float64]()
-    var gw = List[Float64]()
-    for i in range(22):
-        nodes.append(nds[i])
-        kw.append(kws[i])
-        gw.append(0.0)
-    # Gauss-21 has a center node: indices 0, 2, 4, ..., 20.
-    for j in range(11):
-        gw[2 * j] = gws[j]
-    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
-
-
-def _qk87[
-    dtype: DType,
-    F: def(Scalar[dtype]) -> Scalar[dtype],
-](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
-    dtype
-] where dtype.is_floating_point():
-    """43-point Gauss / 87-point Kronrod rule."""
-    ref nds = materialize[gk87_nodes]()
-    ref kws = materialize[gk87_kronrod_weights]()
-    ref gws = materialize[gk87_gauss43_weights]()
-    var nodes = List[Float64]()
-    var kw = List[Float64]()
-    var gw = List[Float64]()
-    for i in range(44):
-        nodes.append(nds[i])
-        kw.append(kws[i])
-        gw.append(0.0)
-    # Gauss-43 has a center node: indices 0, 2, 4, ..., 42.
-    for j in range(22):
-        gw[2 * j] = gws[j]
-    return _gk_eval[dtype](fn_, nodes, kw, gw, a, b)
-
-
 def _qk_dispatch[
     dtype: DType,
+    rule: Int,
     F: def(Scalar[dtype]) -> Scalar[dtype],
-](fn_: F, rule: Int, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
+](fn_: F, a: Scalar[dtype], b: Scalar[dtype]) raises -> _GKResult[
     dtype
 ] where dtype.is_floating_point():
-    """Maps a `qag_rule` value to the closest available Gauss-Kronrod rule.
-
-    Only 15-, 21-, 43-, and 87-point rules are tabulated (the same tables
-    `qng` uses for its accuracy cascade), so the 31- and 41-point requests
-    are served by the 43-point rule and the 51- and 61-point requests by
-    the 87-point rule - both strictly more accurate than what was asked
-    for, so results still meet the requested tolerance.
-    """
-    if rule <= QAG_GK15:
-        return _qk15[dtype](fn_, a, b)
+    """Selects the exact embedded rule at compile time."""
+    comptime assert (
+        QAG_GK15 <= rule and rule <= QAG_GK61
+    ), "Unsupported qag_rule"
+    comptime if rule == QAG_GK15:
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk15_nodes](),
+            materialize[gk15_kronrod_weights](),
+            materialize[gk15_gauss_weights](),
+            a,
+            b,
+        )
     elif rule == QAG_GK21:
-        return _qk21[dtype](fn_, a, b)
-    elif rule == QAG_GK31 or rule == QAG_GK41:
-        return _qk43[dtype](fn_, a, b)
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk21_nodes](),
+            materialize[gk21_kronrod_weights](),
+            materialize[gk21_gauss_weights](),
+            a,
+            b,
+        )
+    elif rule == QAG_GK31:
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk31_nodes](),
+            materialize[gk31_kronrod_weights](),
+            materialize[gk31_gauss_weights](),
+            a,
+            b,
+        )
+    elif rule == QAG_GK41:
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk41_nodes](),
+            materialize[gk41_kronrod_weights](),
+            materialize[gk41_gauss_weights](),
+            a,
+            b,
+        )
+    elif rule == QAG_GK51:
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk51_nodes](),
+            materialize[gk51_kronrod_weights](),
+            materialize[gk51_gauss_weights](),
+            a,
+            b,
+        )
     else:
-        return _qk87[dtype](fn_, a, b)
+        return _gk_eval[dtype](
+            fn_,
+            materialize[gk61_nodes](),
+            materialize[gk61_kronrod_weights](),
+            materialize[gk61_gauss_weights](),
+            a,
+            b,
+        )
 
 
 # ===----------------------------------------------------------------------=== #
@@ -326,26 +290,53 @@ def _qng_impl[
     """Tries increasingly accurate fixed Gauss-Kronrod rules (21, 43, then
     87 points) over the whole interval, accepting the first whose estimated
     error meets the requested tolerance. Each rule's embedded lower-order
-    Gauss estimate equals the *previous* rule's Kronrod estimate, so this
-    reproduces QUADPACK's `qng` cascade exactly.
+    estimate uses the previous rule. Count every call, including repeated
+    evaluations at shared nodes.
     """
 
-    var r1 = _qk21[dtype](fn_, a, b)
+    var r1 = _gk_eval[dtype](
+        fn_,
+        materialize[gk21_nodes](),
+        materialize[gk21_kronrod_weights](),
+        materialize[gk21_gauss_weights](),
+        a,
+        b,
+    )
+    if not isfinite(r1.result) or not isfinite(r1.abserr):
+        return IntegralResult[dtype](r1.result, r1.abserr, r1.nfev, 3)
     if r1.abserr <= _qag_tol(epsabs, epsrel, r1.result):
         return IntegralResult[dtype](
             integral=r1.result, abserr=r1.abserr, nfev=r1.nfev, ier=0
         )
 
-    var r2 = _qk43[dtype](fn_, a, b)
+    var r2 = _gk_eval[dtype](
+        fn_,
+        materialize[gk43_nodes](),
+        materialize[gk43_kronrod_weights](),
+        materialize[gk43_gauss21_weights](),
+        a,
+        b,
+    )
     var nfev2 = r1.nfev + r2.nfev
+    if not isfinite(r2.result) or not isfinite(r2.abserr):
+        return IntegralResult[dtype](r2.result, r2.abserr, nfev2, 3)
     if r2.abserr <= _qag_tol(epsabs, epsrel, r2.result):
         return IntegralResult[dtype](
             integral=r2.result, abserr=r2.abserr, nfev=nfev2, ier=0
         )
 
-    var r3 = _qk87[dtype](fn_, a, b)
+    var r3 = _gk_eval[dtype](
+        fn_,
+        materialize[gk87_nodes](),
+        materialize[gk87_kronrod_weights](),
+        materialize[gk87_gauss43_weights](),
+        a,
+        b,
+    )
     var nfev3 = nfev2 + r3.nfev
-    var ier = 0 if r3.abserr <= _qag_tol(epsabs, epsrel, r3.result) else 1
+    var ier = 0 if r3.abserr <= _qag_tol(epsabs, epsrel, r3.result) else 7
+    if not isfinite(r3.result) or not isfinite(r3.abserr):
+        ier = 3
     return IntegralResult[dtype](
         integral=r3.result, abserr=r3.abserr, nfev=nfev3, ier=ier
     )
@@ -358,6 +349,7 @@ def _qng_impl[
 
 def _qag_impl[
     dtype: DType,
+    qag_rule: Int,
     F: def(Scalar[dtype]) -> Scalar[dtype],
 ](
     fn_: F,
@@ -366,7 +358,6 @@ def _qag_impl[
     epsabs: Scalar[dtype],
     epsrel: Scalar[dtype],
     limit: Int,
-    qag_rule: Int,
     extrapolate: Bool,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Globally-adaptive quadrature: repeatedly bisects the subinterval with
@@ -378,7 +369,7 @@ def _qag_impl[
     are difficult for plain subdivision (e.g. those with a mild endpoint
     singularity).
     """
-    var r0 = _qk_dispatch[dtype](fn_, qag_rule, a, b)
+    var r0 = _qk_dispatch[dtype, qag_rule](fn_, a, b)
     var total_integral = r0.result
     var total_error = r0.abserr
     var nfev = r0.nfev
@@ -391,20 +382,23 @@ def _qag_impl[
     )
 
     var history = List[Scalar[dtype]]()
-    history.append(total_integral)
+    if extrapolate:
+        history.append(total_integral)
 
     var n_intervals = 1
     while (
         total_error > _qag_tol(epsabs, epsrel, total_integral)
+        and isfinite(total_integral)
+        and isfinite(total_error)
         and n_intervals < limit
     ):
         var worst = pq.pop()
         total_integral -= Scalar[dtype](worst.integral)
         total_error -= Scalar[dtype](worst.error)
 
-        var mid = Scalar[dtype]((worst.a + worst.b) * 0.5)
-        var r1 = _qk_dispatch[dtype](fn_, qag_rule, Scalar[dtype](worst.a), mid)
-        var r2 = _qk_dispatch[dtype](fn_, qag_rule, mid, Scalar[dtype](worst.b))
+        var mid = Scalar[dtype](worst.a * 0.5 + worst.b * 0.5)
+        var r1 = _qk_dispatch[dtype, qag_rule](fn_, Scalar[dtype](worst.a), mid)
+        var r2 = _qk_dispatch[dtype, qag_rule](fn_, mid, Scalar[dtype](worst.b))
         nfev += r1.nfev + r2.nfev
 
         total_integral += r1.result + r2.result
@@ -429,27 +423,27 @@ def _qag_impl[
             )
         )
         n_intervals += 1
-        history.append(total_integral)
-
-        if extrapolate and len(history) >= 4:
-            var extrap = _wynn_epsilon[dtype](history)
-            if extrap[1] < total_error:
-                total_error = extrap[1]
-
-    var final_integral = total_integral
-    var final_error = total_error
-    if extrapolate and len(history) >= 4:
-        var extrap = _wynn_epsilon[dtype](history)
-        if extrap[1] <= total_error:
-            final_integral = extrap[0]
-            final_error = extrap[1]
+        if extrapolate:
+            history.append(total_integral)
+            if len(history) >= 4:
+                # Never subtract a local error from an extrapolated error.
+                # Keep the queue's integral and error sums paired.
+                var candidate = _wynn_epsilon[dtype](history)
+                if (
+                    abs(candidate[0] - total_integral) <= total_error
+                    and candidate[1] < total_error
+                    and candidate[1] <= _qag_tol(epsabs, epsrel, candidate[0])
+                ):
+                    return IntegralResult[dtype](
+                        candidate[0], candidate[1], nfev, 0
+                    )
 
     var ier = (
-        0 if final_error <= _qag_tol(epsabs, epsrel, final_integral) else 1
+        0 if total_error <= _qag_tol(epsabs, epsrel, total_integral) else 1
     )
-    return IntegralResult[dtype](
-        integral=final_integral, abserr=final_error, nfev=nfev, ier=ier
-    )
+    if not isfinite(total_integral) or not isfinite(total_error):
+        ier = 3
+    return IntegralResult[dtype](total_integral, total_error, nfev, ier)
 
 
 def _qag_tol[
@@ -472,38 +466,38 @@ def _wynn_epsilon[
     accelerating slowly-converging sequences, independent of any particular
     quadrature package.
     """
-    var n = len(seq)
-    var tiny = Scalar[dtype](1e-300)
-    var huge = Scalar[dtype](1e30)
-    if n < 3:
-        return (seq[n - 1], huge)
+    # Epsilon(-1) is zero and epsilon(0) holds the partial sums.
+    # Only even columns are estimates. Bound work per subdivision.
+    var n = min(len(seq), 12)
+    var prev = List[Scalar[dtype]]()
+    var curr = List[Scalar[dtype]]()
+    for i in range(n):
+        prev.append(0)
+        curr.append(seq[len(seq) - n + i])
 
-    var eps = List[Scalar[dtype]]()
-    for v in seq:
-        eps.append(v)
-
-    var result = eps[len(eps) - 1]
-    var abserr = huge
-    while len(eps) >= 3:
-        var m = len(eps)
-        var next_eps = List[Scalar[dtype]](capacity=m - 2)
-        var singular = False
-        for i in range(m - 2):
-            var diff = eps[i + 2] - eps[i + 1]
-            if abs(diff) < tiny:
-                singular = True
-                break
-            next_eps.append(eps[i] + 1.0 / diff)
-        if singular:
-            break
-        eps = next_eps^
-        var new_m = len(eps)
-        if new_m >= 1:
-            result = eps[new_m - 1]
-        if new_m >= 2:
-            abserr = abs(eps[new_m - 1] - eps[new_m - 2])
-
-    return (result, abserr)
+    var best = curr[n - 1]
+    var error = largest_positive_dtype[dtype]
+    var eps = Scalar[dtype](machine_epsilon[dtype]())
+    for k in range(1, n - 1):
+        var column = List[Scalar[dtype]](capacity=n - k)
+        for i in range(n - k):
+            var diff = curr[i + 1] - curr[i]
+            if abs(diff) <= eps * max(abs(curr[i]), abs(curr[i + 1])):
+                return (best, error)
+            var value = prev[i + 1] + 1 / diff
+            if not isfinite(value):
+                return (best, error)
+            column.append(value)
+        if k % 2 == 0:
+            var last = column[len(column) - 1]
+            var change = abs(last - column[len(column) - 2])
+            var estimate = max(change, 50 * eps * abs(last))
+            if estimate < error:
+                best = last
+                error = estimate
+        prev = curr^
+        curr = column^
+    return (best, error)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -516,7 +510,7 @@ def quad[
     F: def(Scalar[dtype], Optional[List[Scalar[dtype]]]) -> Scalar[dtype],
     *,
     method: String = "qng",
-    qag_rule: Int = 2,
+    qag_rule: Int = QAG_GK21,
 ](
     integrand_func: F,
     a: Scalar[dtype],
@@ -532,7 +526,7 @@ def quad[
         dtype: The floating-point data type.
         F: Inferred callable type of `integrand_func`.
         method: Quadrature method name. Supports `"qng"`, `"qag"`, and `"qags"`.
-        qag_rule: Gauss-Kronrod rule key used when `method="qag"`.
+        qag_rule: Gauss-Kronrod rule for adaptive methods. QNG uses its fixed cascade.
 
     Args:
         integrand_func: Integrand function with signature
@@ -549,7 +543,7 @@ def quad[
         estimate, and status fields.
 
     Raises:
-        Error: If an unsupported integration method is requested or if `limit <= 0`.
+        InvalidArgumentError: If the limits or tolerances are invalid.
 
     NOTES:
         Method `"qng"` performs non-adaptive Gauss-Kronrod-Patterson quadrature.
@@ -570,7 +564,7 @@ def quad[
     F: def(Scalar[dtype]) -> Scalar[dtype],
     *,
     method: String = "qng",
-    qag_rule: Int = 2,
+    qag_rule: Int = QAG_GK21,
 ](
     integrand_func: F,
     a: Scalar[dtype],
@@ -591,7 +585,7 @@ def quad[
         dtype: The floating-point data type.
         F: Inferred callable type of `integrand_func`.
         method: Quadrature method name. Supports `"qng"`, `"qag"`, and `"qags"`.
-        qag_rule: Gauss-Kronrod rule key used when `method="qag"`.
+        qag_rule: Gauss-Kronrod rule for adaptive methods. QNG uses its fixed cascade.
 
     Args:
         integrand_func: Integrand function with signature `def(x) -> Scalar[dtype]`.
@@ -606,13 +600,33 @@ def quad[
         estimate, and status fields.
 
     Raises:
-        Error: If an unsupported integration method is requested or if `limit <= 0`.
+        InvalidArgumentError: If the limits or tolerances are invalid.
     """
 
+    comptime assert (
+        method == "qng" or method == "qag" or method == "qags"
+    ), "Unsupported quad method"
+    comptime assert (
+        qag_rule >= QAG_GK15 and qag_rule <= QAG_GK61
+    ), "Unsupported qag_rule"
+    comptime assert (
+        method != "qng" or qag_rule == QAG_GK21
+    ), "QNG uses a fixed rule cascade"
     if limit <= 0:
-        raise Error(
-            "Scijo [quad]: Invalid limit. Expected limit > 0, got "
-            + String(limit)
+        raise InvalidArgumentError(
+            "quad", "limit", String(limit), "a positive subinterval budget"
+        )
+    if not isfinite(a) or not isfinite(b):
+        raise InvalidArgumentError(
+            "quad", "bounds", String((a, b)), "finite integration bounds"
+        )
+    if not isfinite(atol) or atol < 0:
+        raise InvalidArgumentError(
+            "quad", "atol", String(atol), "a finite nonnegative tolerance"
+        )
+    if not isfinite(rtol) or rtol < 0:
+        raise InvalidArgumentError(
+            "quad", "rtol", String(rtol), "a finite nonnegative tolerance"
         )
 
     if a == b:
@@ -627,51 +641,18 @@ def quad[
         hi = tmp
         sign = -1
 
+    var result: IntegralResult[dtype]
     comptime if method == "qng":
-        var result = _qng_impl[dtype](integrand_func, lo, hi, atol, rtol)
-        return IntegralResult[dtype](
-            integral=sign * result.integral,
-            abserr=result.abserr,
-            nfev=result.nfev,
-            ier=result.ier,
-        )
-    elif method == "qag":
-        var result = _qag_impl[dtype](
-            integrand_func,
-            lo,
-            hi,
-            atol,
-            rtol,
-            limit,
-            qag_rule,
-            extrapolate=False,
-        )
-        return IntegralResult[dtype](
-            integral=sign * result.integral,
-            abserr=result.abserr,
-            nfev=result.nfev,
-            ier=result.ier,
-        )
-    elif method == "qags":
-        var result = _qag_impl[dtype](
-            integrand_func,
-            lo,
-            hi,
-            atol,
-            rtol,
-            limit,
-            qag_rule,
-            extrapolate=True,
-        )
-        return IntegralResult[dtype](
-            integral=sign * result.integral,
-            abserr=result.abserr,
-            nfev=result.nfev,
-            ier=result.ier,
-        )
+        result = _qng_impl[dtype](integrand_func, lo, hi, atol, rtol)
     else:
-        raise Error(
-            "Unsupported quad method: "
-            + String(method)
-            + ". Supported methods: 'qng', 'qag', 'qags'."
+        result = _qag_impl[dtype, qag_rule](
+            integrand_func,
+            lo,
+            hi,
+            atol,
+            rtol,
+            limit,
+            extrapolate=method == "qags",
         )
+    result.integral *= sign
+    return result^

@@ -21,6 +21,7 @@ References
 # Stdlib
 # ===----------------------------------------------------------------------=== #
 from std.math import (
+    isfinite,
     pow,
     sqrt,
 )
@@ -35,6 +36,7 @@ from numojo.routines.creation import zeros
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import InvalidArgumentError
 from scijo.integrate.ode_utility import (
     get_ode_error_message,
     hermite_interp,
@@ -132,7 +134,7 @@ def solve_ivp[
         args: Optional arguments forwarded to `rhs_func`.
         t_eval: Times at which to report the solution, instead of the
             solver's own step points. Must lie within `t_span` and be
-            sorted in the direction of integration.
+            strictly sorted in the direction of integration.
         atol: Absolute error tolerance (elementwise).
         rtol: Relative error tolerance (elementwise).
         max_step: Maximum step size allowed.
@@ -143,9 +145,14 @@ def solve_ivp[
 
     Returns:
         OdeResult[dtype] with the solution trajectory and diagnostics.
+        On numerical failure, only accepted points or requested times
+        reached before failure are included. Status -1 indicates step
+        underflow, -2 an exhausted attempt budget, and -3 a non-finite
+        evaluation.
 
     Raises:
-        Error: If an unsupported method is requested.
+        Error: If the method, inputs, or right-hand-side shape is invalid.
+            Exceptions raised by the callback propagate to the caller.
 
     Examples:
         ```mojo
@@ -221,9 +228,14 @@ def solve_ivp[
 
     Returns:
         OdeResult[dtype] with the solution trajectory and diagnostics.
+        On numerical failure, only accepted points or requested times
+        reached before failure are included. Status -1 indicates step
+        underflow, -2 an exhausted attempt budget, and -3 a non-finite
+        evaluation.
 
     Raises:
-        Error: If an unsupported method is requested.
+        Error: If the method, inputs, or right-hand-side shape is invalid.
+            Exceptions raised by the callback propagate to the caller.
     """
     comptime if method == "RK45":
         return _rk45_impl[dtype](
@@ -246,42 +258,36 @@ def solve_ivp[
 # ===----------------------------------------------------------------------=== #
 
 
+def _all_finite[
+    dtype: DType
+](values: NDArray[dtype]) raises -> Bool where dtype.is_floating_point():
+    for i in range(len(values)):
+        if not isfinite(values.load(i)):
+            return False
+    return True
+
+
+def _valid_rhs[
+    dtype: DType
+](
+    values: NDArray[dtype], n: Int
+) raises -> Bool where dtype.is_floating_point():
+    if values.ndim != 1 or len(values) != n:
+        raise Error(
+            "SciJo [solve_ivp]: rhs_func must return a vector of length "
+            + String(n)
+        )
+    return _all_finite(values)
+
+
+@fieldwise_init
 struct _RK45StepResult[dtype: DType](Movable):
-    """Outcome of one adaptive RK45 step (possibly after internal retries)."""
+    """One finite trial, accepted or rejected by the error controller."""
 
     var accepted: Bool
     var y_new: NDArray[Self.dtype]
     var f_new: NDArray[Self.dtype]
-    """`f(t + h_used, y_new)`, reused as the next step's first stage (FSAL)."""
-    var h_used: Scalar[Self.dtype]
     var h_next: Scalar[Self.dtype]
-    var nfev: Int
-
-    def __init__(
-        out self,
-        accepted: Bool,
-        var y_new: NDArray[Self.dtype],
-        var f_new: NDArray[Self.dtype],
-        h_used: Scalar[Self.dtype],
-        h_next: Scalar[Self.dtype],
-        nfev: Int,
-    ):
-        """Constructs an _RK45StepResult from the outcome of one step attempt.
-
-        Args:
-            accepted: Whether the step met the error tolerance.
-            y_new: The candidate solution at `t + h_used`.
-            f_new: `f(t + h_used, y_new)`, reused as the next step's `k1`.
-            h_used: The step size actually taken (or attempted, if rejected).
-            h_next: The step size to use next (grown or shrunk).
-            nfev: Number of right-hand-side evaluations used by this attempt.
-        """
-        self.accepted = accepted
-        self.y_new = y_new^
-        self.f_new = f_new^
-        self.h_used = h_used
-        self.h_next = h_next
-        self.nfev = nfev
 
 
 def _rk45_attempt_step[
@@ -295,25 +301,41 @@ def _rk45_attempt_step[
     h: Scalar[dtype],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
-) raises -> _RK45StepResult[dtype] where dtype.is_floating_point():
+    mut nfev: Int,
+) raises -> Optional[_RK45StepResult[dtype]] where dtype.is_floating_point():
     """Evaluates a single candidate RK45 step and its error norm (no
-    retrying - the caller decides whether to accept it)."""
+    retrying). Returns None if a stage becomes non-finite."""
     var n = len(y)
 
     var y2 = y + (h * Scalar[dtype](RK45_A21)) * k1
+    if not _all_finite(y2):
+        return None
     var k2 = rhs_func(t + Scalar[dtype](RK45_C2) * h, y2)
+    nfev += 1
+    if not _valid_rhs(k2, n):
+        return None
 
     var y3 = y + h * (
         Scalar[dtype](RK45_A31) * k1 + Scalar[dtype](RK45_A32) * k2
     )
+    if not _all_finite(y3):
+        return None
     var k3 = rhs_func(t + Scalar[dtype](RK45_C3) * h, y3)
+    nfev += 1
+    if not _valid_rhs(k3, n):
+        return None
 
     var y4 = y + h * (
         Scalar[dtype](RK45_A41) * k1
         + Scalar[dtype](RK45_A42) * k2
         + Scalar[dtype](RK45_A43) * k3
     )
+    if not _all_finite(y4):
+        return None
     var k4 = rhs_func(t + Scalar[dtype](RK45_C4) * h, y4)
+    nfev += 1
+    if not _valid_rhs(k4, n):
+        return None
 
     var y5 = y + h * (
         Scalar[dtype](RK45_A51) * k1
@@ -321,7 +343,12 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_A53) * k3
         + Scalar[dtype](RK45_A54) * k4
     )
+    if not _all_finite(y5):
+        return None
     var k5 = rhs_func(t + Scalar[dtype](RK45_C5) * h, y5)
+    nfev += 1
+    if not _valid_rhs(k5, n):
+        return None
 
     var y6 = y + h * (
         Scalar[dtype](RK45_A61) * k1
@@ -330,7 +357,12 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_A64) * k4
         + Scalar[dtype](RK45_A65) * k5
     )
+    if not _all_finite(y6):
+        return None
     var k6 = rhs_func(t + h, y6)
+    nfev += 1
+    if not _valid_rhs(k6, n):
+        return None
 
     var y_new = y + h * (
         Scalar[dtype](RK45_B1) * k1
@@ -340,7 +372,12 @@ def _rk45_attempt_step[
         + Scalar[dtype](RK45_B5) * k5
         + Scalar[dtype](RK45_B6) * k6
     )
+    if not _all_finite(y_new):
+        return None
     var k7 = rhs_func(t + h, y_new)
+    nfev += 1
+    if not _valid_rhs(k7, n):
+        return None
 
     var y_err = h * (
         Scalar[dtype](RK45_E1) * k1
@@ -357,6 +394,13 @@ def _rk45_attempt_step[
         var yi = abs(y.load(i))
         var yni = abs(y_new.load(i))
         var scale_i = atol + rtol * (yi if yi > yni else yni)
+        if not isfinite(y_err.load(i)):
+            return None
+        if scale_i == 0:
+            # Relative-only tolerance on an identically zero component.
+            if y_err.load(i) != 0:
+                sq_sum += 2 * Scalar[dtype](n)
+            continue
         var r = y_err.load(i) / scale_i
         sq_sum += r * r
     var err_norm = sqrt(sq_sum / Scalar[dtype](n))
@@ -383,54 +427,7 @@ def _rk45_attempt_step[
             RK45_MIN_FACTOR
         )
 
-    return _RK45StepResult[dtype](accepted, y_new^, k7^, h, h * factor, 6)
-
-
-def _rk45_step[
-    dtype: DType,
-    F: def(Scalar[dtype], NDArray[dtype]) raises -> NDArray[dtype],
-](
-    rhs_func: F,
-    t: Scalar[dtype],
-    y: NDArray[dtype],
-    k1: NDArray[dtype],
-    h_init: Scalar[dtype],
-    atol: Scalar[dtype],
-    rtol: Scalar[dtype],
-) raises -> _RK45StepResult[dtype] where dtype.is_floating_point():
-    """Takes one RK45 step at `t`, retrying with a shrunk step size on
-    rejection (bounded, so a problem RK45 genuinely cannot handle fails
-    fast instead of looping forever)."""
-    var h = h_init
-    var nfev = 0
-    var attempt = 0
-    while attempt < 50:
-        attempt += 1
-        var result = _rk45_attempt_step[dtype](
-            rhs_func, t, y, k1, h, atol, rtol
-        )
-        var accepted = result.accepted
-        var h_used = result.h_used
-        var h_next = result.h_next
-        var result_nfev = result.nfev
-        var y_candidate = result.y_new.copy()
-        var f_candidate = result.f_new.copy()
-        nfev += result_nfev
-        if accepted:
-            return _RK45StepResult[dtype](
-                True, y_candidate^, f_candidate^, h_used, h_next, nfev
-            )
-        h = h_next
-        if abs(h) < 1e-13 * (abs(t) + 1.0):
-            return _RK45StepResult[dtype](
-                False, y_candidate^, f_candidate^, h, h, nfev
-            )
-    var failed = _rk45_attempt_step[dtype](rhs_func, t, y, k1, h, atol, rtol)
-    var failed_nfev = failed.nfev
-    var failed_y = failed.y_new.copy()
-    var failed_f = failed.f_new.copy()
-    nfev += failed_nfev
-    return _RK45StepResult[dtype](False, failed_y^, failed_f^, h, h, nfev)
+    return _RK45StepResult[dtype](accepted, y_new^, k7^, h * factor)
 
 
 def _select_initial_step[
@@ -444,7 +441,9 @@ def _select_initial_step[
     direction: Scalar[dtype],
     atol: Scalar[dtype],
     rtol: Scalar[dtype],
-) raises -> Scalar[dtype] where dtype.is_floating_point():
+    limit: Scalar[dtype],
+    mut nfev: Int,
+) raises -> Optional[Scalar[dtype]] where dtype.is_floating_point():
     """Estimates an initial step size (Hairer, Norsett & Wanner's
     algorithm, section II.4 - the same one SciPy's `select_initial_step`
     implements)."""
@@ -454,6 +453,8 @@ def _select_initial_step[
     var d1_sq: Scalar[dtype] = 0.0
     for i in range(n):
         var scale_i = atol + rtol * abs(y0.load(i))
+        if scale_i == 0:
+            scale_i = rtol
         var r0 = y0.load(i) / scale_i
         var r1 = f0.load(i) / scale_i
         d0_sq += r0 * r0
@@ -467,12 +468,20 @@ def _select_initial_step[
     else:
         h0 = 0.01 * d0 / d1
 
+    h0 = min(h0, limit)
     var y1 = y0 + (direction * h0) * f0
+    if not _all_finite(y1):
+        return None
     var f1 = rhs_func(t0 + direction * h0, y1)
+    nfev += 1
+    if not _valid_rhs(f1, n):
+        return None
 
     var d2_sq: Scalar[dtype] = 0.0
     for i in range(n):
         var scale_i = atol + rtol * abs(y0.load(i))
+        if scale_i == 0:
+            scale_i = rtol
         var r2 = (f1.load(i) - f0.load(i)) / scale_i
         d2_sq += r2 * r2
     var d2 = sqrt(d2_sq / Scalar[dtype](n)) / h0
@@ -508,109 +517,179 @@ def _rk45_impl[
     var t0 = t_span[0]
     var tf = t_span[1]
     var direction: Scalar[dtype] = 1.0 if tf >= t0 else -1.0
-    var n = len(y0)
+    if not isfinite(t0) or not isfinite(tf):
+        raise InvalidArgumentError(
+            "solve_ivp", "t_span", String(t_span), "finite endpoints"
+        )
+    if y0.ndim != 1 or len(y0) == 0 or not _all_finite(y0):
+        raise Error(
+            "SciJo [solve_ivp]: y0 must be a nonempty vector of finite values"
+        )
+    if not isfinite(atol) or atol < 0:
+        raise InvalidArgumentError(
+            "solve_ivp", "atol", String(atol), "a finite nonnegative tolerance"
+        )
+    if not isfinite(rtol) or rtol < 0:
+        raise InvalidArgumentError(
+            "solve_ivp", "rtol", String(rtol), "a finite nonnegative tolerance"
+        )
+    if atol == 0 and rtol == 0:
+        raise InvalidArgumentError(
+            "solve_ivp", "atol, rtol", "0, 0", "at least one positive tolerance"
+        )
+    if maxiter <= 0:
+        raise InvalidArgumentError(
+            "solve_ivp", "maxiter", String(maxiter), "a positive attempt budget"
+        )
+    if not isfinite(max_step) or max_step <= 0:
+        raise InvalidArgumentError(
+            "solve_ivp", "max_step", String(max_step), "a finite positive step"
+        )
+    if first_step and (
+        not isfinite(first_step.value()) or first_step.value() <= 0
+    ):
+        raise InvalidArgumentError(
+            "solve_ivp",
+            "first_step",
+            String(first_step.value()),
+            "a finite positive step",
+        )
 
+    var n = len(y0)
     var t = t0
     var y = y0.copy()
-    var f = rhs_func(t, y)
-    var nfev = 1
-
-    var h: Scalar[dtype]
-    if first_step:
-        h = direction * abs(first_step.value())
-    else:
-        h = _select_initial_step[dtype](
-            rhs_func, t, y, f, direction, atol, rtol
-        )
-        nfev += 1
-
     var t_list = List[Scalar[dtype]]()
     var y_list = List[NDArray[dtype]]()
-    t_list.append(t)
-    y_list.append(y.copy())
-
-    var n_eval = 0
-    if t_eval:
-        n_eval = len(t_eval.value())
     var eval_idx = 0
-    var eval_t_list = List[Scalar[dtype]]()
-    var eval_y_list = List[NDArray[dtype]]()
-
-    var nsteps = 0
-    var status = 0
-    var message = get_ode_error_message(0)
-
-    while (t - tf) * direction < 0:
-        if nsteps >= maxiter:
-            status = -2
-            message = get_ode_error_message(-2)
-            break
-
-        var h_try = h
-        if abs(h_try) > max_step:
-            h_try = direction * max_step
-        if (t + h_try - tf) * direction > 0:
-            h_try = tf - t
-
-        var step = _rk45_step[dtype](rhs_func, t, y, f, h_try, atol, rtol)
-        var step_accepted = step.accepted
-        var step_h_used = step.h_used
-        var step_h_next = step.h_next
-        var step_nfev = step.nfev
-        var step_y_new = step.y_new.copy()
-        var step_f_new = step.f_new.copy()
-        nsteps += 1
-        nfev += step_nfev
-
-        if not step_accepted:
-            status = -1
-            message = get_ode_error_message(-1)
-            break
-
-        var t_new = t + step_h_used
-
-        if t_eval:
-            var te = t_eval.value().copy()
-            while eval_idx < n_eval and (
-                (te.item(eval_idx) - t_new) * direction <= 0
+    if t_eval:
+        if t_eval.value().ndim != 1:
+            raise Error("SciJo [solve_ivp]: t_eval must be a vector")
+        var previous = t0
+        for j in range(len(t_eval.value())):
+            var tj = t_eval.value().item(j)
+            if (
+                not isfinite(tj)
+                or (tj - t0) * direction < 0
+                or (tj - tf) * direction > 0
             ):
-                var theta = (te.item(eval_idx) - t) / step_h_used
-                var y_interp = hermite_interp[dtype](
-                    theta, step_h_used, y, step_y_new, f, step_f_new
+                raise InvalidArgumentError(
+                    "solve_ivp", "t_eval", String(tj), "finite times in t_span"
                 )
-                eval_t_list.append(te.item(eval_idx))
-                eval_y_list.append(y_interp^)
-                eval_idx += 1
-
-        t = t_new
-        y = step_y_new^
-        f = step_f_new^
-        h = step_h_next
-
+            if j > 0 and (tj - previous) * direction <= 0:
+                raise InvalidArgumentError(
+                    "solve_ivp",
+                    "t_eval",
+                    String(tj),
+                    "strictly ordered times in the integration direction",
+                )
+            if tj == t0:
+                eval_idx = 1
+            previous = tj
+    if not t_eval or eval_idx == 1:
         t_list.append(t)
         y_list.append(y.copy())
 
-    var success = status == 0
+    if t0 == tf:
+        return _trajectory[dtype](t_list, y_list, n, 0, 0, 0)
 
-    if t_eval:
-        var n_out = len(eval_t_list)
-        var t_out = zeros[dtype](Shape(n_out))
-        var y_out = zeros[dtype](Shape(n, n_out))
-        for j in range(n_out):
-            t_out.store(j, val=eval_t_list[j])
-            for i in range(n):
-                y_out.store(i * n_out + j, val=eval_y_list[j].load(i))
-        return OdeResult[dtype](
-            t_out^, y_out^, nfev, nsteps, success, status, message, "RK45"
-        )
+    var f = rhs_func(t, y)
+    var nfev = 1
+    if not _valid_rhs(f, n):
+        return _trajectory[dtype](t_list, y_list, n, nfev, 0, -3)
+
+    var h: Scalar[dtype]
+    if first_step:
+        h = direction * first_step.value()
     else:
-        var n_out = len(t_list)
-        var t_out = zeros[dtype](Shape(n_out))
-        var y_out = zeros[dtype](Shape(n, n_out))
-        for j in range(n_out):
-            t_out.store(j, val=t_list[j])
-            for i in range(n):
-                y_out.store(i * n_out + j, val=y_list[j].load(i))
-        return OdeResult[dtype](
-            t_out^, y_out^, nfev, nsteps, success, status, message, "RK45"
+        var initial = _select_initial_step[dtype](
+            rhs_func,
+            t,
+            y,
+            f,
+            direction,
+            atol,
+            rtol,
+            min(abs(tf - t), max_step),
+            nfev,
         )
+        if not initial:
+            return _trajectory[dtype](t_list, y_list, n, nfev, 0, -3)
+        h = initial.value()
+
+    var nsteps = 0
+    var status = 0
+    while (t - tf) * direction < 0:
+        if nsteps >= maxiter:
+            status = -2
+            break
+
+        var h_try = direction * min(abs(h), max_step)
+        if (t + h_try - tf) * direction > 0:
+            h_try = tf - t
+        if t + h_try == t:
+            status = -1
+            break
+
+        nsteps += 1
+        var trial = _rk45_attempt_step[dtype](
+            rhs_func, t, y, f, h_try, atol, rtol, nfev
+        )
+        if not trial:
+            status = -3
+            break
+        h = trial.value().h_next
+        if not trial.value().accepted:
+            continue
+
+        var t_new = t + h_try
+        if t_eval:
+            while eval_idx < len(t_eval.value()):
+                var tj = t_eval.value().item(eval_idx)
+                if (tj - t_new) * direction > 0:
+                    break
+                var theta = (tj - t) / h_try
+                var y_interp = hermite_interp[dtype](
+                    theta, h_try, y, trial.value().y_new, f, trial.value().f_new
+                )
+                t_list.append(tj)
+                y_list.append(y_interp^)
+                eval_idx += 1
+
+        t = t_new
+        y = trial.value().y_new.copy()
+        f = trial.value().f_new.copy()
+        if not t_eval:
+            t_list.append(t)
+            y_list.append(y.copy())
+
+    return _trajectory[dtype](t_list, y_list, n, nfev, nsteps, status)
+
+
+def _trajectory[
+    dtype: DType
+](
+    times: List[Scalar[dtype]],
+    states: List[NDArray[dtype]],
+    n: Int,
+    nfev: Int,
+    nsteps: Int,
+    status: Int,
+) raises -> OdeResult[dtype] where dtype.is_floating_point():
+    """Pack only samples reached by accepted steps, including on failure."""
+    var n_out = len(times)
+    var t_out = zeros[dtype](Shape(n_out))
+    var y_out = zeros[dtype](Shape(n, n_out))
+    for j in range(n_out):
+        t_out.store(j, val=times[j])
+        for i in range(n):
+            y_out.store(i * n_out + j, val=states[j].load(i))
+    return OdeResult[dtype](
+        t_out^,
+        y_out^,
+        nfev,
+        nsteps,
+        status == 0,
+        status,
+        get_ode_error_message(status),
+        "RK45",
+    )
