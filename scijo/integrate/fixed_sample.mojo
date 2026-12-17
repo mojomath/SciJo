@@ -40,11 +40,10 @@ def trapezoid[
     dtype: DType
 ](
     y: NDArray[dtype],
+    *,
     dx: Scalar[dtype] = 1.0,
     axis: Int = -1,
-) raises -> Scalar[
-    dtype
-] where dtype.is_floating_point():
+) raises -> Scalar[dtype] where dtype.is_floating_point():
     """Integrates along the given axis using the composite trapezoidal rule.
 
     Computes ∫ y(x) dx using evenly spaced points with spacing `dx`.
@@ -105,6 +104,7 @@ def trapezoid[
 ](
     y: NDArray[dtype],
     x: NDArray[dtype],
+    *,
     axis: Int = -1,
 ) raises -> Scalar[
     dtype
@@ -214,11 +214,10 @@ def simpson[
     dtype: DType
 ](
     y: NDArray[dtype],
+    *,
     dx: Scalar[dtype] = 1.0,
     axis: Int = -1,
-) raises -> Scalar[
-    dtype
-]:
+) raises -> Scalar[dtype]:
     """Integrates along the given axis using Simpson's rule.
 
     Computes ∫ y(x) dx using evenly spaced points with spacing `dx`.
@@ -286,6 +285,7 @@ def simpson[
 ](
     y: NDArray[dtype],
     x: NDArray[dtype],
+    *,
     axis: Int = -1,
 ) raises -> Scalar[
     dtype
@@ -407,9 +407,9 @@ def simpson[
 
 def romb[
     dtype: DType
-](y: NDArray[dtype], dx: Scalar[dtype] = 1.0, axis: Int = -1) raises -> Scalar[
-    dtype
-]:
+](
+    y: NDArray[dtype], *, dx: Scalar[dtype] = 1.0, axis: Int = -1
+) raises -> Scalar[dtype]:
     """Integrates along the given axis using Romberg integration with Richardson extrapolation.
 
     Requires the input array to have ``2^k + 1`` points for some integer ``k ≥ 1``
@@ -520,6 +520,7 @@ def cumulative_trapezoid[
     dtype: DType
 ](
     y: NDArray[dtype],
+    *,
     dx: Scalar[dtype] = 1.0,
     axis: Int = -1,
     initial: Optional[Scalar[dtype]] = None,
@@ -590,6 +591,7 @@ def cumulative_trapezoid[
 ](
     y: NDArray[dtype],
     x: NDArray[dtype],
+    *,
     axis: Int = -1,
     initial: Optional[Scalar[dtype]] = None,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
@@ -677,6 +679,7 @@ def cumulative_simpson[
     dtype: DType
 ](
     y: NDArray[dtype],
+    *,
     dx: Scalar[dtype] = 1.0,
     axis: Int = -1,
     initial: Optional[Scalar[dtype]] = None,

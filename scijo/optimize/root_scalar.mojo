@@ -61,6 +61,7 @@ def root_scalar[
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -111,7 +112,13 @@ def root_scalar[
                 "root_scalar", "x1", "None", "a second secant guess"
             )
         return secant[dtype](
-            f, args, x0.value(), x1.value(), atol, rtol, maxiter
+            f,
+            args,
+            x0.value(),
+            x1.value(),
+            atol=atol,
+            rtol=rtol,
+            maxiter=maxiter,
         )
     else:
         if not bracket:
@@ -122,9 +129,13 @@ def root_scalar[
                 "a pair of endpoints for " + method,
             )
         comptime if method == "bisect":
-            return bisect[dtype](f, args, bracket.value(), atol, rtol, maxiter)
+            return bisect[dtype](
+                f, args, bracket.value(), atol=atol, rtol=rtol, maxiter=maxiter
+            )
         else:
-            return brent[dtype](f, args, bracket.value(), atol, rtol, maxiter)
+            return brent[dtype](
+                f, args, bracket.value(), atol=atol, rtol=rtol, maxiter=maxiter
+            )
 
 
 def root_scalar[
@@ -137,6 +148,7 @@ def root_scalar[
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -202,6 +214,7 @@ def root_scalar[
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -235,7 +248,9 @@ def root_scalar[
         InvalidArgumentError: If inputs violate the scalar solver requirements.
     """
     comptime if method == "newton":
-        return newton[dtype](f, fprime, args, x0, atol, rtol, maxiter)
+        return newton[dtype](
+            f, fprime, args, x0, atol=atol, rtol=rtol, maxiter=maxiter
+        )
 
     else:
         return root_scalar[dtype, method=method](
@@ -262,6 +277,7 @@ def root_scalar[
     x0: Optional[Scalar[dtype]] = None,
     x1: Optional[Scalar[dtype]] = None,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -331,6 +347,7 @@ def newton[
     fprime: FPrime,
     args: Optional[List[Scalar[dtype]]],
     x0: Optional[Scalar[dtype]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -431,6 +448,7 @@ def bisect[
     f: F,
     args: Optional[List[Scalar[dtype]]],
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -518,6 +536,7 @@ def bisect[
 ](
     f: F,
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -555,7 +574,9 @@ def bisect[
     ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return bisect[dtype](_with_args, None, bracket, atol, rtol, maxiter)
+    return bisect[dtype](
+        _with_args, None, bracket, atol=atol, rtol=rtol, maxiter=maxiter
+    )
 
 
 def brent[
@@ -565,6 +586,7 @@ def brent[
     f: F,
     args: Optional[List[Scalar[dtype]]],
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -715,6 +737,7 @@ def brent[
 ](
     f: F,
     bracket: Tuple[Scalar[dtype], Scalar[dtype]],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -752,7 +775,9 @@ def brent[
     ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return brent[dtype](_with_args, None, bracket, atol, rtol, maxiter)
+    return brent[dtype](
+        _with_args, None, bracket, atol=atol, rtol=rtol, maxiter=maxiter
+    )
 
 
 def secant[
@@ -763,6 +788,7 @@ def secant[
     args: Optional[List[Scalar[dtype]]],
     x0: Scalar[dtype],
     x1: Scalar[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -868,6 +894,7 @@ def secant[
     f: F,
     x0: Scalar[dtype],
     x1: Scalar[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -906,7 +933,9 @@ def secant[
     ) {f} -> Scalar[dtype]:
         return f(x)
 
-    return secant[dtype](_with_args, None, x0, x1, atol, rtol, maxiter)
+    return secant[dtype](
+        _with_args, None, x0, x1, atol=atol, rtol=rtol, maxiter=maxiter
+    )
 
 
 def newton[
@@ -917,6 +946,7 @@ def newton[
     f: F,
     fprime: FPrime,
     x0: Optional[Scalar[dtype]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -962,5 +992,11 @@ def newton[
         return fprime(x)
 
     return newton[dtype](
-        _f_with_args, _fprime_with_args, None, x0, atol, rtol, maxiter
+        _f_with_args,
+        _fprime_with_args,
+        None,
+        x0,
+        atol=atol,
+        rtol=rtol,
+        maxiter=maxiter,
     )

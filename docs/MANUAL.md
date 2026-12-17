@@ -115,8 +115,12 @@ def main() raises:
 ### Passing a function to SciJo
 
 Pass a function as the first runtime argument. Keep the dtype and
-algorithm selectors in brackets. A concrete function can close over
-state using an explicit capture list.
+algorithm selectors in brackets. Name the selector, for example
+`quad[f64, method="qags"]`. Unsupported method strings cause a compile-time
+error. Across differentiation, integration, and optimization, pass solver
+settings such as tolerances, iteration limits, and quadrature order by
+keyword. A concrete function can close over state using an explicit
+capture list.
 
 ```mojo
 from scijo.differentiate import derivative
@@ -127,7 +131,7 @@ def main() raises:
     def parabola(x: Float64) {scale} -> Float64:
         return scale * x * x
 
-    var d = derivative[f64](parabola, 1.0)
+    var d = derivative[f64](parabola, 1.0, atol=1e-8)
     print(d.df)  # approximately 4
 ```
 

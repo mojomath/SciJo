@@ -40,6 +40,7 @@ def root[
     f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -81,8 +82,11 @@ def root[
 
     Raises:
         Error: If the initial guess, tolerances, budget or callback shapes are invalid.
-        Error: If an unsupported method is requested.
     """
+    comptime assert (
+        method == "newton" or method == "broyden1"
+    ), "Unsupported root method. Choose newton or broyden1."
+
     comptime if method == "newton":
         _validate_vector_options["root"](x0, atol, rtol, maxiter, fd_step)
 
@@ -95,11 +99,9 @@ def root[
         return _newton[dtype](
             f, numerical, x0, args, atol, rtol, maxiter, 1 + 2 * len(x0)
         )
-    elif method == "broyden1":
+    else:
         _validate_vector_options["root"](x0, atol, rtol, maxiter)
         return _broyden1[dtype](f, x0, args, atol, rtol, maxiter)
-    else:
-        raise Error("Scijo [root]: Unsupported method: " + String(method))
 
 
 def root[
@@ -117,6 +119,7 @@ def root[
     jac: Jac,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -143,13 +146,13 @@ def root[
 
     Raises:
         Error: If the initial guess, tolerances, budget or callback shapes are invalid.
-        Error: If an unsupported method is requested.
     """
-    comptime if method == "newton":
-        _validate_vector_options["root"](x0, atol, rtol, maxiter)
-        return _newton[dtype](f, jac, x0, args, atol, rtol, maxiter, 0)
-    else:
-        raise Error("Scijo [root]: Unsupported method: " + String(method))
+    comptime assert (
+        method == "newton"
+    ), "Unsupported root method with a Jacobian. Choose newton."
+
+    _validate_vector_options["root"](x0, atol, rtol, maxiter)
+    return _newton[dtype](f, jac, x0, args, atol, rtol, maxiter, 0)
 
 
 def root[
@@ -160,6 +163,7 @@ def root[
 ](
     f: F,
     x0: NDArray[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -192,7 +196,6 @@ def root[
 
     Raises:
         Error: If the initial guess, tolerances, budget or callback shapes are invalid.
-        Error: If an unsupported method is requested.
     """
 
     def _with_args(
@@ -220,6 +223,7 @@ def root[
     f: F,
     jac: Jac,
     x0: NDArray[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -251,7 +255,6 @@ def root[
 
     Raises:
         Error: If the initial guess, tolerances, budget or callback shapes are invalid.
-        Error: If an unsupported method is requested.
     """
 
     def _f_with_args(

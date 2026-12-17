@@ -45,6 +45,7 @@ def jacobian[
     jacob_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     step: Scalar[dtype] = 0.5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Jacobian matrix of a vector-valued function using central finite differences.
@@ -141,6 +142,7 @@ def jacobian[
 ](
     jacob_func: F,
     x: NDArray[dtype],
+    *,
     step: Scalar[dtype] = 0.5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Jacobian matrix of a vector-valued function (args-free overload).
@@ -207,6 +209,7 @@ def hessian[
     hess_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     step: Scalar[dtype] = 1e-5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian matrix of a scalar-valued function.
@@ -298,6 +301,7 @@ def hessian[
 ](
     hess_func: F,
     x: NDArray[dtype],
+    *,
     step: Scalar[dtype] = 1e-5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian matrix of a scalar-valued function (args-free overload).
@@ -356,6 +360,7 @@ def hessian[
     hess_func: F,
     x: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     step: Scalar[dtype] = 1e-5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian tensor of a vector-valued function.
@@ -452,6 +457,7 @@ def hessian[
 ](
     hess_func: F,
     x: NDArray[dtype],
+    *,
     step: Scalar[dtype] = 1e-5,
 ) raises -> NDArray[dtype] where dtype.is_floating_point():
     """Computes the Hessian tensor of a vector-valued function (args-free overload).

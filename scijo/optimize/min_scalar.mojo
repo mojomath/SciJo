@@ -458,6 +458,7 @@ def minimize_scalar[
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     bounds: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     maxiter: Int = 500,
 ) raises -> OptimizeResult[dtype] where dtype.is_floating_point():
@@ -500,6 +501,15 @@ def minimize_scalar[
         print(result)
         ```
     """
+    comptime assert (
+        method == "Brent"
+        or method == "brent"
+        or method == "Golden"
+        or method == "golden"
+        or method == "Bounded"
+        or method == "bounded"
+    ), "Unsupported minimize_scalar method. Choose Brent, Golden or Bounded."
+
     comptime if method == "Brent" or method == "brent":
         if bracket:
             return _brent_minimize[dtype](
@@ -522,17 +532,10 @@ def minimize_scalar[
             )
         raise Error("bracket or bounds must be provided for Golden method.")
 
-    elif method == "Bounded" or method == "bounded":
+    else:
         if not bounds:
             raise Error("bounds must be provided for bounded method.")
         return _bounded_minimize[dtype](f, args, bounds.value(), atol, maxiter)
-
-    else:
-        raise Error(
-            "Unsupported method: "
-            + String(method)
-            + ". Supported methods: 'Brent', 'Golden', 'Bounded'."
-        )
 
 
 def minimize_scalar[
@@ -544,6 +547,7 @@ def minimize_scalar[
     f: F,
     bracket: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
     bounds: Optional[Tuple[Scalar[dtype], Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     maxiter: Int = 500,
 ) raises -> OptimizeResult[dtype] where dtype.is_floating_point():

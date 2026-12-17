@@ -115,6 +115,7 @@ def fixed_quad[
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     n: Int = 5,
 ) raises -> Scalar[dtype] where dtype.is_floating_point():
     """Computes a definite integral using fixed-order Gauss-Legendre quadrature.
@@ -160,6 +161,7 @@ def fixed_quad[
     integrand_func: F,
     a: Scalar[dtype],
     b: Scalar[dtype],
+    *,
     n: Int = 5,
 ) raises -> Scalar[dtype] where dtype.is_floating_point():
     """Computes a definite integral using fixed-order Gauss-Legendre
@@ -222,6 +224,7 @@ def dblquad[
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     n: Int = 30,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a double integral over a region bounded by functions of x.
@@ -276,6 +279,7 @@ def dblquad[
     hfun: H,
     a: Scalar[dtype],
     b: Scalar[dtype],
+    *,
     n: Int = 30,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a double integral over a region bounded by functions of x
@@ -361,6 +365,7 @@ def tplquad[
     a: Scalar[dtype],
     b: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     n: Int = 20,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a triple integral over a region bounded by functions of x and y.
@@ -426,6 +431,7 @@ def tplquad[
     hfun: H,
     a: Scalar[dtype],
     b: Scalar[dtype],
+    *,
     n: Int = 20,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Computes a triple integral over a region bounded by functions of x and y
@@ -552,6 +558,7 @@ def nquad[
     func: F,
     ranges: List[Tuple[Scalar[dtype], Scalar[dtype]]],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     n: Int = 20,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Integrates a scalar function of N variables over a hyperrectangle.
@@ -603,6 +610,7 @@ def nquad[
 ](
     func: F,
     ranges: List[Tuple[Scalar[dtype], Scalar[dtype]]],
+    *,
     n: Int = 20,
 ) raises -> IntegralResult[dtype] where dtype.is_floating_point():
     """Integrates a function of the coordinate list over constant bounds."""
