@@ -179,23 +179,6 @@ def test_first_step_and_max_step_respected() raises:
     assert_almost_equal(result.y.item(0, n_last), exp(-1.0), atol=1e-6)
 
 
-def test_unsupported_method_raises() raises:
-    """An unsupported method should raise, not silently do the wrong thing."""
-
-    def decay[
-        dtype: DType
-    ](t: Scalar[dtype], y: nm.NDArray[dtype]) raises -> nm.NDArray[dtype]:
-        return y * (-1.0)
-
-    var y0 = nm.fromstring[sj.f64]("[1.0]")
-    var raised = False
-    try:
-        _ = solve_ivp[sj.f64, method="RK23"](decay[sj.f64], (0.0, 1.0), y0)
-    except:
-        raised = True
-    assert_true(raised, "Should raise error for an unsupported method")
-
-
 def _stationary(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
     return y * 0.0
 

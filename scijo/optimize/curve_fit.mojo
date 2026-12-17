@@ -28,6 +28,7 @@ def curve_fit[
     xdata: NDArray[dtype],
     ydata: NDArray[dtype],
     p0: NDArray[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,

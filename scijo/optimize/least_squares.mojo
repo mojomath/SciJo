@@ -40,6 +40,7 @@ def least_squares[
     f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -77,16 +78,15 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If the method, initial guess, tolerances, budget, step or residual shape is invalid.
+        Error: If the initial guess, tolerances, budget, step or residual shape is invalid.
     """
-    comptime if method == "lm":
-        return _levenberg_marquardt[dtype](
-            f, x0, args, atol, rtol, maxiter, fd_step
-        )
-    else:
-        raise Error(
-            "Scijo [least_squares]: Unsupported method: " + String(method)
-        )
+    comptime assert (
+        method == "lm"
+    ), "Unsupported least_squares method. Choose lm."
+
+    return _levenberg_marquardt[dtype](
+        f, x0, args, atol, rtol, maxiter, fd_step
+    )
 
 
 def least_squares[
@@ -97,6 +97,7 @@ def least_squares[
 ](
     f: F,
     x0: NDArray[dtype],
+    *,
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
@@ -129,7 +130,7 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If the method, initial guess, tolerances, budget, step or residual shape is invalid.
+        Error: If the initial guess, tolerances, budget, step or residual shape is invalid.
     """
 
     def _with_args(

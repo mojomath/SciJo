@@ -46,6 +46,7 @@ def derivative[
     deriv_func: F,
     x0: Scalar[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
     max_iter: Int = 10,
@@ -105,7 +106,14 @@ def derivative[
         return deriv_func(x, args)
 
     return derivative[dtype, step_direction=step_direction](
-        bound, x0, atol, rtol, max_iter, order, initial_step, step_factor
+        bound,
+        x0,
+        atol=atol,
+        rtol=rtol,
+        max_iter=max_iter,
+        order=order,
+        initial_step=initial_step,
+        step_factor=step_factor,
     )
 
 
@@ -117,6 +125,7 @@ def derivative[
 ](
     deriv_func: F,
     x0: Scalar[dtype],
+    *,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-6,
     max_iter: Int = 10,

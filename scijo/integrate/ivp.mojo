@@ -97,6 +97,7 @@ def solve_ivp[
     t_span: Tuple[Scalar[dtype], Scalar[dtype]],
     y0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     t_eval: Optional[NDArray[dtype]] = None,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-3,
@@ -151,7 +152,7 @@ def solve_ivp[
         evaluation.
 
     Raises:
-        Error: If the method, inputs, or right-hand-side shape is invalid.
+        Error: If the inputs or right-hand-side shape are invalid.
             Exceptions raised by the callback propagate to the caller.
 
     Examples:
@@ -195,6 +196,7 @@ def solve_ivp[
     rhs_func: F,
     t_span: Tuple[Scalar[dtype], Scalar[dtype]],
     y0: NDArray[dtype],
+    *,
     t_eval: Optional[NDArray[dtype]] = None,
     atol: Scalar[dtype] = 1e-6,
     rtol: Scalar[dtype] = 1e-3,
@@ -234,23 +236,24 @@ def solve_ivp[
         evaluation.
 
     Raises:
-        Error: If the method, inputs, or right-hand-side shape is invalid.
+        Error: If the inputs or right-hand-side shape are invalid.
             Exceptions raised by the callback propagate to the caller.
     """
-    comptime if method == "RK45":
-        return _rk45_impl[dtype](
-            rhs_func,
-            t_span,
-            y0,
-            t_eval,
-            atol,
-            rtol,
-            max_step,
-            first_step,
-            maxiter,
-        )
-    else:
-        raise Error("Scijo [solve_ivp]: Unsupported method: " + String(method))
+    comptime assert (
+        method == "RK45"
+    ), "Unsupported solve_ivp method. Choose RK45."
+
+    return _rk45_impl[dtype](
+        rhs_func,
+        t_span,
+        y0,
+        t_eval,
+        atol,
+        rtol,
+        max_step,
+        first_step,
+        maxiter,
+    )
 
 
 # ===----------------------------------------------------------------------=== #

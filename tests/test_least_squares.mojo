@@ -97,25 +97,6 @@ def test_least_squares_args_free_overload() raises:
     assert_almost_equal(result.x.item(1), 1.0, atol=1e-6)
 
 
-def test_least_squares_unsupported_method_raises() raises:
-    """An unsupported method should raise, not silently misbehave."""
-
-    def residual[
-        dtype: DType
-    ](
-        params: nm.NDArray[dtype], args: Optional[List[Scalar[dtype]]]
-    ) raises -> nm.NDArray[dtype]:
-        return params.copy()
-
-    var p0 = nm.fromstring[sj.f64]("[1, 1]")
-    var raised = False
-    try:
-        _ = least_squares[sj.f64, method="trf"](residual[sj.f64], p0)
-    except:
-        raised = True
-    assert_equal(raised, True)
-
-
 def test_curve_fit_line() raises:
     """Curve_fit should recover a=2, b=1 for a linear model."""
 

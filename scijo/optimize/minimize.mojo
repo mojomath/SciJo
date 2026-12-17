@@ -67,6 +67,7 @@ def minimize[
     f: F,
     x0: NDArray[dtype],
     args: Optional[List[Scalar[dtype]]] = None,
+    *,
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
     xatol: Scalar[dtype] = 1e-4,
     fatol: Scalar[dtype] = 1e-4,
@@ -144,7 +145,6 @@ def minimize[
     Raises:
         Error: If `x0` is not a nonempty finite vector, bounds are invalid
             or unsupported, or an iteration budget, step or tolerance is invalid.
-        Error: If an unsupported method is requested.
 
     Examples:
         ```mojo
@@ -166,6 +166,14 @@ def minimize[
         # result.x ~= [1, 1]
         ```
     """
+    comptime assert (
+        method == "Nelder-Mead"
+        or method == "BFGS"
+        or method == "CG"
+        or method == "Powell"
+        or method == "L-BFGS-B"
+    ), "Unsupported minimize method. Choose Nelder-Mead, BFGS, CG, Powell or L-BFGS-B."
+
     if x0.ndim != 1 or x0.size == 0:
         raise Error("SciJo [minimize]: x0 must be a nonempty vector.")
     for i in range(x0.size):
@@ -229,10 +237,8 @@ def minimize[
         return _cg[dtype](f, x0, args, gtol, maxiter, fd_step)
     elif method == "Powell":
         return _powell[dtype](f, x0, args, bounds, xatol, fatol, maxiter)
-    elif method == "L-BFGS-B":
-        return _lbfgsb[dtype](f, x0, args, bounds, gtol, maxiter, fd_step)
     else:
-        raise Error("Scijo [minimize]: Unsupported method: " + String(method))
+        return _lbfgsb[dtype](f, x0, args, bounds, gtol, maxiter, fd_step)
 
 
 def minimize[
@@ -243,6 +249,7 @@ def minimize[
 ](
     f: F,
     x0: NDArray[dtype],
+    *,
     bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]] = None,
     xatol: Scalar[dtype] = 1e-4,
     fatol: Scalar[dtype] = 1e-4,
@@ -291,7 +298,6 @@ def minimize[
     Raises:
         Error: If `x0` is not a nonempty finite vector, bounds are invalid
             or unsupported, or an iteration budget, step or tolerance is invalid.
-        Error: If an unsupported method is requested.
     """
 
     def _with_args(

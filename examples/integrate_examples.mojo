@@ -165,9 +165,9 @@ def fixed_sample_example() raises:
     var area_trap = trapezoid(y, dx=10.0 / 99.0)
     var area_sim = simpson(y, dx=10.0 / 99.0)
     print(
-        "trapezoid(y, dx):", area_trap
+        "trapezoid(y, dx=10.0 / 99.0):", area_trap
     )  # ~= integral of x^2 from 0 to 10 = 333.33
-    print("simpson(y, dx):  ", area_sim)
+    print("simpson(y, dx=10.0 / 99.0):  ", area_sim)
 
     # Non-uniform spacing: pass x explicitly instead of dx.
     var x = nm.linspace[f64](0.0, 10.0, 100)

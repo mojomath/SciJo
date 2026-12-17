@@ -115,21 +115,6 @@ def test_minimize_empty_x0_raises() raises:
     assert_true(raised, "Should raise error for an empty x0")
 
 
-def test_minimize_unsupported_method_raises() raises:
-    """An unsupported method should raise, not silently do the wrong thing."""
-
-    def f[dtype: DType](x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
-        return x.item(0) * x.item(0)
-
-    var x0 = nm.fromstring[sj.f64]("[1]")
-    var raised = False
-    try:
-        _ = minimize[sj.f64, method="Nedler-Mead-Typo"](f[sj.f64], x0)
-    except:
-        raised = True
-    assert_true(raised, "Should raise error for an unsupported method")
-
-
 def test_minimize_bfgs_quadratic_bowl() raises:
     """F(x, y) = (x - 3)^2 + (y + 1)^2, minimum at (3, -1)."""
 

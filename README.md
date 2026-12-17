@@ -225,7 +225,11 @@ pixi run --environment default mojo run -I . my_program.mojo
 ## Quick Start
 
 These examples use the development API. Pass callbacks as the first argument,
-for example `derivative[f64](f[f64], x)`. For v0.4.0, see the
+for example `derivative[f64](f[f64], x)`. When migrating a solver call, name
+tolerances, limits, and settings that were passed positionally, as in
+`derivative[f64](f[f64], x, atol=1e-8)`. Pass method selectors by keyword
+inside brackets, as in `quad[f64, method="qags"](f[f64], a, b, limit=100)`.
+Unsupported method strings cause a compile-time error. For v0.4.0, see the
 [release examples](https://github.com/mojomath/SciJo/tree/v0.4.0/examples).
 
 ### Numerical Differentiation
