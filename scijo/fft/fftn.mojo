@@ -56,7 +56,7 @@ def _normalize_axis(axis: Int, ndim: Int) raises -> Int:
         a += ndim
     if a < 0 or a >= ndim:
         raise Error(
-            "Scijo [fftn]: axis "
+            "SciJo [fftn]: axis "
             + String(axis)
             + " is out of bounds for an array of dimension "
             + String(ndim)
@@ -112,6 +112,8 @@ def _fft_along_axis[
     """
     var ndim = arr.ndim
     var n = arr.shape[axis]
+    if n == 0:
+        raise Error("SciJo [fftn]: transformed axes must be non-empty")
     var result = ComplexNDArray[cdtype](arr.shape)
     var num_lines = arr.size // n
 
@@ -172,7 +174,7 @@ def fftn[
         shape and dtype.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -218,7 +220,7 @@ def ifftn[
         shape and dtype.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -277,7 +279,7 @@ def fft2[
         ComplexNDArray containing the 2-D FFT of the input array.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -315,7 +317,7 @@ def ifft2[
         ComplexNDArray containing the 2-D IFFT of the input array.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo

@@ -8,6 +8,7 @@ from std.python import (
 from std.testing import (
     assert_almost_equal,
     assert_equal,
+    assert_raises,
     assert_true,
     TestSuite,
 )
@@ -421,6 +422,20 @@ def test_rfft_odd_length_matches_numpy() raises:
     )
 
 
+def test_irfft_explicit_length_crops_and_zero_fills_bins() raises:
+    var x = nm.fromstring[nm.f64]("[1.0, 1.0, 1.0, 1.0]")
+    var freq = rfft[nm.f64](x)
+
+    var shorter = irfft[nm.f64](freq, 1)
+    assert_true(shorter.size == 1)
+    assert_almost_equal(shorter.item(0), 4.0, atol=1e-10)
+
+    var longer = irfft[nm.f64](freq, 8)
+    assert_true(longer.size == 8)
+    for i in range(longer.size):
+        assert_almost_equal(longer.item(i), 0.5, atol=1e-10)
+
+
 def test_irfft_roundtrip() raises:
     """Test that irfft(rfft(x)) ≈ x."""
     var np = Python.import_module("numpy")
@@ -603,6 +618,20 @@ def test_ifftshift() raises:
             atol=1e-14,
             msg="ifftshift scipy match index " + String(i),
         )
+
+
+def test_frequency_helpers_reject_zero_spacing() raises:
+    with assert_raises():
+        _ = fftfreq(8, d=0.0)
+    with assert_raises():
+        _ = rfftfreq(8, d=0.0)
+
+
+def test_next_fast_len_rejects_overflow() raises:
+    var largest_power_of_two = Int((~UInt(0) >> 2) + 1)
+    assert_equal(next_fast_len(largest_power_of_two), largest_power_of_two)
+    with assert_raises():
+        _ = next_fast_len(largest_power_of_two + 1)
 
 
 def test_next_fast_len() raises:

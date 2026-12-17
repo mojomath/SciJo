@@ -123,6 +123,44 @@ def test_rfft2_irfft2_roundtrip() raises:
             )
 
 
+def test_rfft2_irfft2_preserves_non_power_of_two_lengths() raises:
+    var arr = nm.NDArray[nm.f64](NDArrayShape(3, 6))
+    for i in range(3):
+        for j in range(6):
+            arr.store(i, j, val=Float64(i * 6 + j))
+    var freq = rfft2[nm.f64](arr)
+    assert_true(freq.shape[0] == 3 and freq.shape[1] == 4)
+
+    var back = irfft2[nm.f64](freq, s=6)
+    assert_true(back.shape[0] == 3 and back.shape[1] == 6)
+    for i in range(3):
+        for j in range(6):
+            assert_almost_equal(back.item(i, j), arr.item(i, j), atol=1e-8)
+
+    var np: PythonObject
+    var scipy_fft: PythonObject
+    try:
+        np = Python.import_module("numpy")
+        scipy_fft = Python.import_module("scipy.fft")
+    except:
+        print("NumPy or SciPy unavailable, skipping spectrum comparison")
+        return
+
+    var expected = scipy_fft.rfft2(
+        np.arange(18, dtype=np.float64).reshape(3, 6)
+    )
+    for i in range(3):
+        for j in range(4):
+            var actual = freq.item(i, j)
+            var reference = expected[i][j]
+            assert_almost_equal(
+                Float64(actual.re), Float64(py=reference.real), atol=1e-8
+            )
+            assert_almost_equal(
+                Float64(actual.im), Float64(py=reference.imag), atol=1e-8
+            )
+
+
 def test_rfftn_irfftn_roundtrip() raises:
     var arr = _make_2d_real_arr()
     var freq = rfftn[nm.f64](arr)
