@@ -181,7 +181,13 @@ def convert_temperature[
         ```
     """
 
-    comptime if old_scalar == "Celsius" and new_scalar == "Fahrenheit":
+    comptime if old_scalar == new_scalar and (
+        old_scalar == "Celsius"
+        or old_scalar == "Fahrenheit"
+        or old_scalar == "Kelvin"
+    ):
+        return value
+    elif old_scalar == "Celsius" and new_scalar == "Fahrenheit":
         return (value * 9.0 / 5.0) + 32.0
     elif old_scalar == "Celsius" and new_scalar == "Kelvin":
         return value + 273.15

@@ -89,7 +89,7 @@ def fft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("Scijo [fft]: FFT currently only supports 1D arrays")
+        raise Error("SciJo [fft]: FFT currently only supports 1D arrays")
 
     var n: Int = arr.shape[0]
     if n <= 1:
@@ -280,7 +280,7 @@ def rfft[
         non-redundant frequency components.
 
     Raises:
-        Error: If the input array is not 1-dimensional.
+        Error: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo
@@ -294,9 +294,11 @@ def rfft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("Scijo [rfft]: rfft currently only supports 1D arrays")
+        raise Error("SciJo [rfft]: rfft currently only supports 1D arrays")
 
     var n = arr.shape[0]
+    if n == 0:
+        raise Error("SciJo [rfft]: input must be non-empty")
     var complex_input = ComplexNDArray[cdtype](NDArrayShape(n))
     for i in range(n):
         complex_input.unsafe_store(
@@ -330,8 +332,8 @@ def irfft[
 
     Reconstructs a real-valued signal from the non-redundant frequency bins
     produced by ``rfft``. The output length is ``2 * (M - 1)`` where ``M`` is
-    the number of input bins, unless ``n`` is specified explicitly - no
-    length is rounded or padded, matching NumPy/SciPy.
+    the number of input bins, unless ``n`` is specified explicitly.
+    Extra bins are discarded and missing bins are treated as zero.
 
     Parameters:
         dtype: The floating-point element type of the output array.
@@ -346,7 +348,8 @@ def irfft[
         Real-valued NDArray of length ``n`` (or the default above).
 
     Raises:
-        Error: If the input array is not 1-dimensional.
+        Error: If the input array is not 1-dimensional or the output length
+            is not positive.
 
     Examples:
         ```mojo
@@ -360,7 +363,7 @@ def irfft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("Scijo [irfft]: irfft currently only supports 1D arrays")
+        raise Error("SciJo [irfft]: irfft currently only supports 1D arrays")
 
     var m = arr.shape[0]
     var full_n: Int
@@ -369,16 +372,20 @@ def irfft[
     else:
         full_n = 2 * (m - 1)
 
-    # Reconstruct the full symmetric spectrum.
+    if full_n <= 0:
+        raise Error("SciJo [irfft]: output length must be positive")
+
+    # Copy the usable bins, zero-fill missing bins, and mirror the positive
+    # frequencies except for the self-paired Nyquist bin of even lengths.
     var full = ComplexNDArray[cdtype](NDArrayShape(full_n))
-    for i in range(m):
-        full.unsafe_store(i, arr.unsafe_load(i))
-    # Mirror: full[N-k] = conj(full[k]) for every k whose mirror partner
-    # N-k differs from k itself (the self-paired Nyquist bin, which only
-    # exists when N is even, needs no mirroring).
-    for k in range(1, m):
-        if full_n - k != k:
-            var c = arr.unsafe_load(k)
+    for k in range(full_n // 2 + 1):
+        var c = ComplexSIMD[cdtype](0, 0)
+        if k < m:
+            c = arr.unsafe_load(k)
+        if k == 0 or full_n - k == k:
+            full.unsafe_store(k, ComplexSIMD[cdtype](c.re, 0))
+        else:
+            full.unsafe_store(k, c)
             full.unsafe_store(full_n - k, ComplexSIMD[cdtype](c.re, -c.im))
 
     var complex_out = ifft[cdtype](full)
@@ -414,7 +421,7 @@ def _ifft_unnormalized[
         Error: If the input array is not 1-dimensional.
     """
     if arr.ndim != 1:
-        raise Error("Scijo [fft]: FFT currently only supports 1D arrays")
+        raise Error("SciJo [fft]: FFT currently only supports 1D arrays")
 
     var n: Int = arr.shape[0]
     if n <= 1:

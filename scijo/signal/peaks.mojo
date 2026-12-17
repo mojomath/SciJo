@@ -133,9 +133,9 @@ def find_peaks[
         ```
     """
     if x.ndim != 1:
-        raise Error("Scijo [find_peaks]: x must be a 1-D array")
+        raise Error("SciJo [find_peaks]: x must be a 1-D array")
     if distance and distance.value() < 1:
-        raise Error("Scijo [find_peaks]: distance must be >= 1")
+        raise Error("SciJo [find_peaks]: distance must be >= 1")
 
     var n = x.size
 

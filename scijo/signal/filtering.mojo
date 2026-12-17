@@ -145,11 +145,11 @@ def lfilter[
         ```
     """
     if b.ndim != 1 or a.ndim != 1 or x.ndim != 1:
-        raise Error("Scijo [lfilter]: b, a, and x must all be 1-D arrays")
+        raise Error("SciJo [lfilter]: b, a, and x must all be 1-D arrays")
     if b.size == 0 or a.size == 0 or x.size == 0:
-        raise Error("Scijo [lfilter]: b, a, and x must all be non-empty")
+        raise Error("SciJo [lfilter]: b, a, and x must all be non-empty")
     if a.item(0) == 0:
-        raise Error("Scijo [lfilter]: a[0] must be non-zero")
+        raise Error("SciJo [lfilter]: a[0] must be non-zero")
 
     var norm_result = _normalize_pad(b, a)
     var b_n = norm_result[0].copy()
@@ -199,7 +199,7 @@ def _lfilter_zi[
         sum_b += b.item(i)
     if sum_a == 0:
         raise Error(
-            "Scijo [filtfilt]: filter is unstable (sum(a) == 0, pole at z = 1)"
+            "SciJo [filtfilt]: filter is unstable (sum(a) == 0, pole at z = 1)"
         )
     var y_inf = sum_b / sum_a
 
@@ -237,7 +237,7 @@ def _odd_ext[
     var L = x.size
     if edge > L - 1:
         raise Error(
-            "Scijo [filtfilt]: x must be longer than the filter's padding"
+            "SciJo [filtfilt]: x must be longer than the filter's padding"
             " length"
         )
 
@@ -298,11 +298,11 @@ def filtfilt[
         ```
     """
     if b.ndim != 1 or a.ndim != 1 or x.ndim != 1:
-        raise Error("Scijo [filtfilt]: b, a, and x must all be 1-D arrays")
+        raise Error("SciJo [filtfilt]: b, a, and x must all be 1-D arrays")
     if b.size == 0 or a.size == 0 or x.size == 0:
-        raise Error("Scijo [filtfilt]: b, a, and x must all be non-empty")
+        raise Error("SciJo [filtfilt]: b, a, and x must all be non-empty")
     if a.item(0) == 0:
-        raise Error("Scijo [filtfilt]: a[0] must be non-zero")
+        raise Error("SciJo [filtfilt]: a[0] must be non-zero")
 
     var norm_result = _normalize_pad(b, a)
     var b_n = norm_result[0].copy()
@@ -312,7 +312,7 @@ def filtfilt[
 
     if x.size <= edge:
         raise Error(
-            "Scijo [filtfilt]: x must be longer than 3 * max(len(a), len(b))"
+            "SciJo [filtfilt]: x must be longer than 3 * max(len(a), len(b))"
         )
 
     var ext = _odd_ext(x, edge)

@@ -72,9 +72,9 @@ def convolve[
         ```
     """
     if a.ndim != 1 or b.ndim != 1:
-        raise Error("Scijo [convolve]: a and b must both be 1-D arrays")
+        raise Error("SciJo [convolve]: a and b must both be 1-D arrays")
     if a.size == 0 or b.size == 0:
-        raise Error("Scijo [convolve]: a and b must both be non-empty")
+        raise Error("SciJo [convolve]: a and b must both be non-empty")
 
     var n_a = a.size
     var n_b = b.size
@@ -137,9 +137,9 @@ def correlate[
         ```
     """
     if a.ndim != 1 or b.ndim != 1:
-        raise Error("Scijo [correlate]: a and b must both be 1-D arrays")
+        raise Error("SciJo [correlate]: a and b must both be 1-D arrays")
     if a.size == 0 or b.size == 0:
-        raise Error("Scijo [correlate]: a and b must both be non-empty")
+        raise Error("SciJo [correlate]: a and b must both be non-empty")
 
     var n_a = a.size
     var n_b = b.size

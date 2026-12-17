@@ -1,13 +1,14 @@
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import exp, log, pi, sqrt
-from std.testing import assert_almost_equal, TestSuite
+from std.math import exp, isnan, log, pi, sqrt
+from std.testing import assert_almost_equal, assert_true, TestSuite
+from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo import f64
+from scijo import f32, f64
 from scijo.special import (
     airy_ai,
     airy_bi,
@@ -52,6 +53,17 @@ def test_gamma_matches_oracle_and_factorial() raises:
         gamma(Scalar[f64](2.5)), 1.329340388179137, msg="gamma(2.5)"
     )
     assert_almost_equal(gamma(Scalar[f64](0.5)), sqrt(pi), msg="gamma(0.5)")
+
+
+def test_gamma_stays_finite_when_lanczos_power_overflows() raises:
+    assert_almost_equal(gamma(Scalar[f64](150.0)) / 3.80892263763057e260, 1.0)
+    assert_almost_equal(
+        gamma(Scalar[f32](30.0)) / 8.841761993739702e30, 1.0, atol=2e-5
+    )
+
+
+def test_beta_inc_propagates_nan_argument() raises:
+    assert_true(isnan(beta_inc(Scalar[f64](2.0), Scalar[f64](3.0), nan[f64]())))
 
 
 def test_lngamma_matches_oracle_and_stays_finite() raises:
@@ -360,6 +372,13 @@ def test_dual_digamma_derivative() raises:
     assert_almost_equal(
         result.deriv.v, expected_deriv, msg="d/dx psi(x) = trigamma(x)"
     )
+
+
+def test_polygamma_outside_domain() raises:
+    assert_true(isnan(polygamma(-1, Float64(1.0))))
+    assert_true(isnan(polygamma(1, Float64(0.0))))
+    assert_true(isnan(polygamma(1, Float64(-1e30))))
+    assert_almost_equal(polygamma(0, Float64(-0.5)), digamma(Float64(-0.5)))
 
 
 def test_polygamma_matches_oracle_and_digamma() raises:

@@ -24,6 +24,7 @@ Examples
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
+from std.math import isfinite
 from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
@@ -1430,8 +1431,8 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
         """Initializes the regular grid interpolator.
 
         Args:
-            points: Strictly ascending or descending 1-D coordinate arrays,
-                one per axis. Singleton axes are accepted.
+            points: Strictly ascending or descending 1-D arrays of finite
+                coordinates, one per axis. Singleton axes are accepted.
             values: The grid of function values. Must have `len(points)`
                 dimensions, with `values.shape[d] == points[d].size`.
             method: Interpolation method, `"linear"` or `"nearest"`.
@@ -1444,8 +1445,8 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
 
         Raises:
             Error: If method is unsupported, if points/values are
-                inconsistent in shape, or if an axis is not strictly
-                monotonic.
+                inconsistent in shape, or if an axis contains nonfinite
+                coordinates or is not strictly monotonic.
 
         Examples:
             `RegularGridInterpolator(points, values, method="nearest")`
@@ -1465,6 +1466,8 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             raise Error("values must have one dimension per entry in points")
 
         for d in range(ndim):
+            if points[d].ndim != 1:
+                raise Error("each axis in points must be 1-D")
             if points[d].size == 0:
                 raise Error("each axis in points must contain at least 1 point")
             if points[d].size != values.shape[d]:
@@ -1475,6 +1478,12 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
                     + String(d)
                     + "]"
                 )
+            for i in range(points[d].size):
+                if not isfinite(points[d].item(i)):
+                    raise Error(
+                        "each axis in points must contain only finite"
+                        " coordinates"
+                    )
             if points[d].size > 1:
                 var ascending = points[d].item(1) > points[d].item(0)
                 if points[d].item(1) == points[d].item(0):

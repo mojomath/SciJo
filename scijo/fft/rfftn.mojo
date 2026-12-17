@@ -16,12 +16,6 @@ the input is still real; every other requested axis is then transformed
 with the ordinary complex `fft`/`ifft`, operating on the now-complex
 intermediate result. `irfftn` reverses this in the opposite order:
 complex `ifft` on every axis but the last, then `irfft` on the last axis.
-
-Constraints
------------
-- The length of every transformed axis must be a power of 2 (matching the
-  rest of this module's `fft`/`rfft` - non-power-of-2 lengths are padded
-  up, matching NumPy's own zero-padding behavior).
 """
 
 # ===----------------------------------------------------------------------=== #
@@ -72,12 +66,9 @@ def _rfft_along_axis[
     var ndim = arr.ndim
     var n = arr.shape[axis]
 
-    var n_padded = n
-    if (n_padded & (n_padded - 1)) != 0:
-        n_padded = 1
-        while n_padded < n:
-            n_padded <<= 1
-    var out_len = n_padded // 2 + 1
+    if n == 0:
+        raise Error("SciJo [rfftn]: transformed axes must be non-empty")
+    var out_len = n // 2 + 1
 
     var result = ComplexNDArray[cdtype](
         _shape_with_axis[cdtype](arr.shape, ndim, axis, out_len)
@@ -123,11 +114,10 @@ def _irfft_along_axis[
         full_n = n.value()
     else:
         full_n = 2 * (m - 1)
-    if (full_n & (full_n - 1)) != 0:
-        var padded = 1
-        while padded < full_n:
-            padded <<= 1
-        full_n = padded
+    if full_n <= 0:
+        raise Error("SciJo [irfftn]: output length must be positive")
+    if m == 0:
+        raise Error("SciJo [irfftn]: transformed axes must be non-empty")
 
     var result = NDArray[dtype](
         _shape_with_axis[cdtype](arr.shape, ndim, axis, full_n)
@@ -181,17 +171,17 @@ def rfftn[
         cdtype: The complex data type corresponding to `dtype`.
 
     Args:
-        arr: Real-valued input array. The length of every transformed
-            axis is padded up to the next power of 2 if needed.
+        arr: Real-valued input array.
         axes: Axes over which to compute the transform. Defaults to all
             axes, transformed in order. Negative axes count from the end.
 
     Returns:
         ComplexNDArray with the same shape as `arr`, except the last
-        transformed axis has length `n_padded // 2 + 1`.
+        transformed axis has length `n // 2 + 1`.
 
     Raises:
-        Error: If an axis is out of bounds, or `axes` is empty.
+        Error: If `axes` is empty or a requested axis is out of bounds or
+            has length zero.
 
     Examples:
         ```mojo
@@ -206,7 +196,7 @@ def rfftn[
     """
     var axes_list = _resolve_axes(arr.ndim, axes)
     if len(axes_list) == 0:
-        raise Error("Scijo [rfftn]: axes must not be empty")
+        raise Error("SciJo [rfftn]: axes must not be empty")
 
     var last_axis = axes_list[len(axes_list) - 1]
     var result = _rfft_along_axis[dtype, cdtype](arr, last_axis)
@@ -250,7 +240,8 @@ def irfftn[
         axis has the output length described above.
 
     Raises:
-        Error: If an axis is out of bounds, or `axes` is empty.
+        Error: If `axes` is empty or a requested axis is out of bounds or
+            has length zero. Also raised if the output length is not positive.
 
     Examples:
         ```mojo
@@ -265,7 +256,7 @@ def irfftn[
     """
     var axes_list = _resolve_axes(arr.ndim, axes)
     if len(axes_list) == 0:
-        raise Error("Scijo [irfftn]: axes must not be empty")
+        raise Error("SciJo [irfftn]: axes must not be empty")
 
     var last_axis = axes_list[len(axes_list) - 1]
 
@@ -311,10 +302,10 @@ def rfft2[
 
     Returns:
         ComplexNDArray with the same shape as `arr`, except the last of
-        `axes` has length `n_padded // 2 + 1`.
+        `axes` has length `n // 2 + 1`.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -358,7 +349,8 @@ def irfft2[
         has the output length described in `irfftn`.
 
     Raises:
-        Error: If an axis is out of bounds.
+        Error: If a requested axis is out of bounds or has length zero, or
+            if the output length is not positive.
 
     Examples:
         ```mojo

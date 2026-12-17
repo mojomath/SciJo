@@ -91,7 +91,7 @@ def gamma[T: NumericComparable](x: T) -> T:
     var t: T
     a, t = _lanczos_sum_and_base(x)
     var half = x - 0.5
-    return sqrt(2.0 * pi) * (half * t.log()).exp() * (-t).exp() * a
+    return sqrt(2.0 * pi) * (half * t.log() - t).exp() * a
 
 
 def gamma[

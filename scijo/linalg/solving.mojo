@@ -180,8 +180,9 @@ def solve_triangular[
         The solution `x`, matching the shape of `b`.
 
     Raises:
-        NumojoError: If `A` is not 2-dimensional and square, or if `b`'s
-            leading dimension does not match `A`.
+        NumojoError: If `A` is not 2-dimensional and square, if `b` is
+            neither 1-D nor 2-D, or if `b`'s leading dimension does not
+            match `A`, or if `A` has a zero diagonal element.
     """
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
         raise Error(
@@ -193,16 +194,27 @@ def solve_triangular[
         )
 
     var m = A.shape[0]
-    var b_was_1d = b.ndim == 1
-    var B = b.reshape(Shape(m, 1)) if b_was_1d else b.copy()
-    if B.shape[0] != m:
+    if (b.ndim != 1 and b.ndim != 2) or b.shape[0] != m:
         raise Error(
             NumojoError(
                 category="shape",
-                message="A and b have incompatible shapes!",
+                message=(
+                    "b must be a 1-D or 2-D array with one row per row of A!"
+                ),
                 location="solve_triangular",
             )
         )
+    for i in range(m):
+        if A.item(i, i) == 0:
+            raise Error(
+                NumojoError(
+                    category="value",
+                    message="A is singular because a diagonal element is zero!",
+                    location="solve_triangular",
+                )
+            )
+    var b_was_1d = b.ndim == 1
+    var B = b.reshape(Shape(m, 1)) if b_was_1d else b.copy()
     var n = B.shape[1]
 
     var X = full[dtype](Shape(m, n), fill_value=SIMD[dtype, 1](0))

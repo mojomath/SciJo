@@ -48,7 +48,7 @@ def fftfreq[
         NDArray of shape (n,) containing the frequency bin centres.
 
     Raises:
-        Error: If n <= 0.
+        Error: If n <= 0 or d == 0.
 
     Examples:
         ```mojo
@@ -61,7 +61,9 @@ def fftfreq[
         ```
     """
     if n <= 0:
-        raise Error("Scijo [fftfreq]: n must be positive, got " + String(n))
+        raise Error("SciJo [fftfreq]: n must be positive, got " + String(n))
+    if d == 0:
+        raise Error("SciJo [fftfreq]: d must be non-zero")
 
     var result = NDArray[dtype](Shape(n))
     # For odd n, the positive/zero block has (n+1)//2 entries: index n//2
@@ -105,7 +107,7 @@ def rfftfreq[
         NDArray of shape (n//2 + 1,) containing the non-negative frequency bins.
 
     Raises:
-        Error: If n <= 0.
+        Error: If n <= 0 or d == 0.
 
     Examples:
         ```mojo
@@ -116,7 +118,9 @@ def rfftfreq[
         ```
     """
     if n <= 0:
-        raise Error("Scijo [rfftfreq]: n must be positive, got " + String(n))
+        raise Error("SciJo [rfftfreq]: n must be positive, got " + String(n))
+    if d == 0:
+        raise Error("SciJo [rfftfreq]: d must be non-zero")
 
     var out_len = n // 2 + 1
     var result = NDArray[dtype](Shape(out_len))
@@ -166,7 +170,7 @@ def fftshift[
         ```
     """
     if x.ndim != 1:
-        raise Error("Scijo [fftshift]: only 1-D arrays are supported")
+        raise Error("SciJo [fftshift]: only 1-D arrays are supported")
 
     var n = x.size
     var result = NDArray[dtype](x.shape)
@@ -216,7 +220,7 @@ def ifftshift[
         ```
     """
     if x.ndim != 1:
-        raise Error("Scijo [ifftshift]: only 1-D arrays are supported")
+        raise Error("SciJo [ifftshift]: only 1-D arrays are supported")
 
     var n = x.size
     var result = NDArray[dtype](x.shape)
@@ -247,7 +251,7 @@ def next_fast_len(n: Int) raises -> Int:
         Smallest power of 2 that is >= n.
 
     Raises:
-        Error: If n <= 0.
+        Error: If n <= 0 or the result cannot be represented as an Int.
 
     Examples:
         ```mojo
@@ -260,12 +264,16 @@ def next_fast_len(n: Int) raises -> Int:
     """
     if n <= 0:
         raise Error(
-            "Scijo [next_fast_len]: n must be positive, got " + String(n)
+            "SciJo [next_fast_len]: n must be positive, got " + String(n)
         )
     if n == 1:
         return 1
 
+    # Leave one sign bit and one bit for the upcoming shift.
+    comptime max_before_shift = Int(~UInt(0) >> 2)
     var p = 1
     while p < n:
+        if p > max_before_shift:
+            raise Error("SciJo [next_fast_len]: result exceeds Int range")
         p <<= 1
     return p

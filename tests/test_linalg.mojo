@@ -151,6 +151,29 @@ def test_solve_triangular_lower() raises:
     assert_almost_equal(x.item(1), 5.0 / 3.0, atol=1e-8)
 
 
+def test_solve_triangular_rejects_rank_three_rhs() raises:
+    var L = nm.fromstring[sj.f64]("[[2, 0], [1, 3]]")
+    var b = nm.array[sj.f64]([1.0, 2.0, 3.0, 4.0], [2, 2, 1])
+    var caught_error = False
+    try:
+        var _ = solve_triangular(L, b)
+    except:
+        caught_error = True
+    assert_true(caught_error, "Should reject a rank-three right-hand side")
+
+
+def test_solve_triangular_rejects_zero_diagonal() raises:
+    var A = nm.fromstring[sj.f64]("[[2, 0], [1, 0]]")
+    var b = nm.array[sj.f64]([1.0, 2.0], [2])
+    for lower in [True, False]:
+        var caught_error = False
+        try:
+            var _ = solve_triangular(A, b, lower=lower)
+        except:
+            caught_error = True
+        assert_true(caught_error, "Should reject a zero diagonal element")
+
+
 def test_solve_triangular_upper() raises:
     var U = nm.fromstring[sj.f64]("[[2, 1], [0, 3]]")
     var b = nm.fromstring[sj.f64]("[4, 9]")

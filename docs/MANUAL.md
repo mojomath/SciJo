@@ -35,6 +35,7 @@ not an enumeration of every signature.
     - [`fftn`, `ifftn`, `fft2`, and `ifft2`](#fftn-ifftn-fft2-and-ifft2)
     - [`rfft` and `irfft`](#rfft-and-irfft)
     - [Frequency helpers](#frequency-helpers)
+  - [Signal processing (`scijo.signal`)](#signal-processing-scijosignal)
   - [Constants (`scijo.constants`)](#constants-scijoconstants)
     - [Named constants vs. the CODATA table](#named-constants-vs-the-codata-table)
     - [Temperature and optics helpers](#temperature-and-optics-helpers)
@@ -460,8 +461,9 @@ def main() raises:
 - both take the same arguments and `interp1d` just forwards to
 `LinearInterpolator[dtype](x, y, bounds_error, fill_value)`. Once built, the
 object is callable on either a `Scalar[dtype]` or an `NDArray[dtype]`;
-`x` must be strictly increasing and have the same length as `y`, checked at
-construction time.
+both sample arrays must be 1-D and have the same length. The coordinates
+in `x` must be finite and strictly increasing. For regular grids, each
+coordinate axis must be a finite 1-D array and can increase or decrease.
 
 **Out-of-bounds behaviour is controlled by `bounds_error` and
 `fill_value`, and the two interact in a specific order:**
@@ -544,14 +546,10 @@ calling it many times avoids repeating the input validation on every call.
 
 ## FFT (`scijo.fft`)
 
-`scijo.fft` implements the Cooley-Tukey radix-2 decimation-in-time FFT.
-**Every transformed axis must have a length that is a power of two**
-(`rfft` and `irfft` zero-pad to the next power of two automatically; `fft`,
-`ifft`, `fftn`, `ifftn`, `fft2`, and `ifft2` do not - they raise if a
-transformed axis's length is not already a power of two). `fft`/`ifft` are
-1-D only; `fftn`/`ifftn`/`fft2`/`ifft2` transform an N-dimensional array
-over one or more axes by applying the 1-D transform to every line along
-each requested axis in turn.
+SciJo uses the radix-2 FFT for power-of-two lengths and Bluestein’s
+algorithm for other positive lengths. Each transform preserves the
+requested length. The internal padding used by Bluestein’s algorithm
+does not change the frequency grid.
 
 ### `fft` and `ifft`
 
@@ -574,10 +572,8 @@ zero imaginary part before calling `fft` directly, which is what `rfft`
 does for you. `ifft` applies the `1/N` normalization internally, so
 `ifft(fft(x))` recovers `x` without any manual rescaling.
 
-**Length must already be a power of 2** for both - `fft`/`ifft` on a
-5-element array raises `Error`, it does not round up for you. `n <= 1` is
-accepted trivially and returns a copy of the input unchanged (there is
-nothing to transform).
+Use `fft` and `ifft` for 1-D arrays. For example, five complex samples
+produce five frequency bins.
 
 ### `fftn`, `ifftn`, `fft2`, and `ifft2`
 
@@ -605,13 +601,9 @@ def main() raises:
     var time = ifftn(freq)            # recovers arr, up to floating-point error
 ```
 
-`axes` defaults to every axis, transformed in the order given; negative
-axes count from the end, matching NumPy/SciPy. **Every transformed axis's
-length must be a power of 2** - the same constraint as `fft`/`ifft`, just
-checked per axis instead of once. `ifftn`/`ifft2` normalize once by the
-product of the transformed axes' lengths (rather than per axis), which is
-mathematically equivalent but does one division pass instead of `len(axes)`
-of them.
+By default, `fftn` and `ifftn` transform every axis. Negative axes count
+from the end. Each selected axis must have positive length. The inverse
+normalizes by the product of the transformed axis lengths.
 
 ### `rfft` and `irfft`
 
@@ -626,18 +618,21 @@ from scijo.fft import rfft, irfft
 from scijo.prelude import *
 
 def main() raises:
-    var x = nm.linspace[f64](0.0, 1.0, 6)   # length 6, not a power of 2
-    var freqs = rfft(x)                      # zero-padded to 8, returns 5 bins
-    var x_rec = irfft(freqs, 8)              # reconstructs the padded 8-length signal
+    var x = nm.linspace[f64](0.0, 1.0, 6)
+    var freqs = rfft(x)          # 4 bins
+    var x_rec = irfft(freqs, 6)  # 6 samples
 ```
 
-**Unlike `fft`, `rfft` accepts any length and zero-pads to the next power
-of two itself** - matching NumPy's zero-padding behaviour, but meaning the
-output corresponds to the *padded* length, not the original one, so
-`x_rec` above has 8 samples, not 6. `irfft`'s `n` argument names the
-desired output length; if omitted it defaults to `2 * (len(arr) - 1)`, and
-either way the result is rounded up to a power of two if it is not one
-already.
+For `m` bins, `irfft` defaults to an output length of `2 * (m - 1)`.
+Pass the original length explicitly for odd signals, including a single
+sample. The requested length must be positive. The inverse discards
+extra frequency bins and fills missing bins with zeros.
+
+`rfftn` and `rfft2` compress only the last selected axis. For example,
+`rfft2` maps a real array of shape `(3, 6)` to a complex array of shape
+`(3, 4)`. Use `irfft2(freqs, s=6)` to recover the original shape.
+The `s` argument of `irfftn` and `irfft2` specifies the length of that
+last selected axis.
 
 ### Frequency helpers
 
@@ -652,12 +647,22 @@ var restored = ifftshift(shifted)  # equals freqs again
 print(next_fast_len(100))          # 128 - smallest power of 2 >= 100
 ```
 
-`next_fast_len` reports the smallest power of two `>= n`, which for this
-implementation *is* the fast length - unlike SciPy's version, which also
-accepts other highly-composite sizes, SciJo's Cooley-Tukey implementation
-only ever runs efficiently at a power of two, so that is the only answer
-`next_fast_len` gives. `fftshift` and `ifftshift` are each other's inverse
-and both require 1-D input.
+`next_fast_len(n)` returns the smallest power of two at least as large
+as `n`. It raises an error for nonpositive inputs or if the result would
+overflow `Int`. Both frequency helpers require nonzero sample spacing.
+`fftshift` and `ifftshift` are inverse operations on 1-D arrays.
+
+---
+
+## Signal processing (`scijo.signal`)
+
+Use `detrend(data)` to subtract a least-squares line from a nonempty
+1-D floating-point array. A single finite sample gives a single zero
+residual. Use `type="constant"` to subtract the mean instead.
+
+The module also exports `convolve`, `correlate`, `fftconvolve`,
+`find_peaks`, `butter`, `lfilter`, and `filtfilt`. See the
+[signal examples](../examples/signal_examples.mojo) for sample calls.
 
 ---
 
@@ -714,12 +719,10 @@ def main() raises:
     var frequency  = nulambda(500e-9)   # c / wavelength
 ```
 
-`convert_temperature` takes the two scales as compile-time string
-parameters (`"Celsius"`, `"Fahrenheit"`, `"Kelvin"`) rather than runtime
-arguments - an unsupported scale name raises `Error` listing the three
-valid ones. `lambdanu` and `nulambda` are literally the same formula,
-`c / x`, offered under both names because the physics reads either
-direction depending on which quantity you have in hand.
+`convert_temperature` accepts the compile-time scale names `"Celsius"`,
+`"Fahrenheit"` and `"Kelvin"`. Matching valid scales return the input
+unchanged. Unknown scales raise `Error` even when the names match.
+`lambdanu` and `nulambda` both compute `c / x`.
 
 ---
 
@@ -780,8 +783,8 @@ sweeps until the off-diagonal norm falls below `tol` (not a fixed sweep
 count), so it keeps working on matrices that need more than the usual
 handful of sweeps. `lower` selects which triangle of `A` is read; the
 matrix is treated as symmetric regardless of what the other triangle
-holds. The general (non-symmetric) eigenvalue problem, where eigenvalues
-may be complex, is not yet available.
+holds. Use `eig` or `eigvals` for general real matrices whose eigenvalues
+may be complex.
 
 `svd`/`svdvals` use one-sided Jacobi column orthogonalization, which
 works directly on `A` (`m >= n`, or transposed when `m < n`) rather than
@@ -815,11 +818,9 @@ def main() raises:
 `solve` and `solve_triangular` both accept a 1-D `b` (shape `(m,)`) and
 return a 1-D result, even though the underlying NuMojo `solve` only takes a
 matrix right-hand side - the 1-D case is reshaped to a column and flattened
-back on the way out. `solve_triangular` does not go through LU
-decomposition at all: pass it a matrix that is only known to be
-triangular (e.g. `R` from a QR decomposition) and it runs forward or back
-substitution directly, which is both cheaper and correct in cases where
-`solve` would be wasteful.
+back on the way out. `solve_triangular` also accepts `b` of shape
+`(m, k)` for multiple right-hand sides. It rejects incompatible shapes
+and zero diagonal entries before forward or backward substitution.
 
 `pinv` is computed from the SVD as `V @ diag(1/s) @ U.T`, with singular
 values at or below `rcond` times the largest treated as zero, so it
@@ -1254,9 +1255,12 @@ shared asymptotic expansion for large `|x|`, where the series either
 converges too slowly (`J`, `Y`, `I`) or loses precision to cancellation
 (`K`).
 
-General-order Bessel functions (`bessel_jn`/`yn`/`in`/`kn`), polygamma,
-Airy functions, and Legendre polynomials are not yet in `scijo.special` -
-see the [Appendix](#appendix-what-is-not-here-yet).
+For integer orders, use `bessel_jn`, `bessel_yn`, `bessel_in`, and
+`bessel_kn`. The module also exports `airy_ai`, `airy_bi`, and `legendre`.
+
+`polygamma(m, x)` evaluates the order-`m` derivative of the digamma
+function. Order zero delegates to `digamma`. Negative orders, and
+nonpositive inputs at positive orders, return NaN.
 
 ---
 
@@ -1328,30 +1332,9 @@ written to take and return NuMojo's own types.
 
 ## Appendix: what is not here yet
 
-This manual documents what exists. The README's roadmap tracks what does
-not; as of this writing, the notable gaps are:
+The [README](../README.md) tracks the roadmap. Current limitations include
 
-- **Optimization**: `scijo.optimize.minimize` covers multi-dimensional
-  minimization with Nelder-Mead, BFGS, and CG; there is no overload of
-  BFGS/CG accepting an analytic gradient yet (finite differences only).
-- **Differentiation**: higher-order Jacobians (e.g. a third-order tensor
-  of second derivatives of a vector-valued function's Jacobian itself).
-- **Linear algebra**: the general (non-symmetric) eigenvalue problem,
-  where eigenvalues may be complex (`eig`/`eigvals`), and a
-  rank-deficient `lstsq`. Everything else in `scijo.linalg` - LU, QR,
-  Cholesky, `eigh`/`eigvalsh`, `svd`/`svdvals`, `matrix_rank`, `cond`,
-  `solve`, `solve_triangular`, `inv`, `pinv`, and norms - is implemented.
-- **Signal processing and sparse matrices** are listed as future
-  directions but have no code in the repository yet.
-- **Special functions**: `scijo.special` covers gamma/error/beta,
-  digamma, the regularized incomplete gamma/beta functions, and order-0/1
-  Bessel functions - all generic over `NumericComparable`, so each also
-  works on a `Dual` for an exact derivative (e.g. `digamma`'s derivative,
-  the trigamma function, falls out automatically with no hand-written
-  formula). General-order Bessel functions, polygamma, Airy functions,
-  Legendre polynomials, and complex-valued special functions are not yet
-  implemented.
-
-None of these are silently half-implemented - a 2-D array handed to `fft`,
-or a bracket-based multi-dimensional call to `root_scalar`, simply does not
-compile or raises, rather than producing a plausible-looking wrong answer.
+- Analytic gradients for the BFGS and CG minimizers.
+- Higher-order Jacobians.
+- Rank-deficient least squares with `lstsq`.
+- Sparse matrices and complex-valued special functions.
