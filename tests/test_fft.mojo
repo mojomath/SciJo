@@ -649,5 +649,38 @@ def test_next_fast_len() raises:
     assert_equal(next_fast_len(1000), 1024)
 
 
+def test_empty_transforms_require_positive_length() raises:
+    var spectrum = ComplexNDArray[nm.cf64](NDArrayShape(0))
+    with assert_raises():
+        _ = fft(spectrum)
+    with assert_raises():
+        _ = ifft(spectrum)
+    with assert_raises():
+        _ = rfft(nm.NDArray[nm.f64](NDArrayShape(0)))
+    with assert_raises():
+        _ = irfft[nm.f64](spectrum)
+    var padded = irfft[nm.f64](spectrum, n=5)
+    assert_equal(padded.size, 5)
+    for i in range(5):
+        assert_true(padded.item(i) == 0)
+
+
+def test_frequency_helpers_float32_nonunit_spacing() raises:
+    for n in [5, 6]:
+        var full = fftfreq[nm.f32](n, d=Float32(2))
+        var half = rfftfreq[nm.f32](n, d=Float32(2))
+        assert_equal(full.size, n)
+        assert_equal(half.size, n // 2 + 1)
+        for i in range(n):
+            var k = i if i <= (n - 1) // 2 else i - n
+            assert_almost_equal(
+                Float64(full.item(i)), Float64(k) / Float64(2 * n), atol=1e-7
+            )
+        for i in range(half.size):
+            assert_almost_equal(
+                Float64(half.item(i)), Float64(i) / Float64(2 * n), atol=1e-7
+            )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

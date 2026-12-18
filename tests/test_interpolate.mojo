@@ -13,6 +13,7 @@ from std.python import (
 from std.testing import (
     assert_almost_equal,
     assert_true,
+    assert_raises,
     TestSuite,
 )
 from std.utils.numerics import nan
@@ -1271,6 +1272,54 @@ def test_regular_grid_interpolator_nearest() raises:
     assert_almost_equal(
         result, 10.0, atol=1e-10, msg="Nearest should snap to (1, 0) = 10"
     )
+
+
+def test_interp1d_nan_queries() raises:
+    var x = nm.fromstring[nm.f64]("[0.0, 1.0]")
+    var y = nm.fromstring[nm.f64]("[1.0, 3.0]")
+    var linear = interp1d(x, y)
+    assert_true(isnan(linear(nan[nm.f64]())))
+    var xi = nm.fromstring[nm.f64]("[0.5, 0.0]")
+    xi.store(1, val=nan[nm.f64]())
+    var filled = interp1d(x, y, bounds_error=False, fill_value=-1.0)
+    var result = filled(xi)
+    assert_almost_equal(result.item(0), 2.0)
+    assert_true(isnan(result.item(1)))
+
+
+def test_regular_grid_nan_queries() raises:
+    """NaN overrides fill and extrapolation, including on singleton axes."""
+    var x = nm.fromstring[nm.f64]("[1.0]")
+    var y = nm.fromstring[nm.f64]("[0.0, 2.0]")
+    var values = nm.fromstring[nm.f64]("[[2.0, 4.0]]")
+    var points: List[nm.NDArray[nm.f64]] = [x^, y^]
+    var xi = nm.fromstring[nm.f64]("[[1, 0], [1, 0], [1, 2], [5, 0], [1, 4]]")
+    xi.store(1, 1, val=nan[nm.f64]())
+    xi.store(2, 0, val=nan[nm.f64]())
+    xi.store(3, 1, val=nan[nm.f64]())
+    var methods: List[String] = ["linear", "nearest"]
+    for method in methods:
+        var strict = RegularGridInterpolator[nm.f64](points, values, method)
+        var pt: List[Float64] = [Float64(1.0), nan[nm.f64]()]
+        with assert_raises():
+            _ = strict(pt)
+        with assert_raises():
+            _ = strict(xi)
+
+        var filled = interpn[nm.f64](
+            points, values, xi, method, bounds_error=False, fill_value=-1.0
+        )
+        var extrapolated = interpn[nm.f64](
+            points, values, xi, method, bounds_error=False, fill_value=None
+        )
+        assert_almost_equal(filled.item(0), 2.0)
+        for i in range(1, 4):
+            assert_true(isnan(filled.item(i)))
+            assert_true(isnan(extrapolated.item(i)))
+        assert_almost_equal(filled.item(4), -1.0)
+        assert_almost_equal(
+            extrapolated.item(4), 6.0 if method == "linear" else 4.0
+        )
 
 
 def test_regular_grid_interpolator_bounds_error() raises:

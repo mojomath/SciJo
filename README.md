@@ -133,7 +133,7 @@ derivative:
 
 ### Special Functions (`scijo.special`)
 Gamma, error, beta, digamma, regularized incomplete gamma/beta, and the
-order-0/1 Bessel functions - each written once, generically over
+Bessel functions of nonnegative integer order, each written generically over
 `scijo.types.NumericComparable`, so calling it on a `Dual` instead of a
 plain `Scalar` gives an exact derivative for free:
 - **`gamma`** / **`lngamma`**: the gamma function and its log, via the Lanczos approximation
@@ -144,6 +144,7 @@ plain `Scalar` gives an exact derivative for free:
 - **`beta_inc`**: the regularized incomplete beta function, `I_x(a, b)`
 - **`bessel_j0`** / **`bessel_j1`** / **`bessel_y0`** / **`bessel_y1`**: order-0/1 Bessel functions of the first and second kind
 - **`bessel_i0`** / **`bessel_i1`** / **`bessel_k0`** / **`bessel_k1`**: order-0/1 modified Bessel functions
+- **`bessel_jn`** / **`bessel_yn`** / **`bessel_in`** / **`bessel_kn`** and **`legendre`**: negative orders or degrees return NaN
 
 ### Signal Processing (`scijo.signal`)
 Basic 1-D signal-processing tools:

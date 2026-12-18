@@ -251,6 +251,33 @@ def test_bessel_asymptotic_branch_matches_oracle() raises:
     )
 
 
+def test_negative_recurrence_orders() raises:
+    """Invalid orders must be rejected before zero shortcuts and recurrences."""
+    var min_int = ~Int(~UInt(0) >> 1)
+    for n in [min_int, -2, -1]:
+        assert_true(isnan(legendre(n, Float32(0.5))))
+        assert_true(isnan(bessel_jn(n, Float64(0.0))))
+        assert_true(isnan(bessel_in(n, Float32(0.0))))
+        assert_true(isnan(bessel_yn(n, Float64(1.0))))
+        assert_true(isnan(bessel_kn(n, Float32(1.0))))
+
+    var x = variable(0.5)
+    assert_true(isnan(legendre(-1, x).value.v[0]))
+    assert_true(isnan(bessel_jn(-1, x).value.v[0]))
+    assert_true(isnan(bessel_in(-1, x).value.v[0]))
+    assert_true(isnan(bessel_yn(-1, x).value.v[0]))
+    assert_true(isnan(bessel_kn(-1, x).value.v[0]))
+
+
+def test_zero_recurrence_orders() raises:
+    var x = Float64(0.5)
+    assert_almost_equal(legendre(0, x), 1.0)
+    assert_almost_equal(bessel_jn(0, x), bessel_j0(x))
+    assert_almost_equal(bessel_in(0, x), bessel_i0(x))
+    assert_almost_equal(bessel_yn(0, x), bessel_y0(x))
+    assert_almost_equal(bessel_kn(0, x), bessel_k0(x))
+
+
 def test_bessel_n_matches_oracle_and_order01() raises:
     """General-order Bessel functions, checked against scipy at both a
     Miller's-algorithm point (`J_n`/`I_n` with `n > x`) and a direct

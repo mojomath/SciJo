@@ -6,6 +6,14 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- Regular-grid interpolation raises for NaN query coordinates by default.
+  With `bounds_error=False`, affected rows return NaN even in nearest mode.
+- `fftfreq` and `rfftfreq` reject integer dtypes at compile time.
+  `fft` and `ifft` reject empty inputs. With explicit positive output length,
+  `irfftn` zero-fills an empty final spectrum axis.
+- Negative Legendre degrees and negative integer Bessel orders return NaN.
+- `find_peaks` now prioritizes the rightmost equal-height peak when enforcing
+  the minimum distance.
 - Jacobi eigenvalue and SVD routines raise on invalid settings, nonfinite
   input or failure to converge. Float32 SVD defaults to `tol=1e-6`.
 - Matrix routines validate shapes and cutoffs and handle empty spaces.

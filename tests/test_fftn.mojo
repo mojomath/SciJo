@@ -8,6 +8,7 @@ from std.python import (
 from std.testing import (
     assert_almost_equal,
     assert_true,
+    assert_raises,
     TestSuite,
 )
 
@@ -254,6 +255,18 @@ def test_fftn_invalid_axis_raises() raises:
         caught_error = True
     assert_true(caught_error, "Should raise error for out-of-bounds axis")
     print("fftn out-of-bounds axis raises - PASSED")
+
+
+def test_fftn_empty_transformed_axis() raises:
+    var arr = ComplexNDArray[nm.cf64](NDArrayShape(2, 0))
+    with assert_raises():
+        _ = fftn(arr)
+    with assert_raises():
+        _ = ifftn(arr)
+    # An empty batch axis is allowed when each transform has positive length.
+    var axes: List[Int] = [0]
+    var batch = fftn(arr, axes=axes^)
+    assert_true(batch.shape[0] == 2 and batch.shape[1] == 0)
 
 
 def main() raises:

@@ -12,6 +12,7 @@ from std.python import (
 from std.testing import (
     assert_almost_equal,
     assert_true,
+    assert_raises,
     TestSuite,
 )
 
@@ -19,6 +20,7 @@ from std.testing import (
 # External
 # ===----------------------------------------------------------------------=== #
 import numojo as nm
+from numojo.core.complex import ComplexNDArray
 from numojo.core.layout import NDArrayShape
 
 # ===----------------------------------------------------------------------=== #
@@ -263,6 +265,22 @@ def test_rfftn_empty_axes_raises() raises:
     except:
         raised = True
     assert_true(raised, msg="empty axes should raise")
+
+
+def test_irfftn_empty_final_axis_with_explicit_length() raises:
+    var spectrum = ComplexNDArray[nm.cf64](NDArrayShape(2, 0))
+    with assert_raises():
+        _ = rfftn(nm.NDArray[nm.f64](NDArrayShape(2, 0)))
+    with assert_raises():
+        _ = irfftn[nm.f64](spectrum)
+    var padded = irfftn[nm.f64](spectrum, s=4)
+    assert_true(padded.shape[0] == 2 and padded.shape[1] == 4)
+    for i in range(padded.size):
+        assert_true(padded.unsafe_load(i) == 0)
+    # The explicit length applies only to the final axis.
+    var empty_first = ComplexNDArray[nm.cf64](NDArrayShape(0, 3))
+    with assert_raises():
+        _ = irfftn[nm.f64](empty_first, s=4)
 
 
 def main() raises:

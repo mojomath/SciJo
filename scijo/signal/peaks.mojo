@@ -96,8 +96,8 @@ def find_peaks[
       neighbors is `>= threshold` (`min(x[peak]-x[peak-1],
       x[peak]-x[peak+1])`).
     - `distance`: greedily keep peaks by descending height, discarding
-      any remaining peak within `distance` samples of one already kept -
-      SciPy's own algorithm, not a cruder approximation.
+      peaks fewer than `distance` samples from a retained peak. Equal
+      heights are processed from right to left.
     - `prominence`: keep peaks with topographic prominence `>=
       prominence` (see `_peak_prominence`).
 
@@ -190,7 +190,8 @@ def find_peaks[
             var key = order[a]
             var key_h = heights[key]
             var b = a - 1
-            while b >= 0 and heights[order[b]] < key_h:
+            # Insert later peaks before earlier peaks of equal height.
+            while b >= 0 and heights[order[b]] <= key_h:
                 order[b + 1] = order[b]
                 b -= 1
             order[b + 1] = key

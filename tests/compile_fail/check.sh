@@ -30,3 +30,5 @@ check_diagnostic tests/compile_fail/invalid_minimize_scalar_method.mojo "Unsuppo
 check_diagnostic tests/compile_fail/positional_derivative_tolerance.mojo "candidate not viable: unexpected argument"
 check_diagnostic tests/compile_fail/positional_fixed_quad_order.mojo "candidate not viable: unexpected argument"
 check_diagnostic tests/compile_fail/positional_root_scalar_tolerance.mojo "candidate not viable: unexpected argument"
+check_diagnostic tests/compile_fail/integer_fftfreq.mojo "SciJo [fftfreq]: dtype must be floating-point"
+check_diagnostic tests/compile_fail/integer_rfftfreq.mojo "SciJo [rfftfreq]: dtype must be floating-point"

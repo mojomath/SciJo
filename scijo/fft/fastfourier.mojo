@@ -76,7 +76,7 @@ def fft[
         shape and dtype.
 
     Raises:
-        Error: If the input array is not 1-dimensional.
+        Error: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo
@@ -92,7 +92,9 @@ def fft[
         raise Error("SciJo [fft]: FFT currently only supports 1D arrays")
 
     var n: Int = arr.shape[0]
-    if n <= 1:
+    if n == 0:
+        raise Error("SciJo [fft]: input must be non-empty")
+    if n == 1:
         return ComplexNDArray[cdtype](re=arr._re.copy(), im=arr._im.copy())
 
     if _is_pow2(n):
@@ -334,6 +336,7 @@ def irfft[
     produced by ``rfft``. The output length is ``2 * (M - 1)`` where ``M`` is
     the number of input bins, unless ``n`` is specified explicitly.
     Extra bins are discarded and missing bins are treated as zero.
+    An empty spectrum requires explicit positive `n` and gives all zeros.
 
     Parameters:
         dtype: The floating-point element type of the output array.
@@ -418,13 +421,15 @@ def _ifft_unnormalized[
         ComplexNDArray containing the unnormalized inverse FFT of the input array.
 
     Raises:
-        Error: If the input array is not 1-dimensional.
+        Error: If the input array is not 1-dimensional or is empty.
     """
     if arr.ndim != 1:
-        raise Error("SciJo [fft]: FFT currently only supports 1D arrays")
+        raise Error("SciJo [ifft]: IFFT currently only supports 1D arrays")
 
     var n: Int = arr.shape[0]
-    if n <= 1:
+    if n == 0:
+        raise Error("SciJo [ifft]: input must be non-empty")
+    if n == 1:
         return ComplexNDArray[cdtype](re=arr._re.copy(), im=arr._im.copy())
 
     if _is_pow2(n):
@@ -509,7 +514,7 @@ def ifft[
         shape and dtype.
 
     Raises:
-        Error: If the input array is not 1-dimensional.
+        Error: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo
@@ -522,8 +527,8 @@ def ifft[
         var time = ifft(freq)
         ```
     """
-    var n: Int = arr.shape[0]
     var result = _ifft_unnormalized[cdtype](arr)
+    var n: Int = arr.shape[0]
 
     var inv_n = CScalar[cdtype](1.0, 1.0) / CScalar[cdtype](
         Scalar[cdtype.dtype](n), Scalar[cdtype.dtype](n)

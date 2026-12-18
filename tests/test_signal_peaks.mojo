@@ -73,6 +73,14 @@ def test_find_peaks_distance() raises:
     _assert_peaks_equal(d3.peaks, expected_d3)
 
 
+def test_find_peaks_distance_equal_heights() raises:
+    var x = nm.fromstring[sj.f64]("[0, 1, 0, 1, 0, 1, 0, 1, 0]")
+    var tied = find_peaks(x, distance=3)
+    _assert_peaks_equal(tied.peaks, [3, 7])
+    var exact = find_peaks(x, distance=2)
+    _assert_peaks_equal(exact.peaks, [1, 3, 5, 7])
+
+
 def test_find_peaks_distance_invalid_raises() raises:
     var x = nm.fromstring[sj.f64]("[0.0, 1.0, 0.0]")
     var raised = False
