@@ -40,6 +40,7 @@ from numojo.routines.linalg.solving import (
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.linalg.svd import svd as _svd
+from ._validation import _validate_rcond
 
 
 def solve[
@@ -101,13 +102,18 @@ def pinv[
     Args:
         A: Matrix of shape `(m, n)`.
         rcond: Relative threshold (as a fraction of the largest singular
-            value) below which a singular value is treated as zero.
+            value). Must be finite and nonnegative.
 
     Returns:
         The pseudo-inverse of `A`, of shape `(n, m)`.
     """
+    if A.ndim != 2:
+        raise Error("SciJo [pinv]: expected a 2-D matrix")
+    _validate_rcond("pinv", rcond)
     var m = A.shape[0]
     var n = A.shape[1]
+    if m == 0 or n == 0:
+        return zeros[dtype](Shape(n, m))
     var result = _svd[dtype](A)
     var U = result[0].copy()
     var s = result[1].copy()

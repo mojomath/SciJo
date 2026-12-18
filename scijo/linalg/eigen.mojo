@@ -31,7 +31,7 @@ shrinking deflated submatrix, neither of which is needed for correctness.
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import sqrt
+from std.math import isfinite, sqrt
 
 # ===----------------------------------------------------------------------=== #
 # External
@@ -46,6 +46,8 @@ from numojo.core.error import NumojoError
 from numojo.core.layout import NDArrayShape
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
+
+from ._jacobi import _hypot
 
 
 def eigh[
@@ -72,14 +74,16 @@ def eigh[
         A: Symmetric matrix of shape `(n, n)`.
         lower: If `True` (default), read `A`'s lower triangle. If `False`,
             read its upper triangle.
-        tol: Convergence tolerance on the off-diagonal norm.
-        maxsweeps: Maximum number of full Jacobi sweeps.
+        tol: Finite positive tolerance on the upper off-diagonal norm.
+        maxsweeps: Positive maximum number of full Jacobi sweeps.
 
     Returns:
         A tuple `(w, v)`: eigenvalues ascending, eigenvectors as columns.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional or not square.
+        Error: If the shape or settings are invalid, an entry read from
+            the matrix is nonfinite, or Jacobi fails to converge within
+            the sweep budget.
     """
     if A.ndim != 2:
         raise Error(
@@ -98,18 +102,27 @@ def eigh[
             )
         )
 
+    if maxsweeps <= 0:
+        raise Error("SciJo [eigh]: maxsweeps must be positive")
+    if not isfinite(tol) or tol <= 0:
+        raise Error("SciJo [eigh]: tol must be finite and positive")
+
     var n = A.shape[0]
     var work = zeros[dtype](Shape(n, n))
     if lower:
         for i in range(n):
             for j in range(i + 1):
                 var value = A.item(i, j)
+                if not isfinite(value):
+                    raise Error("SciJo [eigh]: matrix entries must be finite")
                 work.store(i * n + j, val=value)
                 work.store(j * n + i, val=value)
     else:
         for i in range(n):
             for j in range(i, n):
                 var value = A.item(i, j)
+                if not isfinite(value):
+                    raise Error("SciJo [eigh]: matrix entries must be finite")
                 work.store(i * n + j, val=value)
                 work.store(j * n + i, val=value)
 
@@ -117,32 +130,38 @@ def eigh[
     for i in range(n):
         vectors.store(i * n + i, val=Scalar[dtype](1.0))
 
-    for _ in range(maxsweeps):
-        var off_norm_sq: Scalar[dtype] = 0.0
+    var sweeps = 0
+    while True:
+        var off_norm: Scalar[dtype] = 0.0
         for p in range(n - 1):
             for q in range(p + 1, n):
-                var apq = work.load(p * n + q)
-                off_norm_sq += apq * apq
-        if off_norm_sq <= tol * tol:
+                off_norm = _hypot[dtype](off_norm, work.load(p * n + q))
+        if off_norm <= tol:
             break
+        if sweeps == maxsweeps:
+            raise Error(
+                "SciJo [eigh]: Jacobi failed to converge within maxsweeps"
+            )
+        sweeps += 1
 
         for p in range(n - 1):
             for q in range(p + 1, n):
                 var apq = work.load(p * n + q)
-                if abs(apq) <= Scalar[dtype](1e-300):
+                if apq == 0:
                     continue
                 var app = work.load(p * n + p)
                 var aqq = work.load(q * n + q)
-                var theta = (aqq - app) / (Scalar[dtype](2.0) * apq)
-                var t: Scalar[dtype]
-                if theta >= 0:
-                    t = Scalar[dtype](1.0) / (
-                        theta + sqrt(Scalar[dtype](1.0) + theta * theta)
+                var half_gap = (aqq - app) * Scalar[dtype](0.5)
+                if not isfinite(half_gap):
+                    half_gap = aqq * Scalar[dtype](0.5) - app * Scalar[dtype](
+                        0.5
                     )
-                else:
-                    t = Scalar[dtype](-1.0) / (
-                        -theta + sqrt(Scalar[dtype](1.0) + theta * theta)
-                    )
+                var scale = max(abs(half_gap), abs(apq))
+                var gap = half_gap / scale
+                var pivot = apq / scale
+                var t = pivot / (abs(gap) + _hypot[dtype](gap, pivot))
+                if gap < 0:
+                    t = -t
                 var c = Scalar[dtype](1.0) / sqrt(Scalar[dtype](1.0) + t * t)
                 var s = t * c
 
@@ -156,6 +175,10 @@ def eigh[
                     var aqk = work.load(q * n + k)
                     work.store(p * n + k, val=c * apk - s * aqk)
                     work.store(q * n + k, val=s * apk + c * aqk)
+                if isfinite(t) and t != 0:
+                    # The Jacobi rotation annihilates the pivot analytically.
+                    work.store(p * n + q, val=Scalar[dtype](0))
+                    work.store(q * n + p, val=Scalar[dtype](0))
                 for k in range(n):
                     var vkp = vectors.load(k * n + p)
                     var vkq = vectors.load(k * n + q)
@@ -223,8 +246,8 @@ def eigvalsh[
     Args:
         A: Symmetric matrix of shape `(n, n)`.
         lower: If `True` (default), read `A`'s lower triangle.
-        tol: Convergence tolerance on the off-diagonal norm.
-        maxsweeps: Maximum number of full Jacobi sweeps.
+        tol: Finite positive tolerance on the upper off-diagonal norm.
+        maxsweeps: Positive maximum number of full Jacobi sweeps.
 
     Returns:
         Eigenvalues, ascending.
