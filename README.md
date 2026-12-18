@@ -161,7 +161,7 @@ Basic 1-D signal-processing tools:
 
 | SciJo  | Mojo      | NuMojo  |
 |--------|-----------|---------|
-| Development | `1.3.0.dev2026120805` | [nightly_package_pins](https://github.com/shivasankarka/NuMojo/tree/nightly_package_pins) |
+| Development | `1.3.0` | [mojo_1_3_0](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0) |
 | v0.4.0 | `>=1.2.0` | v0.12.0 |
 | v0.3.0 | `>=1.1.0` | v0.11.0 |
 
@@ -212,10 +212,16 @@ pixi install
 SciJo v0.4.0 requires Mojo 1.2 and NuMojo 0.12.
 
 ### Method 3: Build from Source
+
+The development checkout uses stable Mojo 1.3.0 and MAX Core 26.8.0.
+Pixi temporarily pulls NuMojo from the `mojo_1_3_0` branch of the fork
+linked above. Use the committed lockfile to reproduce the tested revision.
+
 ```bash
 # Clone and build
 git clone https://github.com/mojomath/SciJo.git
 cd SciJo
+pixi install --locked
 pixi run --environment default package   # mojo precompile scijo && cp scijo.mojoc tests/
 
 # Point your program at the precompiled package

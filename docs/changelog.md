@@ -6,6 +6,8 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- Development builds use stable Mojo 1.3.0 and MAX Core 26.8.0. NuMojo
+  temporarily comes from the [mojo_1_3_0 branch](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0).
 - QNG reports unmet tolerance with `ier=7`. Code 1 now describes an
   adaptive subdivision limit. Invalid quadrature selectors fail at compile
   time. `minimize` rejects bounds for methods other than Powell and L-BFGS-B.

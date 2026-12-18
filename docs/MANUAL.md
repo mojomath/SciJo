@@ -65,12 +65,12 @@ not an enumeration of every signature.
 ## Getting started
 
 SciJo is built on [NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)
-and targets Mojo `1.3.0.dev2026120805` during development. Pixi installs the
-[NuMojo development fork](https://github.com/shivasankarka/NuMojo/tree/nightly_package_pins)
+and uses stable Mojo `1.3.0` with MAX Core `26.8.0`. For now, Pixi installs the
+[`mojo_1_3_0` branch of the NuMojo fork](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0)
 at the revision recorded in the lockfile.
 
 ```bash
-pixi install
+pixi install --locked
 pixi run --environment default package     # mojo precompile scijo && cp scijo.mojoc tests/
 ```
 
