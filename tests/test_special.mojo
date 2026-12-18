@@ -3,7 +3,7 @@
 # ===----------------------------------------------------------------------=== #
 from std.math import exp, isnan, log, pi, sqrt
 from std.testing import assert_almost_equal, assert_true, TestSuite
-from std.utils.numerics import nan
+from std.utils.numerics import inf, nan, neg_inf
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -55,6 +55,19 @@ def test_gamma_matches_oracle_and_factorial() raises:
     assert_almost_equal(gamma(Scalar[f64](0.5)), sqrt(pi), msg="gamma(0.5)")
 
 
+def test_gamma_reflection_poles() raises:
+    assert_true(gamma(Float64(0.0)) == inf[f64]())
+    assert_true(gamma(Float64(-0.0)) == neg_inf[f64]())
+    assert_true(isnan(gamma(Float64(-3.0))))
+    assert_true(isnan(gamma(Float32(-1.0))))
+    assert_true(lngamma(Float64(-3.0)) == inf[f64]())
+    assert_true(lngamma(Float32(0.0)) == inf[f32]())
+    assert_true(lngamma(Float32(-1.0)) == inf[f32]())
+    assert_almost_equal(gamma(Float64(-0.5)), -2.0 * sqrt(pi))
+    assert_true(isnan(gamma(variable(-2.0)).value.v[0]))
+    assert_true(lngamma(variable(-2.0)).value.v[0] == inf[f64]())
+
+
 def test_gamma_stays_finite_when_lanczos_power_overflows() raises:
     assert_almost_equal(gamma(Scalar[f64](150.0)) / 3.80892263763057e260, 1.0)
     assert_almost_equal(
@@ -70,7 +83,7 @@ def test_lngamma_matches_oracle_and_stays_finite() raises:
     assert_almost_equal(
         lngamma(Scalar[f64](171.0)),
         706.5730622457875,
-        msg="lngamma(171), where gamma(171) already overflows f64",
+        msg="lngamma(171), where gamma(171) is near overflow f64",
     )
 
 
@@ -150,6 +163,19 @@ def test_gamma_inc_matches_oracle_and_boundaries() raises:
         gamma_inc(Scalar[f64](1.0), Scalar[f64](2.0)),
         1.0 - exp(Scalar[f64](-2.0)),
         msg="gamma_inc(1, x) == 1 - exp(-x), the exponential CDF",
+    )
+
+
+def test_float32_incomplete_gamma_values() raises:
+    var a = Primal[f32](2.0)
+    var x = Primal[f32](4.0)
+    var expected_q = Float32(5.0) * exp(Float32(-4.0))
+    assert_almost_equal(gamma_incc(a, x).v[0], expected_q, atol=2e-6)
+    assert_almost_equal(gamma_inc(a, x).v[0], 1.0 - expected_q, atol=2e-6)
+    assert_almost_equal(
+        gamma_inc(Float32(2.0), Float32(1.0)),
+        1.0 - 2.0 * exp(Float32(-1.0)),
+        atol=2e-6,
     )
 
 
@@ -495,6 +521,33 @@ def test_dual_gamma_inc_derivative() raises:
         expected_deriv,
         msg="d/dx P(a, x) = x^(a-1)*exp(-x)/Gamma(a)",
     )
+
+
+def test_dual_incomplete_gamma_tail_derivative() raises:
+    var a = Dual[Primal[f32]].constant(2.0)
+    var x = Dual[Primal[f32]].variable(4.0)
+    var p = gamma_inc(a, x)
+    var q = gamma_incc(a, x)
+    var expected = 4.0 * exp(Float32(-4.0))
+    assert_almost_equal(p.deriv.v[0], expected, atol=2e-6)
+    assert_almost_equal(q.deriv.v[0], -expected, atol=2e-6)
+
+    var q64 = gamma_incc(Dual[Primal[f64]].constant(2.0), variable(4.0))
+    assert_almost_equal(q64.deriv.v[0], -4.0 * exp(-4.0), atol=1e-13)
+
+
+def test_dual_float32_beta_inc_value_and_derivative() raises:
+    var a = Dual[Primal[f32]].constant(2.0)
+    var b = Dual[Primal[f32]].constant(2.0)
+    var points: List[Float64] = [0.25, 0.75]
+    for x0 in points:
+        var x = Dual[Primal[f32]].variable(x0)
+        var result = beta_inc(a, b, x)
+        var xf = Float32(x0)
+        assert_almost_equal(
+            result.value.v[0], xf * xf * (3.0 - 2.0 * xf), atol=2e-6
+        )
+        assert_almost_equal(result.deriv.v[0], 6.0 * xf * (1.0 - xf), atol=3e-6)
 
 
 def test_dual_beta_inc_derivative() raises:

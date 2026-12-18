@@ -777,21 +777,27 @@ def main() raises:
     var c = cond(B)             # 2-norm condition number: smax / smin
 ```
 
-`eigh`/`eigvalsh` cover the symmetric (Hermitian, for real input) case,
-via the classic cyclic Jacobi eigenvalue algorithm: it iterates full
-sweeps until the off-diagonal norm falls below `tol` (not a fixed sweep
-count), so it keeps working on matrices that need more than the usual
-handful of sweeps. `lower` selects which triangle of `A` is read; the
-matrix is treated as symmetric regardless of what the other triangle
-holds. Use `eig` or `eigvals` for general real matrices whose eigenvalues
-may be complex.
+`eigh` and `eigvalsh` treat the input as real and symmetric. Only the
+triangle selected by `lower` is read. Jacobi sweeps stop when the norm
+of the entries above the diagonal is at most `tol` (default `1e-12`).
+Use `eig` or `eigvals` for general real matrices.
 
-`svd`/`svdvals` use one-sided Jacobi column orthogonalization, which
-works directly on `A` (`m >= n`, or transposed when `m < n`) rather than
-forming `A.T @ A` and calling an eigensolver on it - the latter squares
-the condition number and loses up to half the significant digits of the
-small singular values. `matrix_rank` and `cond` are both built on
-`svdvals`.
+`svd` and `svdvals` orthogonalize columns directly, transposing wide
+matrices first. This avoids squaring the condition number by forming
+`A.T @ A`. Here `tol` limits the absolute normalized dot product between
+nonzero columns. It defaults to `1e-6` for Float32 and `1e-12` otherwise.
+
+All four Jacobi routines require finite entries in the part of the matrix
+they read, a finite positive `tol` and a positive `maxsweeps`. They check
+convergence after the last allowed sweep and raise `Error` if it fails.
+
+`matrix_rank`, `pinv`, `orth` and `null_space` require a finite,
+nonnegative relative cutoff `rcond`. For an empty `(m, n)` matrix, rank
+is zero, the pseudoinverse has shape `(n, m)`, the column basis has shape
+`(m, 0)` and the null basis is the `n`-dimensional identity. `cond` raises
+on an empty matrix and returns positive infinity when the smallest
+singular value is zero. `toeplitz` requires nonempty one-dimensional
+inputs.
 
 ### Solving
 
@@ -1172,7 +1178,10 @@ branch ran.
   directly.
 - **`Complex[dtype, width]`** - `re + im*i`, with the usual complex
   arithmetic and transcendentals (`log`/`sqrt` use the principal branch,
-  the same convention as NumPy).
+  the same convention as NumPy). Division, logarithm and square root
+  scale extreme finite inputs to avoid overflow and underflow in
+  intermediate products. Signed imaginary zero selects the side of the
+  negative real axis.
 - **`Dual[Inner: Numeric]`** - forward-mode automatic differentiation:
   a `(value, derivative)` pair, both of type `Inner`. Arithmetic on a
   `Dual` applies the chain rule automatically (`(f*g)' = f'*g + f*g'`, and
@@ -1216,7 +1225,9 @@ def main() raises:
 
 - **`gamma(x)`** / **`lngamma(x)`** - `Gamma(x)` and `ln(|Gamma(x)|)`, via
   the Lanczos approximation for `x >= 0.5` and the reflection formula
-  `Gamma(x)*Gamma(1-x) = pi/sin(pi*x)` for `x < 0.5`.
+  `Gamma(x)*Gamma(1-x) = pi/sin(pi*x)` for `x < 0.5`. At signed zero,
+  `gamma` returns infinity with the same sign. At negative integers it
+  returns NaN. `lngamma` returns positive infinity at both kinds of pole.
 - **`erf(x)`** / **`erfc(x)`** - the error function and its complement
   (`erfc` computed directly, not by subtraction, so it stays accurate for
   large `x`), via a convergent power series for `|x| < 2` and a continued
@@ -1229,6 +1240,9 @@ def main() raises:
   would overflow. Domain: `a > 0`, `b > 0`.
 
 ### Incomplete gamma and beta functions
+
+The continued fractions use separate tolerances and denominator floors
+for Float32 and Float64. Dual inputs use the precision of the primal value.
 
 - **`gamma_inc(a, x)`** - the regularized *lower* incomplete gamma
   function, `P(a, x)`, and **`gamma_incc(a, x)`** - its complement

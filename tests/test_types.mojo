@@ -1,7 +1,7 @@
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import cos, exp, sin
+from std.math import copysign, cos, exp, log, sin, sqrt
 from std.testing import assert_almost_equal, assert_true, TestSuite
 
 # ===----------------------------------------------------------------------=== #
@@ -126,6 +126,67 @@ def test_complex_log_matches_exp() raises:
     var roundtrip = z.log().exp()
     assert_almost_equal(roundtrip.re, z.re, msg="exp(log(z)) re == z")
     assert_almost_equal(roundtrip.im, z.im, msg="exp(log(z)) im == z")
+
+
+def test_complex_division_extremes() raises:
+    var huge = Complex[f64](1.6e308, 1.6e308)
+    var tiny = Complex[f64](1e-310, -1e-310)
+    var large_quotient = huge / huge
+    var tiny_quotient = tiny / tiny
+    assert_almost_equal(large_quotient.re, 1.0)
+    assert_almost_equal(large_quotient.im, 0.0)
+    assert_almost_equal(tiny_quotient.re, 1.0)
+    assert_almost_equal(tiny_quotient.im, 0.0)
+
+    # Normalizing both components of the numerator by its largest one
+    # would erase the real component before it is divided by 0.5.
+    var mixed = Complex[f64](1e-310, 1e308) / Complex[f64](0.5, 0.0)
+    assert_true(mixed.re == 2e-310)
+
+
+def test_complex_log_and_sqrt_extreme_lanes() raises:
+    var z = Complex[f64, 4](
+        SIMD[f64, 4](1.6e308, 1e-310, -4.0, 1.0),
+        SIMD[f64, 4](1.6e308, 1e-310, -0.0, 1e-20),
+    )
+    var logarithm = z.log()
+    assert_almost_equal(
+        logarithm.re[0], log(Float64(1.6e308)) + 0.5 * log(Float64(2))
+    )
+    assert_almost_equal(
+        logarithm.re[1], log(Float64(1e-310)) + 0.5 * log(Float64(2))
+    )
+    assert_almost_equal(logarithm.im[2], -3.141592653589793)
+    assert_almost_equal(logarithm.re[3] / 5e-41, 1.0)
+
+    var quotient = z / z
+    assert_almost_equal(quotient.re[0], 1.0)
+    assert_almost_equal(quotient.re[1], 1.0)
+    assert_almost_equal(quotient.re[2], 1.0)
+    assert_almost_equal(quotient.re[3], 1.0)
+
+    var root = z.sqrt()
+    assert_almost_equal(root.re[0] / sqrt(Float64(1.6e308)), 1.09868411346781)
+    assert_almost_equal(root.im[1] / sqrt(Float64(1e-310)), 0.455089860562227)
+    assert_true(copysign(Float64(1), root.re[2]) == 1)
+    assert_almost_equal(root.im[2], -2.0)
+    assert_almost_equal(root.im[3] / 5e-21, 1.0)
+
+
+def test_complex_float32_extremes() raises:
+    var z = Complex[DType.float32, 2](
+        SIMD[DType.float32, 2](3e38, 1e-40),
+        SIMD[DType.float32, 2](-3e38, 1e-40),
+    )
+    var quotient = z / z
+    assert_almost_equal(Float64(quotient.re[0]), 1.0)
+    assert_almost_equal(Float64(quotient.re[1]), 1.0)
+    var root = z.sqrt()
+    assert_true(root.re[0] > 1e19 and root.re[0] < 2e19)
+    assert_true(root.im[1] > 4e-21 and root.im[1] < 5e-21)
+    var logarithm = z.log()
+    assert_true(logarithm.re[0] > 88 and logarithm.re[0] < 90)
+    assert_true(logarithm.re[1] > -93 and logarithm.re[1] < -91)
 
 
 # ===----------------------------------------------------------------------=== #

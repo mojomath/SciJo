@@ -6,6 +6,14 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Changed
+- Jacobi eigenvalue and SVD routines raise on invalid settings, nonfinite
+  input or failure to converge. Float32 SVD defaults to `tol=1e-6`.
+- Matrix routines validate shapes and cutoffs and handle empty spaces.
+  `cond` raises for empty inputs and returns infinity for a zero singular value.
+- `gamma` respects signed zero and returns NaN at negative integers.
+  Incomplete beta and gamma functions use precision-aware convergence tests.
+- Complex division, logarithm and square root handle extreme finite values
+  and preserve small components near the real axis.
 - Development builds use stable Mojo 1.3.0 and MAX Core 26.8.0. NuMojo
   temporarily comes from the [mojo_1_3_0 branch](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0).
 - QNG reports unmet tolerance with `ier=7`. Code 1 now describes an
