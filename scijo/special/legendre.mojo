@@ -6,16 +6,18 @@
 ==================================================
 `legendre(n, x) = P_n(x)`, the degree-`n` Legendre polynomial, via Bonnet's
 recurrence `(k+1)*P_{k+1}(x) = (2k+1)*x*P_k(x) - k*P_{k-1}(x)`, starting
-from `P_0 = 1`, `P_1 = x`. Forward recurrence is exact and stable for
-`P_n` at every `x` (no minimal/dominant-solution split like the Bessel
-functions need), so no series/asymptotic branch is needed. Domain:
-`n >= 0`; conventionally evaluated on `-1 <= x <= 1`, but the recurrence is
-just a polynomial and is exact for any `x`.
+from `P_0 = 1`, `P_1 = x`. The polynomial accepts real `x` and is
+conventionally evaluated on `-1 <= x <= 1`. Negative degrees return NaN.
 
 References
 ----------
 - Abramowitz & Stegun, "Handbook of Mathematical Functions", 8.5.3.
 """
+
+# ===----------------------------------------------------------------------=== #
+# Stdlib
+# ===----------------------------------------------------------------------=== #
+from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -41,7 +43,7 @@ def legendre[T: NumericComparable](n: Int, x: T) -> T:
         x: The point at which to evaluate `P_n`.
 
     Returns:
-        `P_n(x)`.
+        `P_n(x)`, or NaN if `n < 0`.
 
     Examples:
         ```mojo
@@ -51,6 +53,8 @@ def legendre[T: NumericComparable](n: Int, x: T) -> T:
         var y = legendre(2, Scalar[f64](0.5))  # (3*0.5^2 - 1)/2 == -0.125
         ```
     """
+    if n < 0:
+        return T.constant(nan[DType.float64]())
     if n == 0:
         return T.one()
     if n == 1:
@@ -80,6 +84,6 @@ def legendre[
         x: The point at which to evaluate `P_n`.
 
     Returns:
-        `P_n(x)`.
+        `P_n(x)`, or NaN if `n < 0`.
     """
     return legendre(n, Primal[dtype](x)).v[0]

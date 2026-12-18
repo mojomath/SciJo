@@ -35,10 +35,10 @@ def fftfreq[
     The returned array contains the frequency bin centres in cycles per unit
     of the sample spacing.
 
-    The bins are: ``[0, 1, ..., n//2-1, -n//2, ..., -1] / (d*n)``
+    The bins are ``[0, ..., (n-1)//2, -(n//2), ..., -1] / (d*n)``
 
     Parameters:
-        dtype: The floating-point data type. Defaults to DType.float64.
+        dtype: Floating-point output type, checked at compile time. Defaults to DType.float64.
 
     Args:
         n: Window length (number of samples).
@@ -60,6 +60,9 @@ def fftfreq[
         # [0.0, 0.25, 0.5, 0.75, -1.0, -0.75, -0.5, -0.25]
         ```
     """
+    comptime assert (
+        dtype.is_floating_point()
+    ), "SciJo [fftfreq]: dtype must be floating-point"
     if n <= 0:
         raise Error("SciJo [fftfreq]: n must be positive, got " + String(n))
     if d == 0:
@@ -97,7 +100,7 @@ def rfftfreq[
     The bins are: ``[0, 1, ..., n//2] / (d*n)``
 
     Parameters:
-        dtype: The floating-point data type. Defaults to DType.float64.
+        dtype: Floating-point output type, checked at compile time. Defaults to DType.float64.
 
     Args:
         n: Window length (number of samples in the *original* real signal).
@@ -117,6 +120,9 @@ def rfftfreq[
         # [0.0, 0.125, 0.25, 0.375, 0.5]
         ```
     """
+    comptime assert (
+        dtype.is_floating_point()
+    ), "SciJo [rfftfreq]: dtype must be floating-point"
     if n <= 0:
         raise Error("SciJo [rfftfreq]: n must be positive, got " + String(n))
     if d == 0:

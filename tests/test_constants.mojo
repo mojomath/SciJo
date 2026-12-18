@@ -1,9 +1,13 @@
 """Regression tests for the public constants helpers."""
 
+from std.math import isnan
+from std.utils.numerics import inf, nan, neg_inf
 from std.testing import assert_almost_equal, assert_equal, TestSuite
 from scijo.constants import (
     convert_temperature,
     get_constant_tuple,
+    lambdanu,
+    nulambda,
     precision,
     unit,
     value,
@@ -52,6 +56,20 @@ def test_constant_lookup() raises:
         assert_equal("unknown_constant" in String(err), True)
         return
     raise Error("Expected unknown constant to raise")
+
+
+def test_optics_signed_inputs() raises:
+    comptime f64 = DType.float64
+    assert_equal(lambdanu(-2.0), Float64(-149896229))
+    assert_equal(nulambda(-2.0), Float64(-149896229))
+    assert_equal(lambdanu(0.0), inf[f64]())
+    assert_equal(lambdanu(-0.0), neg_inf[f64]())
+    assert_equal(nulambda(0.0), inf[f64]())
+    assert_equal(nulambda(-0.0), neg_inf[f64]())
+    assert_equal(lambdanu(inf[f64]()), Float64(0))
+    assert_equal(nulambda(inf[f64]()), Float64(0))
+    assert_equal(isnan(lambdanu(nan[f64]())), True)
+    assert_equal(isnan(nulambda(nan[f64]())), True)
 
 
 def main() raises:

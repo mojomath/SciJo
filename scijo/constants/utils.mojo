@@ -219,7 +219,8 @@ def lambdanu(frequency: Scalar[f64]) -> Scalar[f64]:
         frequency: The frequency of the wave in Hz.
 
     Returns:
-        The wavelength in meters.
+        The wavelength in meters. Negative frequencies retain their sign,
+        and signed zero gives infinity of the same sign.
     """
     return c / frequency
 
@@ -232,6 +233,7 @@ def nulambda(wavelength: Scalar[f64]) -> Scalar[f64]:
         wavelength: The wavelength of the wave in meters.
 
     Returns:
-        The frequency in Hz.
+        The frequency in Hz. Negative wavelengths retain their sign,
+        and signed zero gives infinity of the same sign.
     """
     return c / wavelength

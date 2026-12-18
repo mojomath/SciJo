@@ -24,7 +24,7 @@ Examples
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import isfinite
+from std.math import isfinite, isnan
 from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
@@ -53,6 +53,7 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
     Stores the interpolation data (x, y) and provides a callable interface that
     can interpolate single values or arrays of values using binary search.
     Out-of-bounds behavior is controlled by `bounds_error` and `fill_value`.
+    NaN queries propagate NaN regardless of these settings.
 
     Parameters:
         dtype: The floating-point data type. Defaults to DType.float64.
@@ -1386,6 +1387,8 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
     Stores per-axis coordinate arrays and the grid of values sampled at
     their outer product, and provides a callable interface that linearly
     (or nearest-neighbor) interpolates at arbitrary points in N dimensions.
+    A query with any NaN coordinate raises when `bounds_error=True`.
+    Otherwise that query returns NaN even if a fill value was supplied.
 
     Parameters:
         dtype: The floating-point data type. Defaults to DType.float64.
@@ -1527,6 +1530,16 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
         if len(xi) != self.ndim:
             raise Error("xi must have length ndim")
 
+        # NaN takes precedence over a finite out-of-bounds coordinate
+        # on another axis, including when a singleton axis is constant.
+        for d in range(self.ndim):
+            if isnan(xi[d]):
+                if self.bounds_error:
+                    raise Error(
+                        "SciJo [RegularGridInterpolator]: NaN query coordinate"
+                    )
+                return xi[d]
+
         if not _rgi_in_bounds(self.points, xi, self.ndim):
             if self.bounds_error:
                 raise Error("Interpolation point is outside the grid domain")
@@ -1589,7 +1602,8 @@ def interpn[
     Example: yq = interpn(points, values, xi, method="linear")
 
     A one-shot functional interface, equivalent to constructing a
-    `RegularGridInterpolator` and calling it on `xi`.
+    `RegularGridInterpolator` and calling it on `xi`. A NaN query coordinate
+    raises when `bounds_error=True` and otherwise gives NaN for that point.
 
     Parameters:
         dtype: The floating-point data type.

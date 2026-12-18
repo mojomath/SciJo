@@ -8,6 +8,7 @@ Integer-order Bessel functions built from `scijo.special.bessel`'s order-0
 and order-1 functions via the three-term recurrences all four families
 share: `F_{n+1}(x) = (2n/x)*F_n(x) -/+ F_{n-1}(x)` (`-` for `J`/`Y`, `+` for
 `I`/`K`). Domain: `n >= 0`; `Y`/`K` additionally need `x > 0`.
+Negative orders return NaN in all four families.
 
 `Y_n`/`K_n` recur upward from `Y0,Y1`/`K0,K1` directly - stable, because
 `Y`/`K` are each family's *dominant* (growing) solution. `J_n`/`I_n` are the
@@ -32,6 +33,7 @@ References
 # Stdlib
 # ===----------------------------------------------------------------------=== #
 from std.math import sqrt
+from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -71,8 +73,10 @@ def bessel_jn[T: NumericComparable](n: Int, x: T) -> T:
         x: The point at which to evaluate `J_n`.
 
     Returns:
-        `J_n(x)`.
+        `J_n(x)`, or NaN if `n < 0`.
     """
+    if n < 0:
+        return T.constant(nan[DType.float64]())
     if n == 0:
         return bessel_j0(x)
     if n == 1:
@@ -131,7 +135,7 @@ def bessel_jn[
         x: The point at which to evaluate `J_n`.
 
     Returns:
-        `J_n(x)`.
+        `J_n(x)`, or NaN if `n < 0`.
     """
     return bessel_jn(n, Primal[dtype](x)).v[0]
 
@@ -147,8 +151,10 @@ def bessel_yn[T: NumericComparable](n: Int, x: T) -> T:
         x: The point at which to evaluate `Y_n`. Must be positive.
 
     Returns:
-        `Y_n(x)`. Diverges as `x -> 0`.
+        `Y_n(x)`, or NaN if `n < 0`. Diverges as `x -> 0`.
     """
+    if n < 0:
+        return T.constant(nan[DType.float64]())
     if n == 0:
         return bessel_y0(x)
     if n == 1:
@@ -178,7 +184,7 @@ def bessel_yn[
         x: The point at which to evaluate `Y_n`. Must be positive.
 
     Returns:
-        `Y_n(x)`. Diverges as `x -> 0`.
+        `Y_n(x)`, or NaN if `n < 0`. Diverges as `x -> 0`.
     """
     return bessel_yn(n, Primal[dtype](x)).v[0]
 
@@ -199,8 +205,10 @@ def bessel_in[T: NumericComparable](n: Int, x: T) -> T:
         x: The point at which to evaluate `I_n`.
 
     Returns:
-        `I_n(x)`.
+        `I_n(x)`, or NaN if `n < 0`.
     """
+    if n < 0:
+        return T.constant(nan[DType.float64]())
     if n == 0:
         return bessel_i0(x)
     if n == 1:
@@ -243,7 +251,7 @@ def bessel_in[
         x: The point at which to evaluate `I_n`.
 
     Returns:
-        `I_n(x)`.
+        `I_n(x)`, or NaN if `n < 0`.
     """
     return bessel_in(n, Primal[dtype](x)).v[0]
 
@@ -259,8 +267,10 @@ def bessel_kn[T: NumericComparable](n: Int, x: T) -> T:
         x: The point at which to evaluate `K_n`. Must be positive.
 
     Returns:
-        `K_n(x)`. Diverges as `x -> 0`.
+        `K_n(x)`, or NaN if `n < 0`. Diverges as `x -> 0`.
     """
+    if n < 0:
+        return T.constant(nan[DType.float64]())
     if n == 0:
         return bessel_k0(x)
     if n == 1:
@@ -290,6 +300,6 @@ def bessel_kn[
         x: The point at which to evaluate `K_n`. Must be positive.
 
     Returns:
-        `K_n(x)`. Diverges as `x -> 0`.
+        `K_n(x)`, or NaN if `n < 0`. Diverges as `x -> 0`.
     """
     return bessel_kn(n, Primal[dtype](x)).v[0]

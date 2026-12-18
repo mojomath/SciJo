@@ -116,12 +116,15 @@ def _irfft_along_axis[
         full_n = 2 * (m - 1)
     if full_n <= 0:
         raise Error("SciJo [irfftn]: output length must be positive")
-    if m == 0:
-        raise Error("SciJo [irfftn]: transformed axes must be non-empty")
 
     var result = NDArray[dtype](
         _shape_with_axis[cdtype](arr.shape, ndim, axis, full_n)
     )
+    if m == 0:
+        # With an explicit positive length, every frequency bin is missing.
+        for i in range(result.size):
+            result.unsafe_store(i, Scalar[dtype](0))
+        return result^
     var num_lines = arr.size // m
 
     var arr_strides = arr.strides
@@ -240,8 +243,9 @@ def irfftn[
         axis has the output length described above.
 
     Raises:
-        Error: If `axes` is empty or a requested axis is out of bounds or
-            has length zero. Also raised if the output length is not positive.
+        Error: If `axes` is empty, an axis is out of bounds, an earlier
+            transformed axis is empty, or the output length is not positive.
+            An empty final axis with explicit positive `s` gives all zeros.
 
     Examples:
         ```mojo
@@ -349,8 +353,9 @@ def irfft2[
         has the output length described in `irfftn`.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero, or
-            if the output length is not positive.
+        Error: If an axis is out of bounds, the first transformed axis is
+            empty, or the output length is not positive. An empty final axis
+            with explicit positive `s` gives all zeros.
 
     Examples:
         ```mojo

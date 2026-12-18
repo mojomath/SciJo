@@ -436,10 +436,20 @@ way `trapezoid` and `simpson` do.
 
 ## Interpolation (`scijo.interpolate`)
 
-`scijo.interpolate` provides 1-D interpolation only - there is no
-multi-dimensional interpolation yet. Three methods are available: linear,
-natural cubic spline, and Akima; each comes as both a reusable callable
-object and, for linear, a one-shot functional form.
+For 1-D data, choose linear, natural cubic spline, Akima or
+shape-preserving PCHIP interpolation. A NaN query to `interp1d`
+returns NaN regardless of the bounds and fill settings.
+
+For N-D rectilinear grids, use `RegularGridInterpolator` for repeated
+calls or `interpn` for a single batch. Both support `method="linear"`
+and `method="nearest"`. Each coordinate axis must be finite and strictly
+ascending or descending. Singleton axes are allowed.
+
+A grid query containing a NaN coordinate raises `Error` by default.
+With `bounds_error=False`, that point returns NaN even with a custom
+fill value or `fill_value=None`. Other rows in the batch are evaluated
+normally. For finite points outside the grid, `fill_value=None` enables
+extrapolation.
 
 ### `interp1d` and `LinearInterpolator`
 
@@ -462,8 +472,7 @@ def main() raises:
 `LinearInterpolator[dtype](x, y, bounds_error, fill_value)`. Once built, the
 object is callable on either a `Scalar[dtype]` or an `NDArray[dtype]`;
 both sample arrays must be 1-D and have the same length. The coordinates
-in `x` must be finite and strictly increasing. For regular grids, each
-coordinate axis must be a finite 1-D array and can increase or decrease.
+in `x` must be finite and strictly increasing.
 
 **Out-of-bounds behaviour is controlled by `bounds_error` and
 `fill_value`, and the two interact in a specific order:**
@@ -474,10 +483,7 @@ coordinate axis must be a finite 1-D array and can increase or decrease.
 | `False` | a value | Returns that constant value. |
 | `False` | `None` (default) | Clamps to the nearest boundary `y` value - **not** linear extrapolation. |
 
-This differs from plain `scipy.interpolate.interp1d`, whose
-`fill_value=None` extrapolates by default; here, `fill_value=None` with
-`bounds_error=False` clamps. Ask for extrapolation explicitly through the
-functional `interp` (below) if you want it.
+For linear extrapolation use `interp` with `fill_method="extrapolate"`.
 
 ### `CubicSpline` and `Akima1DInterpolator`
 
@@ -550,6 +556,11 @@ SciJo uses the radix-2 FFT for power-of-two lengths and Bluestein’s
 algorithm for other positive lengths. Each transform preserves the
 requested length. The internal padding used by Bluestein’s algorithm
 does not change the frequency grid.
+
+Transformed axes must have positive length. An empty batch axis is
+allowed. For an empty final spectrum axis, specify a positive output
+length with `irfft(..., n=...)` or `irfftn(..., s=...)` to get zeros.
+Inferring the length from an empty spectrum raises `Error`.
 
 ### `fft` and `ifft`
 
@@ -649,7 +660,8 @@ print(next_fast_len(100))          # 128 - smallest power of 2 >= 100
 
 `next_fast_len(n)` returns the smallest power of two at least as large
 as `n`. It raises an error for nonpositive inputs or if the result would
-overflow `Int`. Both frequency helpers require nonzero sample spacing.
+overflow `Int`. Both frequency helpers require positive `n`, nonzero sample
+spacing and a floating-point dtype. Integer dtypes fail at compile time.
 `fftshift` and `ifftshift` are inverse operations on 1-D arrays.
 
 ---
@@ -659,6 +671,10 @@ overflow `Int`. Both frequency helpers require nonzero sample spacing.
 Use `detrend(data)` to subtract a least-squares line from a nonempty
 1-D floating-point array. A single finite sample gives a single zero
 residual. Use `type="constant"` to subtract the mean instead.
+
+With `find_peaks(x, distance=d)`, taller peaks take priority. Equal-height
+peaks are considered from right to left. Two peaks exactly `d` samples
+apart can both survive. Results remain in ascending index order.
 
 The module also exports `convolve`, `correlate`, `fftconvolve`,
 `find_peaks`, `butter`, `lfilter`, and `filtfilt`. See the
@@ -722,7 +738,8 @@ def main() raises:
 `convert_temperature` accepts the compile-time scale names `"Celsius"`,
 `"Fahrenheit"` and `"Kelvin"`. Matching valid scales return the input
 unchanged. Unknown scales raise `Error` even when the names match.
-`lambdanu` and `nulambda` both compute `c / x`.
+`lambdanu` and `nulambda` both compute `c / x`. Negative inputs retain
+their sign, signed zero gives infinity of the same sign, and NaN propagates.
 
 ---
 
@@ -1269,8 +1286,10 @@ shared asymptotic expansion for large `|x|`, where the series either
 converges too slowly (`J`, `Y`, `I`) or loses precision to cancellation
 (`K`).
 
-For integer orders, use `bessel_jn`, `bessel_yn`, `bessel_in`, and
+For nonnegative integer orders, use `bessel_jn`, `bessel_yn`, `bessel_in`, and
 `bessel_kn`. The module also exports `airy_ai`, `airy_bi`, and `legendre`.
+A negative order in any of these four Bessel functions or a negative
+degree in `legendre` returns NaN.
 
 `polygamma(m, x)` evaluates the order-`m` derivative of the digamma
 function. Order zero delegates to `digamma`. Negative orders, and
