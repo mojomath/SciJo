@@ -660,8 +660,9 @@ def _rk45_impl[
                 eval_idx += 1
 
         t = t_new
-        y = trial.value().y_new.copy()
-        f = trial.value().f_new.copy()
+        # Interpolation has finished borrowing both endpoints.
+        swap(y, trial.value().y_new)
+        swap(f, trial.value().f_new)
         if not t_eval:
             t_list.append(t)
             y_list.append(y.copy())
