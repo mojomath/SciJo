@@ -8,12 +8,14 @@
 (the standard well-conditioned form, convergent for
 `x < (a+1)/(a+b+2)`; swapped to its complement `1 - I_{1-x}(b, a)` above
 that threshold, where the same continued fraction converges quickly
-instead). Domain: `a > 0`, `b > 0`, `0 <= x <= 1`.
+instead). The convergence tolerance and denominator floor use the
+primal precision. Domain: `a > 0`, `b > 0`, `0 <= x <= 1`.
 """
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.special._continued_fraction import _convergence_parameters
 from scijo.special.gamma import lngamma
 from scijo.types import (
     NumericComparable,
@@ -24,20 +26,21 @@ from scijo.types import (
 # Regularized incomplete beta function
 # ===----------------------------------------------------------------------=== #
 comptime _BETA_INC_MAXIT: Int = 200
-comptime _BETA_INC_EPS: Float64 = 3e-16
-comptime _BETA_INC_FPMIN: Float64 = 1e-300
 
 
 def _beta_inc_cf[T: NumericComparable](a: T, b: T, x: T) -> T:
     """Lentz's continued fraction for `I_x(a, b) / (x^a*(1-x)^b/(a*B(a,b)))`,
     valid for `x < (a+1)/(a+b+2)`."""
+    var eps: Float64
+    var fpmin: Float64
+    eps, fpmin = _convergence_parameters[T]()
     var qab = a + b
     var qap = a + 1.0
     var qam = a - 1.0
     var c = T.constant(1.0)
     var d = 1.0 - qab * x / qap
-    if d.abs() < _BETA_INC_FPMIN:
-        d = T.constant(_BETA_INC_FPMIN)
+    if d.abs() < fpmin:
+        d = T.constant(fpmin)
     d = 1.0 / d
     var h = d
     for m in range(1, _BETA_INC_MAXIT):
@@ -45,24 +48,24 @@ def _beta_inc_cf[T: NumericComparable](a: T, b: T, x: T) -> T:
         var m2 = 2.0 * fm
         var aa = fm * (b - fm) * x / ((qam + m2) * (a + m2))
         d = 1.0 + aa * d
-        if d.abs() < _BETA_INC_FPMIN:
-            d = T.constant(_BETA_INC_FPMIN)
+        if d.abs() < fpmin:
+            d = T.constant(fpmin)
         c = 1.0 + aa / c
-        if c.abs() < _BETA_INC_FPMIN:
-            c = T.constant(_BETA_INC_FPMIN)
+        if c.abs() < fpmin:
+            c = T.constant(fpmin)
         d = 1.0 / d
         h = h * (d * c)
         aa = -(a + fm) * (qab + fm) * x / ((a + m2) * (qap + m2))
         d = 1.0 + aa * d
-        if d.abs() < _BETA_INC_FPMIN:
-            d = T.constant(_BETA_INC_FPMIN)
+        if d.abs() < fpmin:
+            d = T.constant(fpmin)
         c = 1.0 + aa / c
-        if c.abs() < _BETA_INC_FPMIN:
-            c = T.constant(_BETA_INC_FPMIN)
+        if c.abs() < fpmin:
+            c = T.constant(fpmin)
         d = 1.0 / d
         var del_ = d * c
         h = h * del_
-        if (del_ - 1.0).abs() < _BETA_INC_EPS:
+        if (del_ - 1.0).abs() < eps:
             break
     return h
 

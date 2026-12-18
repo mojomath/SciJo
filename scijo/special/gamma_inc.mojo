@@ -9,12 +9,15 @@ function) and `gamma_incc(a, x) = Q(a, x) = 1 - P(a, x)` (the regularized
 *upper* incomplete gamma function), via a power series for `x < a + 1` and a
 continued fraction for `x >= a + 1` (the series converges everywhere, but
 loses accuracy once `x` outgrows `a`; the continued fraction is the
-standard well-conditioned form for that tail). Domain: `a > 0`, `x >= 0`.
+standard well-conditioned form for that tail). Both methods use the
+primal precision to set their convergence tolerance and the continued
+fraction denominator floor. Domain: `a > 0`, `x >= 0`.
 """
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.special._continued_fraction import _convergence_parameters
 from scijo.special.gamma import lngamma
 from scijo.types import (
     NumericComparable,
@@ -25,14 +28,14 @@ from scijo.types import (
 # Regularized incomplete gamma function
 # ===----------------------------------------------------------------------=== #
 comptime _GAMMA_INC_MAXIT: Int = 200
-comptime _GAMMA_INC_EPS: Float64 = 3e-16
-comptime _GAMMA_INC_FPMIN: Float64 = 1e-300
 
 
 def _gamma_inc_series[T: NumericComparable](a: T, x: T) -> T:
     """`P(a, x)` for `x < a + 1`, via the series
     `P(a,x) = x^a*exp(-x)/Gamma(a) * sum_n x^n / (a*(a+1)*...*(a+n))`.
     """
+    var eps: Float64
+    eps, _ = _convergence_parameters[T]()
     var ap = a
     var term = 1.0 / a
     var summ = term
@@ -40,7 +43,7 @@ def _gamma_inc_series[T: NumericComparable](a: T, x: T) -> T:
         ap = ap + 1.0
         term = term * (x / ap)
         summ = summ + term
-        if term.abs() < summ.abs() * _GAMMA_INC_EPS:
+        if term.abs() < summ.abs() * eps:
             break
     return summ * (a * x.log() - x - lngamma(a)).exp()
 
@@ -49,8 +52,11 @@ def _gamma_inc_cf[T: NumericComparable](a: T, x: T) -> T:
     """`Q(a, x)` for `x >= a + 1`, via the modified Lentz continued fraction
     `Q(a,x) = x^a*exp(-x)/Gamma(a) / (x+1-a - 1*(1-a)/(x+3-a - 2*(2-a)/(x+5-a - ...)))`.
     """
+    var eps: Float64
+    var fpmin: Float64
+    eps, fpmin = _convergence_parameters[T]()
     var b = x - a + 1.0
-    var c = T.constant(1.0 / _GAMMA_INC_FPMIN)
+    var c = T.constant(1.0 / fpmin)
     var d = 1.0 / b
     var h = d
     for i in range(1, _GAMMA_INC_MAXIT):
@@ -58,15 +64,15 @@ def _gamma_inc_cf[T: NumericComparable](a: T, x: T) -> T:
         var an = (a - fi) * fi
         b = b + 2.0
         d = an * d + b
-        if d.abs() < _GAMMA_INC_FPMIN:
-            d = T.constant(_GAMMA_INC_FPMIN)
+        if d.abs() < fpmin:
+            d = T.constant(fpmin)
         c = b + an / c
-        if c.abs() < _GAMMA_INC_FPMIN:
-            c = T.constant(_GAMMA_INC_FPMIN)
+        if c.abs() < fpmin:
+            c = T.constant(fpmin)
         d = 1.0 / d
         var del_ = d * c
         h = h * del_
-        if (del_ - 1.0).abs() < _GAMMA_INC_EPS:
+        if (del_ - 1.0).abs() < eps:
             break
     return (a * x.log() - x - lngamma(a)).exp() * h
 

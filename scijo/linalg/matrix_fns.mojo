@@ -43,6 +43,7 @@ from numojo.routines.manipulation import transpose
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.linalg.eigen import eigh
+from ._validation import _validate_rcond
 from scijo.linalg.norms import norm
 from scijo.linalg.solving import solve
 
@@ -206,8 +207,10 @@ def toeplitz[
         else `n = m`.
 
     Raises:
-        Error: If c or r is empty.
+        Error: If c or r is empty or not one-dimensional.
     """
+    if c.ndim != 1 or (r and r.value().ndim != 1):
+        raise Error("SciJo [toeplitz]: c and r must be one-dimensional")
     if c.size == 0:
         raise Error("toeplitz requires a non-empty first column")
 
@@ -244,6 +247,12 @@ def _default_rcond[dtype: DType](m: Int, n: Int) -> Scalar[dtype]:
     singular values (not the Gram-matrix eigenvalues).
     """
     var eps: Scalar[dtype] = 2.220446049250313e-16
+    comptime if dtype == DType.float32:
+        eps = 1.1920928955078125e-7
+    elif dtype == DType.float16:
+        eps = 0.0009765625
+    elif dtype == DType.bfloat16:
+        eps = 0.0078125
     var max_mn = m if m > n else n
     return Scalar[dtype](max_mn) * eps
 
@@ -274,13 +283,17 @@ def null_space[
         `k` is the null space dimension.
 
     Raises:
-        Error: If A is not 2-D.
+        Error: If A is not 2-D or rcond is negative or nonfinite.
     """
     if A.ndim != 2:
         raise Error("null_space requires a 2-D matrix")
 
     var m = A.shape[0]
     var n = A.shape[1]
+    var rc = rcond.value() if rcond else _default_rcond[dtype](m, n)
+    _validate_rcond("null_space", rc)
+    if m == 0 or n == 0:
+        return identity[dtype](n)
     var gram = matmul(transpose(A), A)
     var eig = eigh(gram)
     ref w = eig[0]
@@ -288,7 +301,6 @@ def null_space[
 
     var max_eig = w.item(n - 1)
     var largest_sv = sqrt(max_eig) if max_eig > 0 else Scalar[dtype](0.0)
-    var rc = rcond.value() if rcond else _default_rcond[dtype](m, n)
     var threshold = (rc * largest_sv) * (rc * largest_sv)
 
     var count = 0
@@ -333,13 +345,17 @@ def orth[
         is the rank of `A`, ordered by decreasing singular value.
 
     Raises:
-        Error: If A is not 2-D.
+        Error: If A is not 2-D or rcond is negative or nonfinite.
     """
     if A.ndim != 2:
         raise Error("orth requires a 2-D matrix")
 
     var m = A.shape[0]
     var n = A.shape[1]
+    var rc = rcond.value() if rcond else _default_rcond[dtype](m, n)
+    _validate_rcond("orth", rc)
+    if m == 0 or n == 0:
+        return zeros[dtype](Shape(m, 0))
     var gram = matmul(A, transpose(A))
     var eig = eigh(gram)
     ref w = eig[0]
@@ -347,7 +363,6 @@ def orth[
 
     var max_eig = w.item(m - 1)
     var largest_sv = sqrt(max_eig) if max_eig > 0 else Scalar[dtype](0.0)
-    var rc = rcond.value() if rcond else _default_rcond[dtype](m, n)
     var threshold = (rc * largest_sv) * (rc * largest_sv)
 
     var count = 0

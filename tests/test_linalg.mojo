@@ -12,6 +12,7 @@ from std.python import Python, PythonObject
 from std.testing import (
     assert_almost_equal,
     assert_equal,
+    assert_raises,
     assert_true,
     TestSuite,
 )
@@ -194,6 +195,72 @@ def test_norm_matrix() raises:
     assert_almost_equal(norm(A, ord="fro"), sqrt(30.0), atol=1e-8)
     assert_almost_equal(norm(A, ord="1"), 6.0, atol=1e-8)
     assert_almost_equal(norm(A, ord="inf"), 7.0, atol=1e-8)
+
+
+def test_jacobi_sweep_budget() raises:
+    var A = nm.fromstring[sj.f64]("[[2, 1, 1], [1, 3, 1], [1, 1, 4]]")
+    with assert_raises():
+        _ = eigvalsh(A, maxsweeps=1)
+    with assert_raises():
+        _ = svdvals(A, maxsweeps=1)
+    with assert_raises():
+        _ = eigh(A, maxsweeps=0)
+    with assert_raises():
+        _ = svd(A, maxsweeps=-1)
+
+
+def test_jacobi_invalid_tolerances() raises:
+    var A = nm.fromstring[sj.f64]("[[1, 0], [0, 1]]")
+    var zero: Float64 = 0
+    for tol in [zero, -1.0, zero / zero, 1.0 / zero]:
+        with assert_raises():
+            _ = eigh(A, tol=tol)
+        with assert_raises():
+            _ = svd(A, tol=tol)
+
+
+def test_jacobi_nonfinite_matrix_entries() raises:
+    var A = nm.fromstring[sj.f64]("[[2, 1], [1, 2]]")
+    var zero: Float64 = 0
+    A.itemset([0, 1], zero / zero)
+
+    var w = eigvalsh(A)
+    assert_almost_equal(w.item(0), 1.0, atol=1e-12)
+    assert_almost_equal(w.item(1), 3.0, atol=1e-12)
+    with assert_raises():
+        _ = eigh(A, lower=False)
+    with assert_raises():
+        _ = svd(A)
+
+
+def _assert_jacobi_last_sweep[dtype: DType]() raises:
+    var A = nm.fromstring[dtype]("[[3, 1], [1, 3]]")
+    var w = eigvalsh(A, maxsweeps=1)
+    var s = svdvals(A, maxsweeps=1)
+    assert_almost_equal(Float64(w.item(0)), 2.0, atol=1e-6)
+    assert_almost_equal(Float64(w.item(1)), 4.0, atol=1e-6)
+    assert_almost_equal(Float64(s.item(0)), 4.0, atol=1e-6)
+    assert_almost_equal(Float64(s.item(1)), 2.0, atol=1e-6)
+
+
+def test_jacobi_converges_on_last_sweep() raises:
+    _assert_jacobi_last_sweep[sj.f32]()
+    _assert_jacobi_last_sweep[sj.f64]()
+
+
+def _assert_svd_ill_conditioned[dtype: DType]() raises:
+    var A = nm.fromstring[dtype]("[[1, 0.00000001], [0, 0.00000001]]")
+    var result = svd(A, maxsweeps=1)
+    var u = result[0].copy()
+    var s = result[1].copy()
+    var dot = u.item(0, 0) * u.item(0, 1) + u.item(1, 0) * u.item(1, 1)
+    assert_almost_equal(Float64(dot), 0.0, atol=1e-6)
+    assert_almost_equal(Float64(s.item(1)), 1e-8, atol=1e-14)
+
+
+def test_svd_orthogonalizes_small_columns() raises:
+    _assert_svd_ill_conditioned[sj.f32]()
+    _assert_svd_ill_conditioned[sj.f64]()
 
 
 def test_eigh_symmetric_2x2() raises:

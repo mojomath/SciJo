@@ -17,7 +17,7 @@ of the small singular values.
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import sqrt
+from std.math import isfinite, sqrt
 
 # ===----------------------------------------------------------------------=== #
 # External
@@ -26,6 +26,10 @@ from numojo.core import Shape
 from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
+
+from ._jacobi import _hypot
+from ._validation import _validate_rcond
+from std.utils.numerics import inf
 
 
 def _svd_tall[
@@ -44,36 +48,51 @@ def _svd_tall[
     for i in range(q):
         V.store(i * q + i, val=Scalar[dtype](1.0))
 
-    for _ in range(maxsweeps):
-        var off_norm_sq: Scalar[dtype] = 0.0
+    var sweeps = 0
+    while True:
+        var converged = True
         for a in range(q - 1):
             for b in range(a + 1, q):
+                var a_scale: Scalar[dtype] = 0.0
+                var b_scale: Scalar[dtype] = 0.0
+                for i in range(p):
+                    a_scale = max(a_scale, abs(work.load(i * q + a)))
+                    b_scale = max(b_scale, abs(work.load(i * q + b)))
+                if a_scale == 0 or b_scale == 0:
+                    continue
+
+                # Normalize each column independently before taking dot products.
                 var alpha: Scalar[dtype] = 0.0
                 var beta: Scalar[dtype] = 0.0
                 var gamma: Scalar[dtype] = 0.0
                 for i in range(p):
-                    var ia = work.load(i * q + a)
-                    var ib = work.load(i * q + b)
+                    var ia = work.load(i * q + a) / a_scale
+                    var ib = work.load(i * q + b) / b_scale
                     alpha += ia * ia
                     beta += ib * ib
                     gamma += ia * ib
-                off_norm_sq += gamma * gamma
-
-                if abs(gamma) <= tol * sqrt(
-                    alpha * beta + Scalar[dtype](1e-300)
-                ):
+                if abs(gamma) / (sqrt(alpha) * sqrt(beta)) <= tol:
                     continue
 
-                var theta = (beta - alpha) / (Scalar[dtype](2.0) * gamma)
-                var t: Scalar[dtype]
-                if theta >= 0:
-                    t = Scalar[dtype](1.0) / (
-                        theta + sqrt(Scalar[dtype](1.0) + theta * theta)
+                converged = False
+                if sweeps == maxsweeps:
+                    raise Error(
+                        "SciJo [svd]: Jacobi failed to converge within"
+                        " maxsweeps"
                     )
-                else:
-                    t = Scalar[dtype](-1.0) / (
-                        -theta + sqrt(Scalar[dtype](1.0) + theta * theta)
-                    )
+
+                # A common scale cancels from the rotation formula.
+                var scale = max(a_scale, b_scale)
+                var ra = a_scale / scale
+                var rb = b_scale / scale
+                var delta = beta * rb * rb - alpha * ra * ra
+                var cross = Scalar[dtype](2.0) * gamma * ra * rb
+                var denominator = abs(delta) + _hypot[dtype](delta, cross)
+                if denominator == 0:
+                    continue
+                var t = cross / denominator
+                if delta < 0:
+                    t = -t
                 var c = Scalar[dtype](1.0) / sqrt(Scalar[dtype](1.0) + t * t)
                 var s = t * c
 
@@ -88,23 +107,20 @@ def _svd_tall[
                     V.store(i * q + a, val=c * va - s * vb)
                     V.store(i * q + b, val=s * va + c * vb)
 
-        if off_norm_sq <= tol * tol:
+        if converged:
             break
+        sweeps += 1
 
     var values = zeros[dtype](Shape(q))
     var U = zeros[dtype](Shape(p, q))
     for j in range(q):
-        var norm_sq: Scalar[dtype] = 0.0
+        var sigma: Scalar[dtype] = 0.0
         for i in range(p):
-            var v = work.load(i * q + j)
-            norm_sq += v * v
-        var sigma = sqrt(norm_sq)
+            sigma = _hypot[dtype](sigma, work.load(i * q + j))
         values.store(j, val=sigma)
-        var safe = sigma if sigma > Scalar[dtype](1e-300) else Scalar[dtype](
-            1e-300
-        )
-        for i in range(p):
-            U.store(i * q + j, val=work.load(i * q + j) / safe)
+        if sigma != 0:
+            for i in range(p):
+                U.store(i * q + j, val=work.load(i * q + j) / sigma)
 
     # Descending sort, permuting the matching
     # columns of `U` and `V` alongside each singular value.
@@ -137,7 +153,11 @@ def _svd_tall[
 def svd[
     dtype: DType
 ](
-    A: NDArray[dtype], maxsweeps: Int = 60, tol: Scalar[dtype] = 1e-12
+    A: NDArray[dtype],
+    maxsweeps: Int = 60,
+    tol: Scalar[dtype] = Scalar[dtype](
+        1e-6 if dtype == DType.float32 else 1e-12
+    ),
 ) raises -> Tuple[NDArray[dtype], NDArray[dtype], NDArray[dtype]]:
     """Compute the (thin) singular value decomposition of a matrix.
 
@@ -150,15 +170,18 @@ def svd[
 
     Args:
         A: Matrix of shape `(m, n)`.
-        maxsweeps: Maximum number of full Jacobi sweeps.
-        tol: Convergence tolerance on the off-diagonal (cross-column)
-            norm.
+        maxsweeps: Positive maximum number of full Jacobi sweeps.
+        tol: Finite positive tolerance on the absolute normalized dot
+            product between column pairs. Defaults to 1e-6 for Float32
+            and 1e-12 otherwise.
 
     Returns:
         A tuple `(U, s, Vt)` of shapes `(m, k)`, `(k,)`, `(k, n)`.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional.
+        Error: If the shape or settings are invalid, an entry read from
+            the matrix is nonfinite, or Jacobi fails to converge within
+            the sweep budget.
     """
     if A.ndim != 2:
         raise Error(
@@ -169,8 +192,18 @@ def svd[
             )
         )
 
+    if maxsweeps <= 0:
+        raise Error("SciJo [svd]: maxsweeps must be positive")
+    if not isfinite(tol) or tol <= 0:
+        raise Error("SciJo [svd]: tol must be finite and positive")
+
     var m = A.shape[0]
     var n = A.shape[1]
+
+    for i in range(m):
+        for j in range(n):
+            if not isfinite(A.item(i, j)):
+                raise Error("SciJo [svd]: matrix entries must be finite")
 
     if m >= n:
         var result = _svd_tall[dtype](A, maxsweeps, tol)
@@ -202,7 +235,11 @@ def svd[
 def svdvals[
     dtype: DType
 ](
-    A: NDArray[dtype], maxsweeps: Int = 60, tol: Scalar[dtype] = 1e-12
+    A: NDArray[dtype],
+    maxsweeps: Int = 60,
+    tol: Scalar[dtype] = Scalar[dtype](
+        1e-6 if dtype == DType.float32 else 1e-12
+    ),
 ) raises -> NDArray[dtype]:
     """Compute the singular values of a matrix, without either set of
     vectors.
@@ -216,9 +253,10 @@ def svdvals[
 
     Args:
         A: Matrix of shape `(m, n)`.
-        maxsweeps: Maximum number of full Jacobi sweeps.
-        tol: Convergence tolerance on the off-diagonal (cross-column)
-            norm.
+        maxsweeps: Positive maximum number of full Jacobi sweeps.
+        tol: Finite positive tolerance on the absolute normalized dot
+            product between column pairs. Defaults to 1e-6 for Float32
+            and 1e-12 otherwise.
 
     Returns:
         Singular values, descending, of shape `(min(m, n),)`.
@@ -233,8 +271,7 @@ def matrix_rank[
     """Estimate the rank of a matrix.
 
     Counts the singular values that exceed `rcond` times the largest
-    singular value, matching `numpy.linalg.matrix_rank`'s default
-    threshold convention.
+    singular value. The cutoff must be finite and nonnegative.
 
     Parameters:
         dtype: Data type of the input.
@@ -247,6 +284,7 @@ def matrix_rank[
     Returns:
         The estimated rank.
     """
+    _validate_rcond("matrix_rank", rcond)
     var s = svdvals[dtype](A)
     var k = len(s)
     var largest: Scalar[dtype] = 0.0
@@ -275,18 +313,17 @@ def cond[dtype: DType](A: NDArray[dtype]) raises -> Scalar[dtype]:
         A: Matrix of shape `(m, n)`.
 
     Returns:
-        The condition number `smax / smin`.
+        The ratio `smax / smin`, or infinity if the smallest singular
+        value is zero.
+
+    Raises:
+        Error: If the matrix has no singular values or the SVD fails.
     """
+    if A.ndim != 2 or A.size == 0:
+        raise Error("SciJo [cond]: expected a nonempty matrix")
     var s = svdvals[dtype](A)
-    var k = len(s)
-    var largest: Scalar[dtype] = s.load(0)
-    var smallest: Scalar[dtype] = s.load(0)
-    for i in range(1, k):
-        var v = s.load(i)
-        if v > largest:
-            largest = v
-        if v < smallest:
-            smallest = v
-    if smallest <= Scalar[dtype](1e-300):
-        return Scalar[dtype](1e300)
-    return largest / smallest
+    # svdvals returns values in descending order.
+    var smallest = s.load(len(s) - 1)
+    if smallest == 0:
+        return inf[dtype]()
+    return s.load(0) / smallest

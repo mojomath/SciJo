@@ -22,6 +22,7 @@ from std.math import (
     pi,
     sqrt,
 )
+from std.utils.numerics import inf, nan
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -75,7 +76,7 @@ def gamma[T: NumericComparable](x: T) -> T:
         x: The point at which to evaluate `Gamma`.
 
     Returns:
-        `Gamma(x)`. Diverges at non-positive integers.
+        `Gamma(x)`. Returns signed infinity at signed zero and NaN at negative integers.
 
     Examples:
         ```mojo
@@ -86,6 +87,10 @@ def gamma[T: NumericComparable](x: T) -> T:
         ```
     """
     if x < 0.5:
+        if x <= 0.0 and x == x.floor():
+            if x == T.constant(0.0):
+                return 1.0 / x
+            return T.constant(nan[DType.float64]())
         return pi / ((pi * x).sin() * gamma(1.0 - x))
     var a: T
     var t: T
@@ -106,15 +111,15 @@ def gamma[
         x: The point at which to evaluate `Gamma`.
 
     Returns:
-        `Gamma(x)`. Diverges at non-positive integers.
+        `Gamma(x)`. Returns signed infinity at signed zero and NaN at negative integers.
     """
     return gamma(Primal[dtype](x)).v[0]
 
 
 def lngamma[T: NumericComparable](x: T) -> T:
-    """The log of the absolute gamma function, `ln(|Gamma(x)|)`.
+    """The log of the absolute gamma function, `ln(|Gamma(x)|)`. Returns positive infinity at non-positive integers.
 
-    Avoids the overflow `gamma(x)` hits for large `x` (`Gamma(171)`
+    Avoids the overflow `gamma(x)` hits for large `x` (`Gamma(172)`
     already overflows `f64`).
 
     Parameters:
@@ -124,17 +129,19 @@ def lngamma[T: NumericComparable](x: T) -> T:
         x: The point at which to evaluate `ln(|Gamma|)`.
 
     Returns:
-        `ln(|Gamma(x)|)`.
+        `ln(|Gamma(x)|)`. Returns positive infinity at non-positive integers.
 
     Examples:
         ```mojo
         from scijo.special import lngamma
         from scijo.prelude import *
 
-        var y = lngamma(171.0)  # finite, unlike gamma(171)
+        var y = lngamma(172.0)  # finite, unlike gamma(172)
         ```
     """
     if x < 0.5:
+        if x <= 0.0 and x == x.floor():
+            return T.constant(inf[DType.float64]())
         return log(pi) - (pi * x).sin().abs().log() - lngamma(1.0 - x)
     var a: T
     var t: T
@@ -156,6 +163,6 @@ def lngamma[
         x: The point at which to evaluate `ln(|Gamma|)`.
 
     Returns:
-        `ln(|Gamma(x)|)`.
+        `ln(|Gamma(x)|)`. Returns positive infinity at non-positive integers.
     """
     return lngamma(Primal[dtype](x)).v[0]
