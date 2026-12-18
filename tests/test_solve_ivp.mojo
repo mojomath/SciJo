@@ -133,6 +133,30 @@ def test_fast_decay_converges_despite_rejections() raises:
     assert_almost_equal(result.y.item(0, n_last), exp(-50.0), atol=1e-9)
 
 
+def test_backward_snapshots_after_rejection() raises:
+    """An oversized first step must leave the accepted trajectory intact."""
+
+    def rhs(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return y * 2.0
+
+    var y0 = nm.fromstring[sj.f64]("[1.0, -2.0]")
+    var result = solve_ivp[sj.f64](
+        rhs, (1.0, 0.0), y0, first_step=1.0, atol=1e-10, rtol=1e-10
+    )
+    assert_true(result.success)
+    assert_true(result.nsteps > len(result.t) - 1)
+    assert_equal(result.nfev, 1 + 6 * result.nsteps)
+    assert_equal(result.t.item(0), Float64(1))
+    assert_equal(result.t.item(len(result.t) - 1), Float64(0))
+    for j in range(len(result.t)):
+        var t = result.t.item(j)
+        if j > 0:
+            assert_true(t < result.t.item(j - 1))
+        var expected = exp(2.0 * (t - 1.0))
+        assert_almost_equal(result.y.item(0, j), expected, atol=1e-8)
+        assert_almost_equal(result.y.item(1, j), -2.0 * expected, atol=1e-8)
+
+
 def test_t_eval_interpolation() raises:
     """`t_eval` at points off the natural step grid still tracks the
     closed-form solution, within the (looser) interpolation tolerance."""
