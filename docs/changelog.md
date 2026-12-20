@@ -23,7 +23,7 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 - Complex division, logarithm and square root handle extreme finite values
   and preserve small components near the real axis.
 - Development builds use stable Mojo 1.3.0 and MAX Core 26.8.0. NuMojo
-  temporarily comes from the [mojo_1_3_0 branch](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0).
+  comes from the [upstream main branch](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main).
 - QNG reports unmet tolerance with `ier=7`. Code 1 now describes an
   adaptive subdivision limit. Invalid quadrature selectors fail at compile
   time. `minimize` rejects bounds for methods other than Powell and L-BFGS-B.

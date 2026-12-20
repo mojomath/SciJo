@@ -208,10 +208,16 @@ def _stationary(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
 
 
 def test_budget_preserves_only_reached_times() raises:
+    def drift(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        var out = nm.NDArray[sj.f64](nm.Shape(2))
+        out.store(0, val=Float64(1))
+        out.store(1, val=Float64(-2))
+        return out^
+
     var y0 = nm.fromstring[sj.f64]("[2, 3]")
     var times = nm.fromstring[sj.f64]("[1, 0.875, 0.75, 0.5, 0]")
     var result = solve_ivp[sj.f64](
-        _stationary, (1.0, 0.0), y0, t_eval=times^, first_step=0.25, maxiter=1
+        drift, (1.0, 0.0), y0, t_eval=times^, first_step=0.25, maxiter=1
     )
     assert_equal(result.success, False)
     assert_equal(result.status, -2)
@@ -220,8 +226,49 @@ def test_budget_preserves_only_reached_times() raises:
     assert_equal(len(result.t), 3)
     assert_equal(result.y.shape[0], 2)
     assert_equal(result.y.shape[1], 3)
-    assert_equal(result.t.item(2), Float64(0.75))
-    assert_equal(result.y.item(1, 1), Float64(3))
+    # Both rows must use the returned width (3), not the requested width (5).
+    for j in range(3):
+        var dt = Float64(j) * 0.125
+        assert_equal(result.t.item(j), 1.0 - dt)
+        assert_almost_equal(result.y.item(0, j), 2.0 - dt, atol=1e-12)
+        assert_almost_equal(result.y.item(1, j), 3.0 + 2.0 * dt, atol=1e-12)
+
+
+def test_budget_expires_before_first_requested_sample() raises:
+    var y0 = nm.fromstring[sj.f64]("[2, 3]")
+    var times = nm.fromstring[sj.f64]("[0.5, 1]")
+    var result = solve_ivp[sj.f64](
+        _stationary, (0.0, 1.0), y0, t_eval=times^, first_step=0.25, maxiter=1
+    )
+    assert_equal(result.status, -2)
+    assert_equal(result.nsteps, 1)
+    assert_equal(result.nfev, 7)
+    assert_equal(len(result.t), 0)
+    assert_equal(result.y.shape[0], 2)
+    assert_equal(result.y.shape[1], 0)
+
+
+def test_partial_grid_after_output_growth() raises:
+    var y0 = nm.zeros[sj.f64](nm.Shape(256))
+    for i in range(256):
+        y0.store(i, val=Float64(i + 1))
+    var times = nm.zeros[sj.f64](nm.Shape(1025))
+    for j in range(1025):
+        times.store(j, val=Float64(j) / 1024.0)
+
+    var result = solve_ivp[sj.f64](
+        _stationary, (0.0, 1.0), y0, t_eval=times^, first_step=0.75, maxiter=1
+    )
+    assert_equal(result.status, -2)
+    assert_equal(result.nsteps, 1)
+    assert_equal(len(result.t), 769)
+    assert_equal(result.y.shape[0], 256)
+    assert_equal(result.y.shape[1], 769)
+    # Samples span the initial 1 MiB capacity and its expanded buffer.
+    for j in [0, 511, 512, 768]:
+        assert_equal(result.t.item(j), Float64(j) / 1024.0)
+        for i in [0, 127, 255]:
+            assert_almost_equal(result.y.item(i, j), Float64(i + 1), atol=1e-12)
 
 
 def test_rejected_attempt_consumes_budget() raises:
