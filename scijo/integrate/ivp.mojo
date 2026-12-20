@@ -21,6 +21,7 @@ References
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
+from std.sys import size_of
 from std.math import (
     isfinite,
     pow,
@@ -32,7 +33,7 @@ from std.math import (
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
-from numojo.routines.creation import zeros
+from numojo.routines.creation import empty
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -40,7 +41,7 @@ from numojo.routines.creation import zeros
 from scijo.errors import InvalidArgumentError
 from scijo.integrate.ode_utility import (
     get_ode_error_message,
-    hermite_interp,
+    _hermite_interp_into,
     OdeResult,
     RK45_A21,
     RK45_A31,
@@ -589,17 +590,31 @@ def _rk45_impl[
             if tj == t0:
                 eval_idx = 1
             previous = tj
-    if not t_eval or eval_idx == 1:
+    # Start small so a solve that stops early does not allocate the full
+    # requested trajectory. Grow the C-order matrix as samples are reached.
+    var eval_capacity = 0
+    var eval_states: Optional[NDArray[dtype]] = None
+    if t_eval:
+        eval_capacity = min(
+            len(t_eval.value()),
+            max(1, 1024 * 1024 // size_of[Scalar[dtype]]() // n),
+        )
+        eval_states = empty[dtype](Shape(n, eval_capacity))
+    if not t_eval:
         t_list.append(t)
         y_list.append(y.copy())
+    elif eval_idx == 1:
+        t_list.append(t)
+        for i in range(n):
+            eval_states.value().store(i * eval_capacity, val=y.load(i))
 
     if t0 == tf:
-        return _trajectory[dtype](t_list, y_list, n, 0, 0, 0)
+        return _trajectory[dtype](t_list, y_list, eval_states^, n, 0, 0, 0)
 
     var f = rhs_func(t, y)
     var nfev = 1
     if not _valid_rhs(f, n):
-        return _trajectory[dtype](t_list, y_list, n, nfev, 0, -3)
+        return _trajectory[dtype](t_list, y_list, eval_states^, n, nfev, 0, -3)
 
     var h: Scalar[dtype]
     if first_step:
@@ -617,7 +632,9 @@ def _rk45_impl[
             nfev,
         )
         if not initial:
-            return _trajectory[dtype](t_list, y_list, n, nfev, 0, -3)
+            return _trajectory[dtype](
+                t_list, y_list, eval_states^, n, nfev, 0, -3
+            )
         h = initial.value()
 
     var nsteps = 0
@@ -652,11 +669,27 @@ def _rk45_impl[
                 if (tj - t_new) * direction > 0:
                     break
                 var theta = (tj - t) / h_try
-                var y_interp = hermite_interp[dtype](
-                    theta, h_try, y, trial.value().y_new, f, trial.value().f_new
+                if eval_idx == eval_capacity:
+                    var total = len(t_eval.value())
+                    var new_capacity = min(total, 2 * eval_capacity)
+                    if total - new_capacity <= eval_capacity // 2:
+                        new_capacity = total
+                    eval_states = _resize_samples(
+                        eval_states.value(), n, eval_idx, new_capacity
+                    )
+                    eval_capacity = new_capacity
+                _hermite_interp_into(
+                    theta,
+                    h_try,
+                    y,
+                    trial.value().y_new,
+                    f,
+                    trial.value().f_new,
+                    eval_states.value(),
+                    eval_idx,
+                    eval_capacity,
                 )
                 t_list.append(tj)
-                y_list.append(y_interp^)
                 eval_idx += 1
 
         t = t_new
@@ -667,7 +700,25 @@ def _rk45_impl[
             t_list.append(t)
             y_list.append(y.copy())
 
-    return _trajectory[dtype](t_list, y_list, n, nfev, nsteps, status)
+    return _trajectory[dtype](
+        t_list, y_list, eval_states^, n, nfev, nsteps, status
+    )
+
+
+def _resize_samples[
+    dtype: DType
+](
+    samples: NDArray[dtype], n: Int, count: Int, new_capacity: Int
+) raises -> NDArray[dtype] where dtype.is_floating_point():
+    """Copy reached samples between C-order matrices with different widths."""
+    var old_capacity = samples.shape[1]
+    var resized = empty[dtype](Shape(n, new_capacity))
+    for i in range(n):
+        for j in range(count):
+            resized.store(
+                i * new_capacity + j, val=samples.load(i * old_capacity + j)
+            )
+    return resized^
 
 
 def _trajectory[
@@ -675,6 +726,7 @@ def _trajectory[
 ](
     times: List[Scalar[dtype]],
     states: List[NDArray[dtype]],
+    var eval_states: Optional[NDArray[dtype]],
     n: Int,
     nfev: Int,
     nsteps: Int,
@@ -682,12 +734,21 @@ def _trajectory[
 ) raises -> OdeResult[dtype] where dtype.is_floating_point():
     """Pack only samples reached by accepted steps, including on failure."""
     var n_out = len(times)
-    var t_out = zeros[dtype](Shape(n_out))
-    var y_out = zeros[dtype](Shape(n, n_out))
+    var t_out = empty[dtype](Shape(n_out))
     for j in range(n_out):
         t_out.store(j, val=times[j])
-        for i in range(n):
-            y_out.store(i * n_out + j, val=states[j].load(i))
+    var y_out: NDArray[dtype]
+    if eval_states:
+        if eval_states.value().shape[1] == n_out:
+            y_out = empty[dtype](Shape(n, 0))
+            swap(y_out, eval_states.value())
+        else:
+            y_out = _resize_samples(eval_states.value(), n, n_out, n_out)
+    else:
+        y_out = empty[dtype](Shape(n, n_out))
+        for j in range(n_out):
+            for i in range(n):
+                y_out.store(i * n_out + j, val=states[j].load(i))
     return OdeResult[dtype](
         t_out^,
         y_out^,

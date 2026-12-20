@@ -162,7 +162,7 @@ Basic 1-D signal-processing tools:
 
 | SciJo  | Mojo      | NuMojo  |
 |--------|-----------|---------|
-| Development | `1.3.0` | [mojo_1_3_0](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0) |
+| Development | `1.3.0` | [main](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main) |
 | v0.4.0 | `>=1.2.0` | v0.12.0 |
 | v0.3.0 | `>=1.1.0` | v0.11.0 |
 
@@ -215,8 +215,8 @@ SciJo v0.4.0 requires Mojo 1.2 and NuMojo 0.12.
 ### Method 3: Build from Source
 
 The development checkout uses stable Mojo 1.3.0 and MAX Core 26.8.0.
-Pixi temporarily pulls NuMojo from the `mojo_1_3_0` branch of the fork
-linked above. Use the committed lockfile to reproduce the tested revision.
+Pixi pulls NuMojo from its upstream `main` branch. Use the committed
+lockfile to reproduce the tested revision.
 
 ```bash
 # Clone and build

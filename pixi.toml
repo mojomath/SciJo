@@ -15,7 +15,7 @@ package = "mojo precompile scijo && cp scijo.mojoc tests/"
 [dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "mojo_1_3_0" }
+numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
 
 [package]
 name = "scijo"
@@ -33,17 +33,17 @@ name = "scijo"
 [package.host-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "mojo_1_3_0" }
+numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
 
 [package.build-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "mojo_1_3_0" }
+numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
 
 [package.run-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/shivasankarka/NuMojo.git", branch = "mojo_1_3_0" }
+numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
 
 [feature.test.dependencies]
 python = ">=3.13,<3.15"

@@ -22,7 +22,7 @@ References
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
-from numojo.routines.creation import zeros
+from numojo.routines.creation import empty
 
 # ===----------------------------------------------------------------------=== #
 # Dormand-Prince (RK45) Butcher tableau
@@ -130,22 +130,39 @@ def hermite_interp[
         The interpolated solution at `t_old + theta * h`.
     """
     var n = len(y_old)
-    var out = zeros[dtype](Shape(n))
+    var out = empty[dtype](Shape(n))
+    _hermite_interp_into(theta, h, y_old, y_new, f_old, f_new, out, 0, 1)
+    return out^
+
+
+def _hermite_interp_into[
+    dtype: DType
+](
+    theta: Scalar[dtype],
+    h: Scalar[dtype],
+    y_old: NDArray[dtype],
+    y_new: NDArray[dtype],
+    f_old: NDArray[dtype],
+    f_new: NDArray[dtype],
+    mut out: NDArray[dtype],
+    offset: Int,
+    stride: Int,
+) raises where dtype.is_floating_point():
+    """Write one sample to a vector or a column of a C-order matrix."""
     var t2 = theta * theta
     var t3 = t2 * theta
     var h00 = 2.0 * t3 - 3.0 * t2 + 1.0
     var h10 = t3 - 2.0 * t2 + theta
     var h01 = -2.0 * t3 + 3.0 * t2
     var h11 = t3 - t2
-    for i in range(n):
+    for i in range(len(y_old)):
         out.store(
-            i,
+            offset + i * stride,
             val=h00 * y_old.load(i)
             + h10 * h * f_old.load(i)
             + h01 * y_new.load(i)
             + h11 * h * f_new.load(i),
         )
-    return out^
 
 
 # ===----------------------------------------------------------------------=== #

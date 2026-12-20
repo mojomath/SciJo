@@ -65,8 +65,8 @@ not an enumeration of every signature.
 ## Getting started
 
 SciJo is built on [NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)
-and uses stable Mojo `1.3.0` with MAX Core `26.8.0`. For now, Pixi installs the
-[`mojo_1_3_0` branch of the NuMojo fork](https://github.com/shivasankarka/NuMojo/tree/mojo_1_3_0)
+and uses stable Mojo `1.3.0` with MAX Core `26.8.0`. Pixi installs the
+[upstream `main` branch](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main)
 at the revision recorded in the lockfile.
 
 ```bash
