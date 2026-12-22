@@ -157,6 +157,80 @@ def test_backward_snapshots_after_rejection() raises:
         assert_almost_equal(result.y.item(1, j), -2.0 * expected, atol=1e-8)
 
 
+def test_float32_nonlinear_system_after_rejection() raises:
+    """The coupled system x'=-x², z'=xz has x=1/(1+t), z=1+t."""
+
+    def rhs(t: Float32, y: nm.NDArray[sj.f32]) raises -> nm.NDArray[sj.f32]:
+        var out = nm.zeros[sj.f32](nm.Shape(2))
+        var x = y.load(0)
+        out.store(0, val=-x * x)
+        out.store(1, val=x * y.load(1))
+        return out^
+
+    var y0 = nm.fromstring[sj.f32]("[1.0, 1.0]")
+    var result = solve_ivp[sj.f32](
+        rhs,
+        (Float32(0), Float32(1)),
+        y0,
+        first_step=Float32(1),
+        atol=Float32(1e-6),
+        rtol=Float32(1e-6),
+    )
+    assert_true(result.success)
+    assert_true(result.nsteps > len(result.t) - 1)
+    assert_equal(result.nfev, 1 + 6 * result.nsteps)
+    assert_equal(result.t.item(len(result.t) - 1), Float32(1))
+    for j in range(len(result.t)):
+        var expected = Float32(1) + result.t.item(j)
+        assert_almost_equal(
+            result.y.item(0, j), Float32(1) / expected, atol=1e-5
+        )
+        assert_almost_equal(result.y.item(1, j), expected, atol=1e-5)
+
+
+def test_rhs_returning_state_view() raises:
+    """A callback may return a view that shares storage with its stage state."""
+
+    def rhs(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        return y.view_with_layout(y.shape, y.strides, y.offset)
+
+    var y0 = nm.fromstring[sj.f64]("[1, -2]")
+    var result = solve_ivp[sj.f64](
+        rhs, (0.0, 1.0), y0, first_step=1.0, atol=1e-10, rtol=1e-10
+    )
+    assert_true(result.success)
+    assert_true(result.nsteps > len(result.t) - 1)
+    assert_equal(result.nfev, 1 + 6 * result.nsteps)
+    for j in range(len(result.t)):
+        var expected = exp(result.t.item(j))
+        assert_almost_equal(result.y.item(0, j), expected, atol=1e-8)
+        assert_almost_equal(result.y.item(1, j), -2.0 * expected, atol=1e-8)
+
+
+def test_strided_initial_state_and_rhs() raises:
+    def rhs(t: Float64, y: nm.NDArray[sj.f64]) raises -> nm.NDArray[sj.f64]:
+        var padded = nm.zeros[sj.f64](nm.Shape(4))
+        padded.store(0, val=-y.item(0))
+        padded.store(1, val=nan[sj.f64]())
+        padded.store(2, val=2.0 * y.item(1))
+        padded.store(3, val=nan[sj.f64]())
+        return padded[0:4:2]
+
+    var initial = nm.fromstring[sj.f64]("[1, 1000, -2, 1000]")
+    var y0 = initial[0:4:2]
+    var result = solve_ivp[sj.f64](
+        rhs, (0.0, 1.0), y0, first_step=0.5, atol=1e-10, rtol=1e-10
+    )
+    assert_true(result.success)
+    assert_equal(result.nfev, 1 + 6 * result.nsteps)
+    assert_equal(result.y.item(0, 0), Float64(1))
+    assert_equal(result.y.item(1, 0), Float64(-2))
+    var last = len(result.t) - 1
+    assert_equal(result.t.item(last), Float64(1))
+    assert_almost_equal(result.y.item(0, last), exp(-1.0), atol=1e-8)
+    assert_almost_equal(result.y.item(1, last), -2.0 * exp(2.0), atol=1e-8)
+
+
 def test_t_eval_interpolation() raises:
     """`t_eval` at points off the natural step grid still tracks the
     closed-form solution, within the (looser) interpolation tolerance."""
@@ -307,6 +381,32 @@ def test_non_finite_stage_preserves_accepted_points() raises:
     assert_equal(len(result.t), 2)
     assert_equal(result.t.item(1), Float64(0.25))
     assert_equal(result.y.item(0, 1), Float64(4))
+
+
+def test_non_finite_stage_state_precedes_callback() raises:
+    var calls = 0
+
+    def rhs(
+        t: Float64, y: nm.NDArray[sj.f64]
+    ) raises {mut calls} -> nm.NDArray[sj.f64]:
+        calls += 1
+        var out = nm.zeros[sj.f64](nm.Shape(2))
+        if calls == 2:
+            out.store(1, val=Float64(1e308))
+        return out^
+
+    var y0 = nm.fromstring[sj.f64]("[1, 2]")
+    # The second derivative is finite, but the third stage state overflows.
+    var result = solve_ivp[sj.f64](rhs, (0.0, 10.0), y0, first_step=10.0)
+    assert_equal(result.success, False)
+    assert_equal(result.status, -3)
+    assert_equal(result.nsteps, 1)
+    assert_equal(result.nfev, 2)
+    assert_equal(calls, 2)
+    assert_equal(len(result.t), 1)
+    assert_equal(result.t.item(0), Float64(0))
+    assert_equal(result.y.item(0, 0), Float64(1))
+    assert_equal(result.y.item(1, 0), Float64(2))
 
 
 def test_initial_failure_has_no_future_samples() raises:
