@@ -272,16 +272,18 @@ def _all_finite[
     return True
 
 
-def _valid_rhs[
+def _prepare_rhs[
     dtype: DType
 ](
-    values: NDArray[dtype], n: Int
+    mut values: NDArray[dtype], n: Int
 ) raises -> Bool where dtype.is_floating_point():
     if values.ndim != 1 or len(values) != n:
         raise Error(
             "SciJo [solve_ivp]: rhs_func must return a vector of length "
             + String(n)
         )
+    if not values.is_c_contiguous():
+        values = values.contiguous()
     return _all_finite(values)
 
 
@@ -312,101 +314,120 @@ def _rk45_attempt_step[
     retrying). Returns None if a stage becomes non-finite."""
     var n = len(y)
 
-    var y2 = y + (h * Scalar[dtype](RK45_A21)) * k1
-    if not _all_finite(y2):
-        return None
+    # Keep stage states independent because callback results may share their storage.
+    var y2 = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + (h * Scalar[dtype](RK45_A21)) * k1.load(i)
+        if not isfinite(value):
+            return None
+        y2.store(i, val=value)
     var k2 = rhs_func(t + Scalar[dtype](RK45_C2) * h, y2)
     nfev += 1
-    if not _valid_rhs(k2, n):
+    if not _prepare_rhs(k2, n):
         return None
 
-    var y3 = y + h * (
-        Scalar[dtype](RK45_A31) * k1 + Scalar[dtype](RK45_A32) * k2
-    )
-    if not _all_finite(y3):
-        return None
+    var y3 = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + h * (
+            Scalar[dtype](RK45_A31) * k1.load(i)
+            + Scalar[dtype](RK45_A32) * k2.load(i)
+        )
+        if not isfinite(value):
+            return None
+        y3.store(i, val=value)
     var k3 = rhs_func(t + Scalar[dtype](RK45_C3) * h, y3)
     nfev += 1
-    if not _valid_rhs(k3, n):
+    if not _prepare_rhs(k3, n):
         return None
 
-    var y4 = y + h * (
-        Scalar[dtype](RK45_A41) * k1
-        + Scalar[dtype](RK45_A42) * k2
-        + Scalar[dtype](RK45_A43) * k3
-    )
-    if not _all_finite(y4):
-        return None
+    var y4 = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + h * (
+            Scalar[dtype](RK45_A41) * k1.load(i)
+            + Scalar[dtype](RK45_A42) * k2.load(i)
+            + Scalar[dtype](RK45_A43) * k3.load(i)
+        )
+        if not isfinite(value):
+            return None
+        y4.store(i, val=value)
     var k4 = rhs_func(t + Scalar[dtype](RK45_C4) * h, y4)
     nfev += 1
-    if not _valid_rhs(k4, n):
+    if not _prepare_rhs(k4, n):
         return None
 
-    var y5 = y + h * (
-        Scalar[dtype](RK45_A51) * k1
-        + Scalar[dtype](RK45_A52) * k2
-        + Scalar[dtype](RK45_A53) * k3
-        + Scalar[dtype](RK45_A54) * k4
-    )
-    if not _all_finite(y5):
-        return None
+    var y5 = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + h * (
+            Scalar[dtype](RK45_A51) * k1.load(i)
+            + Scalar[dtype](RK45_A52) * k2.load(i)
+            + Scalar[dtype](RK45_A53) * k3.load(i)
+            + Scalar[dtype](RK45_A54) * k4.load(i)
+        )
+        if not isfinite(value):
+            return None
+        y5.store(i, val=value)
     var k5 = rhs_func(t + Scalar[dtype](RK45_C5) * h, y5)
     nfev += 1
-    if not _valid_rhs(k5, n):
+    if not _prepare_rhs(k5, n):
         return None
 
-    var y6 = y + h * (
-        Scalar[dtype](RK45_A61) * k1
-        + Scalar[dtype](RK45_A62) * k2
-        + Scalar[dtype](RK45_A63) * k3
-        + Scalar[dtype](RK45_A64) * k4
-        + Scalar[dtype](RK45_A65) * k5
-    )
-    if not _all_finite(y6):
-        return None
+    var y6 = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + h * (
+            Scalar[dtype](RK45_A61) * k1.load(i)
+            + Scalar[dtype](RK45_A62) * k2.load(i)
+            + Scalar[dtype](RK45_A63) * k3.load(i)
+            + Scalar[dtype](RK45_A64) * k4.load(i)
+            + Scalar[dtype](RK45_A65) * k5.load(i)
+        )
+        if not isfinite(value):
+            return None
+        y6.store(i, val=value)
     var k6 = rhs_func(t + h, y6)
     nfev += 1
-    if not _valid_rhs(k6, n):
+    if not _prepare_rhs(k6, n):
         return None
 
-    var y_new = y + h * (
-        Scalar[dtype](RK45_B1) * k1
-        + Scalar[dtype](RK45_B2) * k2
-        + Scalar[dtype](RK45_B3) * k3
-        + Scalar[dtype](RK45_B4) * k4
-        + Scalar[dtype](RK45_B5) * k5
-        + Scalar[dtype](RK45_B6) * k6
-    )
-    if not _all_finite(y_new):
-        return None
+    var y_new = empty[dtype](Shape(n))
+    for i in range(n):
+        var value = y.load(i) + h * (
+            Scalar[dtype](RK45_B1) * k1.load(i)
+            + Scalar[dtype](RK45_B2) * k2.load(i)
+            + Scalar[dtype](RK45_B3) * k3.load(i)
+            + Scalar[dtype](RK45_B4) * k4.load(i)
+            + Scalar[dtype](RK45_B5) * k5.load(i)
+            + Scalar[dtype](RK45_B6) * k6.load(i)
+        )
+        if not isfinite(value):
+            return None
+        y_new.store(i, val=value)
     var k7 = rhs_func(t + h, y_new)
     nfev += 1
-    if not _valid_rhs(k7, n):
+    if not _prepare_rhs(k7, n):
         return None
-
-    var y_err = h * (
-        Scalar[dtype](RK45_E1) * k1
-        + Scalar[dtype](RK45_E2) * k2
-        + Scalar[dtype](RK45_E3) * k3
-        + Scalar[dtype](RK45_E4) * k4
-        + Scalar[dtype](RK45_E5) * k5
-        + Scalar[dtype](RK45_E6) * k6
-        + Scalar[dtype](RK45_E7) * k7
-    )
 
     var sq_sum: Scalar[dtype] = 0.0
     for i in range(n):
+        var y_err = h * (
+            Scalar[dtype](RK45_E1) * k1.load(i)
+            + Scalar[dtype](RK45_E2) * k2.load(i)
+            + Scalar[dtype](RK45_E3) * k3.load(i)
+            + Scalar[dtype](RK45_E4) * k4.load(i)
+            + Scalar[dtype](RK45_E5) * k5.load(i)
+            + Scalar[dtype](RK45_E6) * k6.load(i)
+            + Scalar[dtype](RK45_E7) * k7.load(i)
+        )
         var yi = abs(y.load(i))
         var yni = abs(y_new.load(i))
         var scale_i = atol + rtol * (yi if yi > yni else yni)
-        if not isfinite(y_err.load(i)):
+        if not isfinite(y_err):
             return None
         if scale_i == 0:
             # Relative-only tolerance on an identically zero component.
-            if y_err.load(i) != 0:
+            if y_err != 0:
                 sq_sum += 2 * Scalar[dtype](n)
             continue
-        var r = y_err.load(i) / scale_i
+        var r = y_err / scale_i
         sq_sum += r * r
     var err_norm = sqrt(sq_sum / Scalar[dtype](n))
 
@@ -479,7 +500,7 @@ def _select_initial_step[
         return None
     var f1 = rhs_func(t0 + direction * h0, y1)
     nfev += 1
-    if not _valid_rhs(f1, n):
+    if not _prepare_rhs(f1, n):
         return None
 
     var d2_sq: Scalar[dtype] = 0.0
@@ -526,7 +547,12 @@ def _rk45_impl[
         raise InvalidArgumentError(
             "solve_ivp", "t_span", String(t_span), "finite endpoints"
         )
-    if y0.ndim != 1 or len(y0) == 0 or not _all_finite(y0):
+    if y0.ndim != 1 or len(y0) == 0:
+        raise Error(
+            "SciJo [solve_ivp]: y0 must be a nonempty vector of finite values"
+        )
+    var y = y0.contiguous()
+    if not _all_finite(y):
         raise Error(
             "SciJo [solve_ivp]: y0 must be a nonempty vector of finite values"
         )
@@ -562,7 +588,6 @@ def _rk45_impl[
 
     var n = len(y0)
     var t = t0
-    var y = y0.copy()
     var t_list = List[Scalar[dtype]]()
     var y_list = List[NDArray[dtype]]()
     var eval_idx = 0
@@ -613,7 +638,7 @@ def _rk45_impl[
 
     var f = rhs_func(t, y)
     var nfev = 1
-    if not _valid_rhs(f, n):
+    if not _prepare_rhs(f, n):
         return _trajectory[dtype](t_list, y_list, eval_states^, n, nfev, 0, -3)
 
     var h: Scalar[dtype]
