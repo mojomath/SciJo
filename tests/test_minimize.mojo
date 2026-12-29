@@ -189,6 +189,27 @@ def test_minimize_cg_quadratic_bowl() raises:
     assert_equal(result.method, "CG")
 
 
+def test_minimize_cg_backtracking_diagnostics() raises:
+    var calls = 0
+
+    def sphere(x: nm.NDArray[sj.f64]) raises {mut calls} -> Float64:
+        calls += 1
+        return 4.0 * (x.item(0) * x.item(0) + x.item(1) * x.item(1))
+
+    var x0 = nm.fromstring[sj.f64]("[1, -2]")
+    var result = minimize[sj.f64, method="CG"](
+        sphere, x0, options=CGOptions(fd_step=0.0009765625)
+    )
+    assert_true(result.success)
+    assert_equal(result.x.item(0), Float64(0))
+    assert_equal(result.x.item(1), Float64(0))
+    assert_equal(result.fun, Float64(0))
+    assert_equal(result.nit, 1)
+    # Initial evaluation, two central-difference gradients, and four trials.
+    assert_equal(result.nfev, 13)
+    assert_equal(calls, result.nfev)
+
+
 def test_minimize_bfgs_with_args() raises:
     """F(x) = a * ||x||^2, with `a` threaded through `args`."""
 

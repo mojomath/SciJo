@@ -25,7 +25,7 @@ from std.math import isfinite
 # ===----------------------------------------------------------------------=== #
 from numojo.core.ndarray import NDArray
 from numojo.core.type_aliases import Shape
-from numojo.routines.creation import zeros
+from numojo.routines.creation import empty, zeros
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
@@ -561,6 +561,21 @@ def _dot[
     return s
 
 
+def _scaled_add[
+    dtype: DType
+](x: NDArray[dtype], alpha: Scalar[dtype], p: NDArray[dtype]) raises -> NDArray[
+    dtype
+]:
+    """Returns a fresh vector `x + alpha * p` in one pass."""
+    if x.strides[0] != 1 or p.strides[0] != 1:
+        return x + alpha * p
+    var result = empty[dtype](Shape(x.size))
+    for i in range(x.size):
+        var scaled = alpha * p.load(i)
+        result.store(i, val=x.load(i) + scaled)
+    return result^
+
+
 def _matvec[
     dtype: DType
 ](A: NDArray[dtype], v: NDArray[dtype], n: Int) raises -> NDArray[dtype]:
@@ -639,7 +654,7 @@ def _armijo_line_search[
     var nfev = 0
     var it = 0
     while it < _ls_max_iter:
-        var f_new = f(x + alpha * p, args)
+        var f_new = f(_scaled_add(x, alpha, p), args)
         nfev += 1
         if not isfinite(f_new) or (
             f_new < fx and f_new <= fx + c1 * alpha * slope
@@ -730,7 +745,7 @@ def _bfgs[
                 x, fx, it, nfev, "BFGS", "line search stalled"
             )
 
-        var x_new = x + alpha * p
+        var x_new = _scaled_add(x, alpha, p)
         var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
         if not isfinite(norm(g_new)):
@@ -802,7 +817,7 @@ def _cg[
         if alpha == 0:
             return _failed_minimum(x, fx, it, nfev, "CG", "line search stalled")
 
-        var x_new = x + alpha * p
+        var x_new = _scaled_add(x, alpha, p)
         var g_new = _fd_gradient[dtype](f, x_new, args, fd_step)
         nfev += 2 * n
         if not isfinite(norm(g_new)):
@@ -821,7 +836,7 @@ def _cg[
         fx = ls[1]
         it += 1
 
-        var p_new = -g_new + beta * p
+        var p_new = _scaled_add(-g_new, beta, p)
         # Periodic restart along steepest descent, which bounds how far
         # conjugacy (and hence convergence) can degrade between resets.
         if it % n == 0 or _dot(g_new, p_new) >= 0:
@@ -935,7 +950,7 @@ def _brent_line_1d[
     var alpha = a + invphi * (b - a)
     var w = alpha
     var v = alpha
-    var fx = f(x + alpha * direction, args)
+    var fx = f(_scaled_add(x, alpha, direction), args)
     var fw = fx
     var fv = fx
     var nfev = 1
@@ -983,7 +998,7 @@ def _brent_line_1d[
         if u > b - tol2:
             u = b - tol2
 
-        var fu = f(x + u * direction, args)
+        var fu = f(_scaled_add(x, u, direction), args)
         nfev += 1
 
         if not isfinite(fu):
@@ -1013,7 +1028,7 @@ def _brent_line_1d[
                 v = u
                 fv = fu
 
-    var x_new = x + alpha * direction
+    var x_new = _scaled_add(x, alpha, direction)
     return (alpha, x_new^, fx, nfev)
 
 
