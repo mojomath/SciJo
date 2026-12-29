@@ -6,8 +6,11 @@
 ============================
 Forward-mode automatic differentiation: `Dual[Inner]` pairs a value with
 its derivative, both of type `Inner: Numeric`. Nesting
-`Dual[Dual[Primal[f64]]]` tracks a second derivative using the same chain
-rule applied twice.
+`Dual[Dual[Primal[f64]]]` (or `Dual[Dual[Float64]]`) tracks a second
+derivative using the same chain rule applied twice.
+
+`Dual` is a pure register struct with zero heap allocations and runs
+directly inside GPU threads (e.g., `Dual[SIMD[DType.float32, 1]]`).
 """
 
 # ===----------------------------------------------------------------------=== #
@@ -33,6 +36,7 @@ struct Dual[Inner: Numeric](
     var deriv: Self.Inner
 
     @staticmethod
+    @inline(.always)
     def one() -> Self:
         """The constant `1`, with a zero derivative.
 
@@ -42,6 +46,7 @@ struct Dual[Inner: Numeric](
         return Self(Self.Inner.one(), Self.Inner.constant(0.0))
 
     @staticmethod
+    @inline(.always)
     def constant(v: Float64) -> Self:
         """A literal, with a zero derivative.
 
@@ -54,6 +59,7 @@ struct Dual[Inner: Numeric](
         return Self(Self.Inner.constant(v), Self.Inner.constant(0.0))
 
     @staticmethod
+    @inline(.always)
     def variable(x: Float64) -> Self:
         """`x`, with its derivative seeded to `1` - the variable being
         differentiated with respect to. A constant should use
@@ -67,6 +73,7 @@ struct Dual[Inner: Numeric](
         """
         return Self(Self.Inner.constant(x), Self.Inner.one())
 
+    @inline(.always)
     def __add__(self, rhs: Self) -> Self:
         """Sum rule: `(f + g, f' + g')`.
 
@@ -78,6 +85,7 @@ struct Dual[Inner: Numeric](
         """
         return Self(self.value + rhs.value, self.deriv + rhs.deriv)
 
+    @inline(.always)
     def __mul__(self, rhs: Self) -> Self:
         """Product rule: `(f*g, f'*g + f*g')`.
 
@@ -92,6 +100,7 @@ struct Dual[Inner: Numeric](
             self.deriv * rhs.value + self.value * rhs.deriv,
         )
 
+    @inline(.always)
     def __neg__(self) -> Self:
         """`-self`.
 
@@ -100,6 +109,7 @@ struct Dual[Inner: Numeric](
         """
         return Self(-self.value, -self.deriv)
 
+    @inline(.always)
     def __truediv__(self, rhs: Self) -> Self:
         """Quotient rule: `(f/g, (f'*g - f*g') / g^2)`.
 
@@ -115,6 +125,7 @@ struct Dual[Inner: Numeric](
         )
         return Self(value^, deriv^)
 
+    @inline(.always)
     def exp(self) -> Self:
         """Chain rule: `d/dx[exp(f)] = f' * exp(f)`.
 
@@ -125,6 +136,7 @@ struct Dual[Inner: Numeric](
         var d = self.deriv * e.copy()
         return Self(e^, d^)
 
+    @inline(.always)
     def log(self) -> Self:
         """Chain rule: `d/dx[log(f)] = f' / f`.
 
@@ -133,6 +145,7 @@ struct Dual[Inner: Numeric](
         """
         return Self(self.value.log(), self.deriv / self.value)
 
+    @inline(.always)
     def sqrt(self) -> Self:
         """Chain rule: `d/dx[sqrt(f)] = f' / (2*sqrt(f))`.
 
@@ -144,6 +157,7 @@ struct Dual[Inner: Numeric](
         var d = self.deriv / (two * v.copy())
         return Self(v^, d^)
 
+    @inline(.always)
     def sin(self) -> Self:
         """Chain rule: `d/dx[sin(f)] = cos(f) * f'`.
 
@@ -152,6 +166,7 @@ struct Dual[Inner: Numeric](
         """
         return Self(self.value.sin(), self.value.cos() * self.deriv)
 
+    @inline(.always)
     def cos(self) -> Self:
         """Chain rule: `d/dx[cos(f)] = -sin(f) * f'`.
 
@@ -159,6 +174,94 @@ struct Dual[Inner: Numeric](
             `cos(self)`, with derivative via the chain rule.
         """
         return Self(self.value.cos(), -(self.value.sin() * self.deriv))
+
+    @inline(.always)
+    def abs(self) -> Self:
+        """Branchless chain rule: `d/dx[|f|] = copysign(1, f) * f'`.
+
+        Returns:
+            `|self|`, with sign-adjusted derivative.
+        """
+        var s = Self.Inner.one().copysign(self.value)
+        return Self(self.value.abs(), self.deriv * s)
+
+    @inline(.always)
+    def copysign(self, sign: Self) -> Self:
+        """Branchless `copysign`: `copysign(f, g) = f * sgn(f) * sgn(g)`.
+
+        Args:
+            sign: Value whose sign is copied.
+
+        Returns:
+            `copysign(self, sign)`, flipping `deriv` iff the sign flips.
+        """
+        var flip = Self.Inner.one().copysign(
+            self.value
+        ) * Self.Inner.one().copysign(sign.value)
+        return Self(self.value.copysign(sign.value), self.deriv * flip)
+
+    @inline(.always)
+    def floor(self) -> Self:
+        """The largest integer value not greater than `self.value`, with zero
+        derivative (piecewise constant).
+
+        Returns:
+            `floor(self.value)`, with derivative zero.
+        """
+        return Self(self.value.floor(), Self.Inner.constant(0.0))
+
+    @inline(.always)
+    def ceil(self) -> Self:
+        """The smallest integer value not less than `self.value`, with zero
+        derivative (piecewise constant).
+
+        Returns:
+            `ceil(self.value)`, with derivative zero.
+        """
+        return Self(self.value.ceil(), Self.Inner.constant(0.0))
+
+    @inline(.always)
+    def trunc(self) -> Self:
+        """`self.value` rounded toward zero, with zero derivative (piecewise
+        constant).
+
+        Returns:
+            `trunc(self.value)`, with derivative zero.
+        """
+        return Self(self.value.trunc(), Self.Inner.constant(0.0))
+
+    @inline(.always)
+    def erf(self) -> Self:
+        """Chain rule: `d/dx[erf(f)] = (2 / sqrt(pi)) * exp(-f^2) * f'`.
+
+        Returns:
+            `erf(self)`, with derivative via the chain rule.
+        """
+        # 2 / sqrt(pi), Abramowitz & Stegun 7.1.1
+        comptime TWO_OVER_SQRT_PI = 1.12837916709551257390
+        var val = self.value.erf()
+        var d = (
+            Self.Inner.constant(TWO_OVER_SQRT_PI)
+            * (-(self.value * self.value)).exp()
+            * self.deriv
+        )
+        return Self(val^, d^)
+
+    @inline(.always)
+    def erfc(self) -> Self:
+        """Chain rule: `d/dx[erfc(f)] = -(2 / sqrt(pi)) * exp(-f^2) * f'`.
+
+        Returns:
+            `erfc(self)`, with derivative via the chain rule.
+        """
+        comptime NEG_TWO_OVER_SQRT_PI = -1.12837916709551257390
+        var val = self.value.erfc()
+        var d = (
+            Self.Inner.constant(NEG_TWO_OVER_SQRT_PI)
+            * (-(self.value * self.value)).exp()
+            * self.deriv
+        )
+        return Self(val^, d^)
 
     def __lt__(
         self, other: Self
@@ -226,16 +329,6 @@ struct Dual[Inner: Numeric](
             Whether `self.value` equals `other.value`.
         """
         return self.value == other.value
-
-    def floor(self) -> Self where conforms_to(Self.Inner, NumericComparable):
-        """The largest integer value not greater than `self.value`, with a
-        zero derivative (only ever used to decide a branch, never to carry
-        a gradient).
-
-        Returns:
-            `floor(self.value)`, with derivative zero.
-        """
-        return Self(self.value.floor(), Self.Inner.constant(0.0))
 
 
 # ===----------------------------------------------------------------------=== #

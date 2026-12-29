@@ -1,19 +1,39 @@
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import copysign, cos, exp, log, sin, sqrt
-from std.testing import assert_almost_equal, assert_true, TestSuite
+from std.math import copysign, cos, exp, isinf, isnan, log, pi, sin, sqrt
+from std.memory import bitcast
+from std.python import Python
+from std.testing import (
+    assert_almost_equal,
+    assert_equal,
+    assert_true,
+    TestSuite,
+)
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo import f64
-from scijo.types import Complex, Dual, Numeric, Primal, variable, variable2
+from scijo import f32, f64
+import scijo.types._libm as _libm
+from scijo.types import (
+    Complex,
+    Dual,
+    Numeric,
+    Primal,
+    blend,
+    ge_indicator,
+    guard_nonzero,
+    max_of,
+    min_of,
+    variable,
+    variable2,
+)
 
 
 # ===----------------------------------------------------------------------=== #
-# Functions written once against `Numeric`, reused for both value and
-# derivative checks below.
+# Functions written once against `Numeric`, reused for value, SIMD, Complex,
+# and derivative checks below.
 # ===----------------------------------------------------------------------=== #
 
 
@@ -24,17 +44,17 @@ def constant_function[T: Numeric](x: T) -> T:
 
 def linear_function[T: Numeric](x: T) -> T:
     """F(x) = 3x + 2, f'(x) = 3."""
-    return 3.0 * x + 2.0
+    return T.constant(3.0) * x + T.constant(2.0)
 
 
 def quadratic_function[T: Numeric](x: T) -> T:
     """F(x) = 2x^2 + 3x + 1, f'(x) = 4x + 3."""
-    return 2.0 * x * x + 3.0 * x + 1.0
+    return T.constant(2.0) * x * x + T.constant(3.0) * x + T.one()
 
 
 def cubic_function[T: Numeric](x: T) -> T:
     """F(x) = x^3 - 2x^2 + x - 5, f'(x) = 3x^2 - 4x + 1."""
-    return x * x * x - 2.0 * x * x + x - 5.0
+    return x * x * x - T.constant(2.0) * x * x + x - T.constant(5.0)
 
 
 def sin_function[T: Numeric](x: T) -> T:
@@ -50,6 +70,309 @@ def cos_function[T: Numeric](x: T) -> T:
 def exp_function[T: Numeric](x: T) -> T:
     """F(x) = e^x, f'(x) = e^x."""
     return x.exp()
+
+
+def _ulp_diff(a: Float64, b: Float64) -> UInt64:
+    """IEEE-754 ULP distance between two finite floats of the same sign."""
+    var ua = bitcast[DType.uint64](a)
+    var ub = bitcast[DType.uint64](b)
+    return ua - ub if ua >= ub else ub - ua
+
+
+# ===----------------------------------------------------------------------=== #
+# Direct SIMD conformance to `Numeric` (no `Primal` wrapper required)
+# ===----------------------------------------------------------------------=== #
+
+
+def test_simd_direct_numeric_conformance() raises:
+    var x64 = Float64(2.0)
+    assert_almost_equal(
+        quadratic_function(x64), 15.0, msg="Float64 direct Numeric"
+    )
+
+    var x32 = Float32(2.0)
+    assert_almost_equal(
+        Float64(quadratic_function(x32)),
+        15.0,
+        atol=1e-5,
+        msg="Float32 direct Numeric",
+    )
+
+    var v = SIMD[f64, 4](-1.5, 0.0, 1.0, 2.0)
+    var qv = quadratic_function(v)
+    assert_almost_equal(qv[0], 2.0 * 2.25 - 4.5 + 1.0, msg="SIMD lane 0")
+    assert_almost_equal(qv[1], 1.0, msg="SIMD lane 1")
+    assert_almost_equal(qv[2], 6.0, msg="SIMD lane 2")
+    assert_almost_equal(qv[3], 15.0, msg="SIMD lane 3")
+
+    # Direct Dual[Float64] and Dual[SIMD[f32, 4]] without Primal
+    var d64 = Dual[Float64](Float64(2.0), Float64(1.0))
+    var dr64 = quadratic_function(d64)
+    assert_almost_equal(dr64.value, 15.0, msg="Dual[Float64] value")
+    assert_almost_equal(dr64.deriv, 11.0, msg="Dual[Float64] deriv")
+
+    var d32 = Dual[SIMD[f32, 4]](
+        SIMD[f32, 4](0.0, 1.0, 2.0, -1.0), SIMD[f32, 4](1.0)
+    )
+    var dr32 = quadratic_function(d32)
+    assert_almost_equal(Float64(dr32.deriv[0]), 3.0, atol=1e-5)
+    assert_almost_equal(Float64(dr32.deriv[1]), 7.0, atol=1e-5)
+    assert_almost_equal(Float64(dr32.deriv[2]), 11.0, atol=1e-5)
+    assert_almost_equal(Float64(dr32.deriv[3]), -1.0, atol=1e-5)
+
+
+# ===----------------------------------------------------------------------=== #
+# `_libm` float64 accuracy (fdlibm 5.3) vs Python math
+# ===----------------------------------------------------------------------=== #
+
+
+def test_libm_exp_f64_accuracy() raises:
+    var py_math = Python.import_module("math")
+    var xs: List[Float64] = [
+        -744.0,
+        -720.0,
+        -708.0,
+        -500.0,
+        -100.0,
+        -10.0,
+        -1.0,
+        -0.34657359027997264,
+        -1e-10,
+        -0.0,
+        0.0,
+        1e-10,
+        0.34657359027997264,
+        1.0,
+        10.0,
+        100.0,
+        500.0,
+        709.0,
+        709.78,
+    ]
+    for i in range(len(xs)):
+        var x = xs[i]
+        var got = _libm.exp_f64(x)
+        var ref_val = Float64(py=py_math.exp(x))
+        assert_true(
+            _ulp_diff(got, ref_val) <= 2,
+            msg="exp_f64 ULP mismatch at x="
+            + String(x)
+            + " got="
+            + String(got)
+            + " ref="
+            + String(ref_val),
+        )
+
+    # Edge cases: overflow, underflow, +/-Inf, NaN
+    var pos_inf = Float64(py=py_math.inf)
+    var neg_inf = -pos_inf
+    var nan_val = Float64(py=py_math.nan)
+    assert_true(isinf(_libm.exp_f64(Float64(710.0))))
+    assert_true(isinf(_libm.exp_f64(pos_inf)))
+    assert_equal(_libm.exp_f64(Float64(-750.0)), Float64(0.0))
+    assert_equal(_libm.exp_f64(neg_inf), Float64(0.0))
+    assert_true(isnan(_libm.exp_f64(nan_val)))
+
+    # Multi-lane SIMD check
+    var v = SIMD[f64, 4](-2.5, 0.0, 1.0, 5.0)
+    var ev = _libm.exp(v)
+    for lane in range(4):
+        var r = Float64(py=py_math.exp(v[lane]))
+        assert_true(_ulp_diff(ev[lane], r) <= 2)
+
+
+def test_libm_log_f64_accuracy() raises:
+    var py_math = Python.import_module("math")
+    var xs: List[Float64] = [
+        1e-320,
+        1e-310,
+        1e-300,
+        1e-100,
+        1e-10,
+        0.5,
+        0.7071067811865475,
+        0.99999999,
+        1.0,
+        1.00000001,
+        1.4142135623730951,
+        2.0,
+        10.0,
+        1e100,
+        1e300,
+    ]
+    for i in range(len(xs)):
+        var x = xs[i]
+        var got = _libm.log_f64(x)
+        var ref_val = Float64(py=py_math.log(x))
+        assert_true(
+            _ulp_diff(got, ref_val) <= 2,
+            msg="log_f64 ULP mismatch at x="
+            + String(x)
+            + " got="
+            + String(got)
+            + " ref="
+            + String(ref_val),
+        )
+
+    # Edge cases: 0 -> -Inf, negative -> NaN, +Inf -> +Inf, NaN -> NaN
+    var pos_inf = Float64(py=py_math.inf)
+    var nan_val = Float64(py=py_math.nan)
+    var log_zero = _libm.log_f64(Float64(0.0))
+    assert_true(isinf(log_zero) and log_zero < 0.0)
+    assert_true(isnan(_libm.log_f64(Float64(-1.0))))
+    var log_inf = _libm.log_f64(pos_inf)
+    assert_true(isinf(log_inf) and log_inf > 0.0)
+    assert_true(isnan(_libm.log_f64(nan_val)))
+
+
+def test_libm_erf_and_erfc_f64_accuracy() raises:
+    var py_math = Python.import_module("math")
+    var xs: List[Float64] = [
+        -10.0,
+        -5.0,
+        -3.0,
+        -2.0,
+        -1.25,
+        -1.0,
+        -0.84375,
+        -0.5,
+        -1e-6,
+        -0.0,
+        0.0,
+        1e-6,
+        0.24,
+        0.25,
+        0.5,
+        0.84375,
+        1.0,
+        1.25,
+        2.0,
+        2.85,
+        3.0,
+        5.0,
+        6.0,
+        10.0,
+    ]
+    for i in range(len(xs)):
+        var x = xs[i]
+        var got_erf = _libm.erf_f64(x)
+        var ref_erf = Float64(py=py_math.erf(x))
+        assert_true(
+            _ulp_diff(got_erf, ref_erf) <= 2,
+            msg="erf_f64 ULP mismatch at x="
+            + String(x)
+            + " got="
+            + String(got_erf)
+            + " ref="
+            + String(ref_erf),
+        )
+        # Odd symmetry
+        assert_equal(_libm.erf_f64(-x), -got_erf)
+
+        var got_erfc = _libm.erfc_f64(x)
+        var ref_erfc = Float64(py=py_math.erfc(x))
+        assert_true(
+            _ulp_diff(got_erfc, ref_erfc) <= 2,
+            msg="erfc_f64 ULP mismatch at x="
+            + String(x)
+            + " got="
+            + String(got_erfc)
+            + " ref="
+            + String(ref_erfc),
+        )
+
+    # Far tail erfc
+    for tail_x in [Float64(15.0), Float64(20.0), Float64(26.0)]:
+        var got_erfc = _libm.erfc_f64(tail_x)
+        var ref_erfc = Float64(py=py_math.erfc(tail_x))
+        assert_true(
+            _ulp_diff(got_erfc, ref_erfc) <= 2,
+            msg="erfc_f64 tail ULP mismatch at x=" + String(tail_x),
+        )
+
+    # Edge cases: +/-Inf, NaN, signed zero
+    var pos_inf = Float64(py=py_math.inf)
+    var neg_inf = -pos_inf
+    var nan_val = Float64(py=py_math.nan)
+    assert_equal(_libm.erf_f64(pos_inf), Float64(1.0))
+    assert_equal(_libm.erf_f64(neg_inf), Float64(-1.0))
+    assert_true(isnan(_libm.erf_f64(nan_val)))
+    assert_equal(_libm.erfc_f64(pos_inf), Float64(0.0))
+    assert_equal(_libm.erfc_f64(neg_inf), Float64(2.0))
+    assert_true(isnan(_libm.erfc_f64(nan_val)))
+    assert_equal(copysign(Float64(1.0), _libm.erf_f64(Float64(-0.0))), -1.0)
+
+
+# ===----------------------------------------------------------------------=== #
+# Branchless helpers on scalar, multi-lane SIMD, and Dual
+# ===----------------------------------------------------------------------=== #
+
+
+def test_branchless_helpers_scalar_and_simd() raises:
+    # Scalar ge_indicator including signed zero
+    assert_equal(ge_indicator(Float64(2.0), Float64(1.0)), Float64(1.0))
+    assert_equal(ge_indicator(Float64(1.0), Float64(1.0)), Float64(1.0))
+    assert_equal(ge_indicator(Float64(-0.0), Float64(0.0)), Float64(1.0))
+    assert_equal(ge_indicator(Float64(0.5), Float64(1.0)), Float64(0.0))
+
+    # Multi-lane SIMD[f64, 4]
+    var a = SIMD[f64, 4](-2.0, 0.0, 3.0, 5.0)
+    var b = SIMD[f64, 4](-1.0, 0.0, 2.0, 6.0)
+    var ind = ge_indicator(a, b)
+    assert_equal(ind[0], 0.0)
+    assert_equal(ind[1], 1.0)
+    assert_equal(ind[2], 1.0)
+    assert_equal(ind[3], 0.0)
+
+    var mx = max_of(a, b)
+    var mn = min_of(a, b)
+    assert_equal(mx[0], -1.0)
+    assert_equal(mx[1], 0.0)
+    assert_equal(mx[2], 3.0)
+    assert_equal(mx[3], 6.0)
+    assert_equal(mn[0], -2.0)
+    assert_equal(mn[1], 0.0)
+    assert_equal(mn[2], 2.0)
+    assert_equal(mn[3], 5.0)
+
+    var bl = blend(ind, SIMD[f64, 4](10.0), SIMD[f64, 4](-10.0))
+    assert_equal(bl[0], -10.0)
+    assert_equal(bl[1], 10.0)
+    assert_equal(bl[2], 10.0)
+    assert_equal(bl[3], -10.0)
+
+    var gz = guard_nonzero(SIMD[f64, 4](0.0, -0.0, 2.5, -3.5))
+    assert_equal(gz[0], 1.0)
+    assert_equal(gz[1], 1.0)
+    assert_equal(gz[2], 2.5)
+    assert_equal(gz[3], -3.5)
+
+    var gz2 = guard_nonzero(
+        SIMD[f64, 4](0.0, 4.0, -0.0, -2.0), SIMD[f64, 4](9.0)
+    )
+    assert_equal(gz2[0], 9.0)
+    assert_equal(gz2[1], 4.0)
+    assert_equal(gz2[2], 9.0)
+    assert_equal(gz2[3], -2.0)
+
+
+def test_branchless_helpers_dual() raises:
+    # f(x) = max(x^2, 3x) at x = 4 -> x^2 = 16, f'(4) = 8
+    var x_hi = Dual[Float64](Float64(4.0), Float64(1.0))
+    var res_hi = max_of(x_hi * x_hi, Dual[Float64].constant(3.0) * x_hi)
+    assert_almost_equal(res_hi.value, 16.0)
+    assert_almost_equal(res_hi.deriv, 8.0)
+
+    # At x = 1 -> 3x = 3, f'(1) = 3
+    var x_lo = Dual[Float64](Float64(1.0), Float64(1.0))
+    var res_lo = max_of(x_lo * x_lo, Dual[Float64].constant(3.0) * x_lo)
+    assert_almost_equal(res_lo.value, 3.0)
+    assert_almost_equal(res_lo.deriv, 3.0)
+
+    # ge_indicator has zero derivative
+    var g = ge_indicator(x_hi, Dual[Float64].constant(2.0))
+    assert_equal(g.value, 1.0)
+    assert_equal(g.deriv, 0.0)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -71,11 +394,15 @@ def test_primal_matches_scalar_transcendentals() raises:
     assert_almost_equal(sin_function(x).v, sin(0.5), msg="Primal sin")
     assert_almost_equal(cos_function(x).v, cos(0.5), msg="Primal cos")
     assert_almost_equal(exp_function(x).v, exp(0.5), msg="Primal exp")
+    assert_equal(Primal[f64](-2.3).abs().v, 2.3)
+    assert_equal(Primal[f64](2.3).copysign(Primal[f64](-1.0)).v, -2.3)
+    assert_equal(Primal[f64](2.7).floor().v, 2.0)
+    assert_equal(Primal[f64](2.2).ceil().v, 3.0)
+    assert_equal(Primal[f64](-2.7).trunc().v, -2.0)
 
 
 # ===----------------------------------------------------------------------=== #
-# Complex: arithmetic and transcendentals should match hand-derived complex
-# identities.
+# Complex: arithmetic, transcendentals, and new Numeric methods
 # ===----------------------------------------------------------------------=== #
 
 
@@ -99,16 +426,13 @@ def test_complex_arithmetic() raises:
 def test_complex_matches_quadratic() raises:
     var x = Complex[f64](2.0, -1.0)
     var result = quadratic_function(x)
-    # F(x) = 2x^2 + 3x + 1 at x = 2-i: x^2 = 3-4i, 2x^2 = 6-8i,
-    # 3x = 6-3i, so F(x) = (6-8i) + (6-3i) + 1 = 13 - 11i.
     assert_almost_equal(result.re, 13.0, msg="Complex quadratic re")
     assert_almost_equal(result.im, -11.0, msg="Complex quadratic im")
 
 
 def test_complex_exp_euler_identity() raises:
-    # e^(i*pi) = -1, the imaginary axis of exp's known closed form.
-    var pi = Complex[f64](0.0, 3.141592653589793)
-    var result = pi.exp()
+    var pi_c = Complex[f64](0.0, 3.141592653589793)
+    var result = pi_c.exp()
     assert_almost_equal(result.re, -1.0, msg="e^(i*pi) re")
     assert_almost_equal(result.im, 0.0, msg="e^(i*pi) im")
 
@@ -128,6 +452,42 @@ def test_complex_log_matches_exp() raises:
     assert_almost_equal(roundtrip.im, z.im, msg="exp(log(z)) im == z")
 
 
+def test_complex_numeric_extensions() raises:
+    var z = Complex[f64](3.0, 4.0)
+    var mag = z.abs()
+    assert_almost_equal(mag.re, 5.0)
+    assert_equal(mag.im, 0.0)
+
+    var r = Complex[f64](2.7, -1.3)
+    assert_equal(r.floor().re, 2.0)
+    assert_equal(r.floor().im, -2.0)
+    assert_equal(r.ceil().re, 3.0)
+    assert_equal(r.ceil().im, -1.0)
+    assert_equal(r.trunc().re, 2.0)
+    assert_equal(r.trunc().im, -1.0)
+
+    var cs = Complex[f64](3.0, 4.0).copysign(Complex[f64](-1.0, 1.0))
+    assert_equal(cs.re, -3.0)
+    assert_equal(cs.im, 4.0)
+
+    # Complex erf/erfc against scipy.special
+    var sp = Python.import_module("scipy.special")
+    var builtins = Python.import_module("builtins")
+    var z_test = Complex[f64](1.0, 0.5)
+    var py_z = builtins.complex(1.0, 0.5)
+    var py_erf = sp.erf(py_z)
+    var got_erf = z_test.erf()
+    assert_almost_equal(
+        got_erf.re, Float64(py=py_erf.real), atol=1e-13, msg="Complex erf re"
+    )
+    assert_almost_equal(
+        got_erf.im, Float64(py=py_erf.imag), atol=1e-13, msg="Complex erf im"
+    )
+    var got_erfc = z_test.erfc()
+    assert_almost_equal(got_erfc.re, 1.0 - Float64(py=py_erf.real), atol=1e-13)
+    assert_almost_equal(got_erfc.im, -Float64(py=py_erf.imag), atol=1e-13)
+
+
 def test_complex_division_extremes() raises:
     var huge = Complex[f64](1.6e308, 1.6e308)
     var tiny = Complex[f64](1e-310, -1e-310)
@@ -138,8 +498,6 @@ def test_complex_division_extremes() raises:
     assert_almost_equal(tiny_quotient.re, 1.0)
     assert_almost_equal(tiny_quotient.im, 0.0)
 
-    # Normalizing both components of the numerator by its largest one
-    # would erase the real component before it is divided by 0.5.
     var mixed = Complex[f64](1e-310, 1e308) / Complex[f64](0.5, 0.0)
     assert_true(mixed.re == 2e-310)
 
@@ -190,8 +548,7 @@ def test_complex_float32_extremes() raises:
 
 
 # ===----------------------------------------------------------------------=== #
-# Dual: the derivative component should match the closed-form derivative
-# exactly (no finite-difference tolerance needed).
+# Dual: derivatives including erf, erfc, abs, copysign, floor/ceil/trunc
 # ===----------------------------------------------------------------------=== #
 
 
@@ -250,6 +607,58 @@ def test_dual_exponential_derivative() raises:
     var result = exp_function(x)
     assert_almost_equal(result.value.v, exp(1.0), msg="exp(1)")
     assert_almost_equal(result.deriv.v, exp(1.0), msg="d/dx exp(x) = exp(x)")
+
+
+def test_dual_erf_erfc_abs_derivatives() raises:
+    var two_over_sqrt_pi = 2.0 / sqrt(pi)
+    for x0 in [-1.5, -0.5, 0.0, 0.75, 2.0]:
+        var x = variable(x0)
+        var r_erf = x.erf()
+        var expected_d = two_over_sqrt_pi * _libm.exp_f64(-x0 * x0)
+        assert_almost_equal(
+            r_erf.value.v, _libm.erf_f64(x0), atol=1e-15, msg="Dual erf value"
+        )
+        assert_almost_equal(
+            r_erf.deriv.v, expected_d, atol=1e-14, msg="Dual erf deriv"
+        )
+
+        var r_erfc = x.erfc()
+        assert_almost_equal(
+            r_erfc.value.v,
+            _libm.erfc_f64(x0),
+            atol=1e-15,
+            msg="Dual erfc value",
+        )
+        assert_almost_equal(
+            r_erfc.deriv.v, -expected_d, atol=1e-14, msg="Dual erfc deriv"
+        )
+
+    # abs derivative
+    var pos = variable(3.0).abs()
+    assert_equal(pos.value.v, 3.0)
+    assert_equal(pos.deriv.v, 1.0)
+
+    var neg = variable(-3.0).abs()
+    assert_equal(neg.value.v, 3.0)
+    assert_equal(neg.deriv.v, -1.0)
+
+    # copysign derivative
+    var cs_flip = variable(3.0).copysign(Dual[Primal[f64]].constant(-1.0))
+    assert_equal(cs_flip.value.v, -3.0)
+    assert_equal(cs_flip.deriv.v, -1.0)
+
+    var cs_same = variable(-3.0).copysign(Dual[Primal[f64]].constant(-1.0))
+    assert_equal(cs_same.value.v, -3.0)
+    assert_equal(cs_same.deriv.v, 1.0)
+
+    # floor/ceil/trunc have zero derivative
+    var x = variable(2.7)
+    assert_equal(x.floor().value.v, 2.0)
+    assert_equal(x.floor().deriv.v, 0.0)
+    assert_equal(x.ceil().value.v, 3.0)
+    assert_equal(x.ceil().deriv.v, 0.0)
+    assert_equal(x.trunc().value.v, 2.0)
+    assert_equal(x.trunc().deriv.v, 0.0)
 
 
 # ===----------------------------------------------------------------------=== #
