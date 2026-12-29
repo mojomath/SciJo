@@ -18,7 +18,7 @@ replicate that paper's active-set bookkeeping.
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import isfinite
+from std.math import isfinite, sqrt
 
 # ===----------------------------------------------------------------------=== #
 # External
@@ -1224,6 +1224,30 @@ def _build_proj_grad[
     return pg^
 
 
+def _lbfgs_gamma[
+    dtype: DType
+](
+    s_hist: List[NDArray[dtype]],
+    y_hist: List[NDArray[dtype]],
+) raises -> Scalar[
+    dtype
+]:
+    """Returns the Nocedal & Wright (Eq. 7.20) initial Hessian scaling
+    `gamma_k = (s_{k-1} . y_{k-1}) / (y_{k-1} . y_{k-1})`, or `1` when
+    no well-scaled history pair is available.
+    """
+    var m = len(s_hist)
+    if m == 0:
+        return Scalar[dtype](1.0)
+    var last = m - 1
+    var yy = _dot(y_hist[last], y_hist[last])
+    if yy > Scalar[dtype](1e-30):
+        var gamma = _dot(s_hist[last], y_hist[last]) / yy
+        if isfinite(gamma) and gamma > 0:
+            return gamma
+    return Scalar[dtype](1.0)
+
+
 def _lbfgs_Hg[
     dtype: DType
 ](
@@ -1246,18 +1270,125 @@ def _lbfgs_Hg[
         alpha_hist[i] = alpha_i
         q = q - alpha_i * y_hist[i]
 
-    var gamma = Scalar[dtype](1.0)
-    if m > 0:
-        var last = m - 1
-        var yy = _dot(y_hist[last], y_hist[last])
-        if yy > Scalar[dtype](1e-300):
-            gamma = _dot(s_hist[last], y_hist[last]) / yy
+    var gamma = _lbfgs_gamma[dtype](s_hist, y_hist)
 
     var r = gamma * q
     for i in range(m):
         var beta = rho_hist[i] * _dot(y_hist[i], r)
         r = r + (alpha_hist[i] - beta) * s_hist[i]
     return r^
+
+
+def _lbfgsb_direction[
+    dtype: DType
+](
+    x: NDArray[dtype],
+    g: NDArray[dtype],
+    s_hist: List[NDArray[dtype]],
+    y_hist: List[NDArray[dtype]],
+    rho_hist: List[Scalar[dtype]],
+    bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]],
+    n: Int,
+) raises -> NDArray[dtype]:
+    """Computes a feasible descent direction via two-metric projection
+    (Bertsekas 1982, Eqs. 17-19; Kim, Sra & Dhillon 2010, Sec. 3).
+
+    Partitions variables into the `eps_k`-binding set `A_k` (near a bound
+    with outward gradient) and the free set `F_k`. Applies the reduced
+    SPD inverse-Hessian block `(H_k)_{FF}` on `F_k` and positive diagonal
+    scaling `gamma_k * I` on `A_k`, eliminating cross-terms `H_{FA} g_A`
+    that can otherwise turn `-H_k g` into a projected ascent direction.
+    """
+    if not bounds:
+        return -_lbfgs_Hg[dtype](g, s_hist, y_hist, rho_hist)
+
+    ref bb = bounds.value()
+    ref lo = bb[0]
+    ref hi = bb[1]
+
+    # Bertsekas (1982, Eq. 17): eps_k = min(eps, ||x - P(x - g)||_2).
+    var w_sq = Scalar[dtype](0.0)
+    for i in range(n):
+        var xi = x.load(i)
+        var x_step = xi - g.load(i)
+        var l = lo.load(i)
+        var h = hi.load(i)
+        if x_step < l:
+            x_step = l
+        if x_step > h:
+            x_step = h
+        var diff = xi - x_step
+        w_sq += diff * diff
+    var eps_k = min(Scalar[dtype](1e-6), sqrt(w_sq))
+
+    var g_free = g.copy()
+    var is_binding = List[Bool](length=n, fill=False)
+    for i in range(n):
+        var xi = x.load(i)
+        var gi = g.load(i)
+        var l = lo.load(i)
+        var h = hi.load(i)
+        if (
+            l == h
+            or (xi <= l + eps_k and gi > 0)
+            or (xi >= h - eps_k and gi < 0)
+        ):
+            is_binding[i] = True
+            g_free.store(i, val=Scalar[dtype](0.0))
+
+    var Hg_free = _lbfgs_Hg[dtype](g_free, s_hist, y_hist, rho_hist)
+    var gamma = _lbfgs_gamma[dtype](s_hist, y_hist)
+
+    var p = empty[dtype](Shape(n))
+    for i in range(n):
+        if is_binding[i]:
+            p.store(i, val=-gamma * g.load(i))
+        else:
+            p.store(i, val=-Hg_free.load(i))
+    return p^
+
+
+def _projected_armijo_line_search[
+    dtype: DType,
+    F: def(NDArray[dtype], Optional[List[Scalar[dtype]]]) raises -> Scalar[
+        dtype
+    ],
+](
+    f: F,
+    x: NDArray[dtype],
+    fx: Scalar[dtype],
+    g: NDArray[dtype],
+    p: NDArray[dtype],
+    args: Optional[List[Scalar[dtype]]],
+    bounds: Optional[Tuple[NDArray[dtype], NDArray[dtype]]],
+    n: Int,
+) raises -> Tuple[
+    Bool, NDArray[dtype], Scalar[dtype], Int
+] where dtype.is_floating_point():
+    """Backtracking Armijo line search along the projection arc
+    `x(alpha) = P_{[lo, hi]}(x + alpha * p)` (Bertsekas 1982, Eq. 20).
+
+    Returns `(accepted, x_new, f_new, nfev)`. When `f_new` is non-finite,
+    returns `(False, x_new, f_new, nfev)` immediately so the caller can
+    report a non-finite objective failure rather than a stall.
+    """
+    var c1 = Scalar[dtype](_ls_c1)
+    var shrink = Scalar[dtype](_ls_shrink)
+    var alpha = Scalar[dtype](1.0)
+    var nfev = 0
+    for _ in range(_ls_max_iter):
+        var x_new = _scaled_add(x, alpha, p)
+        if bounds:
+            ref bb = bounds.value()
+            x_new = _clip_box[dtype](x_new, bb[0], bb[1], n)
+        var f_new = f(x_new, args)
+        nfev += 1
+        if not isfinite(f_new):
+            return (False, x_new^, f_new, nfev)
+        if f_new < fx and f_new <= fx + c1 * _dot(g, x_new - x):
+            return (True, x_new^, f_new, nfev)
+        alpha *= shrink
+    return (False, x.copy(), fx, nfev)
 
 
 def _lbfgsb[
@@ -1274,11 +1405,11 @@ def _lbfgsb[
     maxiter: Int,
     fd_step: Scalar[dtype],
 ) raises -> OptimizeResultVector[dtype] where dtype.is_floating_point():
-    """Limited-memory BFGS with simple box constraints: a two-loop
-    recursion over the last `_lbfgs_m` `(s, y)` pairs, a projected Armijo
-    backtracking line search, and convergence on the projected-gradient
-    norm. See the module docstring for how this differs from the
-    reference active-set L-BFGS-B algorithm.
+    """Limited-memory BFGS with simple box constraints: two-metric
+    projection (Bertsekas 1982) over the last `_lbfgs_m` `(s, y)` pairs,
+    a projected Armijo backtracking line search, and convergence on the
+    projected-gradient norm. See the module docstring for how this
+    differs from the reference active-set L-BFGS-B algorithm.
     """
     var n = x0.size
 
@@ -1305,35 +1436,36 @@ def _lbfgsb[
     var converged = norm(pg) <= gtol
 
     while it < maxiter and not converged:
-        var Hg = _lbfgs_Hg[dtype](g, s_hist, y_hist, rho_hist)
-        var p = -Hg
+        var p = _lbfgsb_direction[dtype](
+            x, g, s_hist, y_hist, rho_hist, bounds, n
+        )
 
-        var alpha = Scalar[dtype](1.0)
-        var x_new = x + alpha * p
-        if bounds:
-            ref bb = bounds.value()
-            x_new = _clip_box[dtype](x_new, bb[0], bb[1], n)
-        var f_new = f(x_new, args)
-        nfev += 1
-
-        var c1 = Scalar[dtype](_ls_c1)
-        var ls_it = 0
-        while f_new > fx + c1 * _dot(g, x_new - x) and ls_it < _ls_max_iter:
-            alpha *= Scalar[dtype](_ls_shrink)
-            x_new = x + alpha * p
-            if bounds:
-                ref bb2 = bounds.value()
-                x_new = _clip_box[dtype](x_new, bb2[0], bb2[1], n)
-            f_new = f(x_new, args)
-            nfev += 1
-            ls_it += 1
-
-        if not isfinite(f_new):
+        var ls = _projected_armijo_line_search[dtype](
+            f, x, fx, g, p, args, bounds, n
+        )
+        nfev += ls[3]
+        if not isfinite(ls[2]):
             return _failed_minimum(x, fx, it, nfev, "L-BFGS-B")
-        if f_new >= fx or f_new > fx + c1 * _dot(g, x_new - x):
+        if not ls[0] and len(s_hist) > 0:
+            # Reset stale L-BFGS curvature history and retry along projected
+            # steepest descent before declaring a stall.
+            s_hist.clear()
+            y_hist.clear()
+            rho_hist.clear()
+            var p_sd = -g
+            ls = _projected_armijo_line_search[dtype](
+                f, x, fx, g, p_sd, args, bounds, n
+            )
+            nfev += ls[3]
+            if not isfinite(ls[2]):
+                return _failed_minimum(x, fx, it, nfev, "L-BFGS-B")
+        if not ls[0]:
             return _failed_minimum(
                 x, fx, it, nfev, "L-BFGS-B", "line search stalled"
             )
+
+        var x_new = ls[1].copy()
+        var f_new = ls[2]
         var g_new = _fd_gradient[dtype](f, x_new, args, fd_step, bounds)
         nfev += 2 * n
         if not isfinite(norm(g_new)):
@@ -1342,7 +1474,11 @@ def _lbfgsb[
         var s = x_new - x
         var y = g_new - g
         var sy = _dot(s, y)
-        if sy > Scalar[dtype](1e-10):
+        var s_norm = norm(s)
+        var y_norm = norm(y)
+        if sy > Scalar[dtype](1e-12) * s_norm * y_norm and sy > Scalar[dtype](
+            1e-30
+        ):
             if len(s_hist) >= _lbfgs_m:
                 _ = s_hist.pop(0)
                 _ = y_hist.pop(0)

@@ -565,5 +565,171 @@ def test_minimize_failed_line_search() raises:
     assert_equal(result.fun, Float64(0))
 
 
+def _check_lbfgsb_separable_bounded_quadratic[
+    dtype: DType
+](
+    size: Int,
+    lower: Scalar[dtype],
+    upper: Scalar[dtype],
+    gtol: Float64,
+    fd_step: Float64,
+    atol: Scalar[dtype],
+    pg_tol: Scalar[dtype],
+) raises where dtype.is_floating_point():
+    def target(i: Int) -> Scalar[dtype]:
+        return Scalar[dtype](i % 7 - 3) * Scalar[dtype](0.25)
+
+    def quadratic(x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
+        var total = Scalar[dtype](0.0)
+        for i in range(x.size):
+            var delta = x.load(i) - target(i)
+            total += Scalar[dtype](1 << (i % 4)) * delta * delta
+        return total
+
+    var x0 = nm.zeros[dtype](nm.Shape(size))
+    var lo = nm.zeros[dtype](nm.Shape(size))
+    var hi = nm.zeros[dtype](nm.Shape(size))
+    for i in range(size):
+        x0.store(i, val=Scalar[dtype](2 + i % 3))
+        lo.store(i, val=lower)
+        hi.store(i, val=upper)
+
+    var result = minimize[dtype, method="L-BFGS-B"](
+        quadratic,
+        x0,
+        bounds=(lo^, hi^),
+        options=LBFGSBOptions(gtol=gtol, fd_step=fd_step),
+    )
+    assert_true(result.success)
+    assert_equal(result.message, "converged")
+    assert_equal(result.method, "L-BFGS-B")
+
+    var max_err = Scalar[dtype](0.0)
+    var max_pg = Scalar[dtype](0.0)
+    for i in range(size):
+        var xi = result.x.load(i)
+        assert_true(xi >= lower and xi <= upper)
+        var expected = max(lower, min(upper, target(i)))
+        var err = abs(xi - expected)
+        if err > max_err:
+            max_err = err
+        var grad = (
+            Scalar[dtype](2.0) * Scalar[dtype](1 << (i % 4)) * (xi - target(i))
+        )
+        var projected = xi - max(lower, min(upper, xi - grad))
+        var pg_abs = abs(projected)
+        if pg_abs > max_pg:
+            max_pg = pg_abs
+    assert_true(max_err <= atol)
+    assert_true(max_pg <= pg_tol)
+
+
+def test_minimize_lbfgsb_bounded_quadratic_regression() raises:
+    """Regression test for L-BFGS-B line-search stall on bounded quadratics."""
+    _check_lbfgsb_separable_bounded_quadratic[sj.f64](
+        4, -0.5, 4.0, gtol=1e-5, fd_step=1e-6, atol=1e-5, pg_tol=1e-5
+    )
+    _check_lbfgsb_separable_bounded_quadratic[sj.f64](
+        128, 0.0, 3.0, gtol=1e-5, fd_step=1e-6, atol=1e-5, pg_tol=1e-5
+    )
+
+
+def test_minimize_lbfgsb_bounded_float32() raises:
+    """Bounded L-BFGS-B convergence in Float32."""
+    _check_lbfgsb_separable_bounded_quadratic[DType.float32](
+        4, -0.5, 4.0, gtol=1e-3, fd_step=1e-3, atol=1e-3, pg_tol=2e-3
+    )
+    _check_lbfgsb_separable_bounded_quadratic[DType.float32](
+        16, 0.0, 3.0, gtol=1e-2, fd_step=1e-3, atol=5e-3, pg_tol=1e-2
+    )
+
+
+def _check_lbfgsb_coupled_active_bounds[
+    dtype: DType
+](
+    gtol: Float64, fd_step: Float64, atol: Float64
+) raises where dtype.is_floating_point():
+    """Coupled strictly convex quadratic with active lower bound (x0=0),
+    active upper bound (x1=1), and free interior optimum (x2=0.5).
+    """
+
+    def coupled(x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
+        var x0 = x.load(0)
+        var x1 = x.load(1)
+        var x2 = x.load(2)
+        var t0 = x0 + Scalar[dtype](2.0)
+        var t1 = x1 - Scalar[dtype](3.0)
+        var t2 = x2 - Scalar[dtype](0.5)
+        var c0 = x2 - x0
+        var c1 = x2 - x1
+        return (
+            t0 * t0 + t1 * t1 + Scalar[dtype](2.0) * t2 * t2 + c0 * c0 + c1 * c1
+        )
+
+    var x0 = nm.fromstring[dtype]("[1.5, -0.5, -1.5]")
+    var lo = nm.fromstring[dtype]("[0.0, -1.0, -2.0]")
+    var hi = nm.fromstring[dtype]("[2.0, 1.0, 2.0]")
+    var result = minimize[dtype, method="L-BFGS-B"](
+        coupled,
+        x0,
+        bounds=(lo^, hi^),
+        options=LBFGSBOptions(gtol=gtol, fd_step=fd_step),
+    )
+    assert_true(result.success)
+    assert_equal(result.message, "converged")
+    assert_almost_equal(result.x.item(0), Scalar[dtype](0.0), atol=atol)
+    assert_almost_equal(result.x.item(1), Scalar[dtype](1.0), atol=atol)
+    assert_almost_equal(result.x.item(2), Scalar[dtype](0.5), atol=atol)
+
+
+def test_minimize_lbfgsb_active_lower_and_upper_bounds() raises:
+    """Active lower and upper bounds with off-diagonal Hessian coupling."""
+    _check_lbfgsb_coupled_active_bounds[sj.f64](
+        gtol=1e-6, fd_step=1e-6, atol=1e-5
+    )
+    _check_lbfgsb_coupled_active_bounds[DType.float32](
+        gtol=1e-2, fd_step=1e-3, atol=5e-3
+    )
+
+
+def test_minimize_lbfgsb_unconstrained() raises:
+    """Unconstrained L-BFGS-B converges to exact targets in Float64 and Float32.
+    """
+
+    def check[
+        dtype: DType
+    ](
+        gtol: Float64, fd_step: Float64, atol: Float64
+    ) raises where dtype.is_floating_point():
+        var n = 16
+
+        def target(i: Int) -> Scalar[dtype]:
+            return Scalar[dtype](i % 7 - 3) * Scalar[dtype](0.25)
+
+        def quadratic(x: nm.NDArray[dtype]) raises -> Scalar[dtype]:
+            var total = Scalar[dtype](0.0)
+            for i in range(x.size):
+                var delta = x.load(i) - target(i)
+                total += Scalar[dtype](1 << (i % 4)) * delta * delta
+            return total
+
+        var x0 = nm.zeros[dtype](nm.Shape(n))
+        for i in range(n):
+            x0.store(i, val=Scalar[dtype](2 + i % 3))
+
+        var result = minimize[dtype, method="L-BFGS-B"](
+            quadratic,
+            x0,
+            options=LBFGSBOptions(gtol=gtol, fd_step=fd_step),
+        )
+        assert_true(result.success)
+        assert_equal(result.message, "converged")
+        for i in range(n):
+            assert_almost_equal(result.x.load(i), target(i), atol=atol)
+
+    check[sj.f64](gtol=1e-6, fd_step=1e-6, atol=1e-5)
+    check[DType.float32](gtol=1e-3, fd_step=1e-3, atol=1e-3)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
