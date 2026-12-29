@@ -5,39 +5,42 @@
 """Types Module (`scijo.types`)
 ===============================
 A `Numeric` trait and the numeric types that conform to it,
-so a single SciJo kernel can be called with a Primal value, a Complex value, or with a value
-that also carries its own derivative.
+so a single SciJo kernel can be called directly with a `SIMD` / `Float64` /
+`Float32` value, a `Primal` value, a `Complex` value, or a `Dual` value that
+also carries its own derivative.
 
 
 Available Types
 ---------------
-- `Numeric`  - the trait: `+`, `-`, `*`, `/`, `exp`, `log`, `sqrt`, `sin`,
-  `cos`, and the `one()`/`constant()` factories every conformer needs. Every
-  operator also accepts a bare `Float64` on either side, so a kernel can
-  write `2.0 * x + 1.0` instead of `T.constant(2.0) * x + T.constant(1.0)`.
-- `NumericComparable` - `Numeric` plus `<`, `<=`, `>`, `==`, and `floor()`,
-  for algorithms that branch by magnitude (series vs. asymptotic, reflection
-  formulas, convergence cutoffs) - see `scijo.special`, which is written
-  generically over this trait so every function there gets an exact `Dual`
-  derivative for free, with no hand-written chain-rule formula.
+- `Numeric`  - the trait: `Self`-only `+`, `-`, `*`, `/`, `exp`, `log`,
+  `sqrt`, `sin`, `cos`, `abs`, `copysign`, `floor`, `ceil`, `trunc`, `erf`,
+  `erfc`, and the `one()`/`constant()` factories every conformer needs.
+  `SIMD` conforms retroactively to `Numeric`.
+- `NumericComparable` - `Numeric` plus `<`, `<=`, `>`, `==` and `Float64`
+  mixed-literal arithmetic (`2.0 * x + 1.0`) for scalar algorithms that branch
+  by magnitude (series vs. asymptotic, reflection formulas, convergence
+  cutoffs) - see `scijo.special`.
+- `ge_indicator`, `blend`, `max_of`, `min_of`, `guard_nonzero` - branchless,
+  SIMD-wide, GPU-safe selection helpers built purely on `Numeric`.
 - `Primal`   - a thin, zero-cost wrapper over `SIMD[dtype, width]`.
 - `Complex`  - `re + im*i`, with the usual complex arithmetic and
   transcendentals (principal branch for `log`/`sqrt`).
 - `Dual`     - forward-mode automatic differentiation: `(value, derivative)`.
-  `Dual[Complex[f64]]` differentiates complex-valued kernels the same way.
+  `Dual[Complex[f64]]` differentiates complex-valued kernels;
+  `Dual[SIMD[DType.float32, 1]]` runs directly inside GPU threads.
 - `variable`, `variable2` - free functions that build a `Dual`/nested `Dual`
   seeded at a point, without having to name the nested generic type.
 
 Examples
 --------
     ```mojo
-    from scijo.types import Numeric, Primal, variable
+    from scijo.types import Numeric, variable
 
     def f[T: Numeric](x: T) -> T:
-        return x * x + 2.0 * x
+        return x * x + T.constant(2.0) * x
 
     def main() raises:
-        print(f(Primal[f64](3.0)).v)         # 15.0
+        print(f(Float64(3.0)))               # 15.0
         print(f(variable(3.0)).deriv.v)      # f'(3) = 2*3 + 2 = 8.0
     ```
 """
@@ -52,5 +55,12 @@ from .dual import (
     variable,
     variable2,
 )
-from .numeric import Numeric
+from .numeric import (
+    Numeric,
+    blend,
+    ge_indicator,
+    guard_nonzero,
+    max_of,
+    min_of,
+)
 from .primal import Primal

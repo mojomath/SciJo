@@ -19,26 +19,29 @@ NOTES:
 # ===----------------------------------------------------------------------=== #
 from std.math import (
     atan2,
+    ceil,
     copysign,
     cos,
     cosh,
-    exp,
+    floor,
     fma,
     frexp,
     isfinite,
     ldexp,
-    log,
     log1p,
     max,
     min,
+    pi,
     sin,
     sinh,
     sqrt,
+    trunc,
 )
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+import scijo.types._libm as _libm
 from scijo.types.numeric import Numeric
 
 
@@ -169,7 +172,7 @@ struct Complex[dtype: DType, width: Int = 1](
         Returns:
             The exponential of `self`.
         """
-        var r = exp(self.re)
+        var r = _libm.exp(self.re)
         return Self(r * cos(self.im), r * sin(self.im))
 
     def log(self) -> Self where Self.dtype.is_floating_point():
@@ -185,7 +188,7 @@ struct Complex[dtype: DType, width: Int = 1](
         var use_ratio = major.gt(0) & (major - major).eq(0)
         var divisor = use_ratio.select(major, 1)
         var ratio = use_ratio.select(minor, 0) / divisor
-        var magnitude_log = log(major) + 0.5 * log1p(ratio * ratio)
+        var magnitude_log = _libm.log(major) + 0.5 * log1p(ratio * ratio)
 
         # Close to the unit circle, compute |z|² - 1 directly to avoid
         # subtracting nearly equal logarithms and losing the small result.
@@ -258,6 +261,117 @@ struct Complex[dtype: DType, width: Int = 1](
             The cosine of `self`.
         """
         return Self(cos(self.re) * cosh(self.im), -sin(self.re) * sinh(self.im))
+
+    def abs(self) -> Self where Self.dtype.is_floating_point():
+        """The complex modulus `|self| = sqrt(re^2 + im^2)` as a purely-real
+        `Complex`, scaled to avoid intermediate overflow/underflow.
+
+        Returns:
+            `Complex(|self|, 0)`.
+        """
+        comptime V = SIMD[Self.dtype, Self.width]
+        var a = self.re.__abs__()
+        var b = self.im.__abs__()
+        var major = max(a, b)
+        var minor = min(a, b)
+        var is_zero = major.eq(0)
+        var ratio = minor / is_zero.select(V(1), major)
+        var mag = is_zero.select(V(0), major * sqrt(V(1) + ratio * ratio))
+        return Self(mag, V(0))
+
+    def copysign(self, sign: Self) -> Self where Self.dtype.is_floating_point():
+        """Component-wise IEEE-754 `copysign`.
+
+        Args:
+            sign: Value whose component signs are copied.
+
+        Returns:
+            `Complex(copysign(re, sign.re), copysign(im, sign.im))`.
+        """
+        return Self(copysign(self.re, sign.re), copysign(self.im, sign.im))
+
+    def floor(self) -> Self where Self.dtype.is_floating_point():
+        """Component-wise `floor`.
+
+        Returns:
+            `Complex(floor(re), floor(im))`.
+        """
+        return Self(floor(self.re), floor(self.im))
+
+    def ceil(self) -> Self where Self.dtype.is_floating_point():
+        """Component-wise `ceil`.
+
+        Returns:
+            `Complex(ceil(re), ceil(im))`.
+        """
+        return Self(ceil(self.re), ceil(self.im))
+
+    def trunc(self) -> Self where Self.dtype.is_floating_point():
+        """Component-wise `trunc`.
+
+        Returns:
+            `Complex(trunc(re), trunc(im))`.
+        """
+        return Self(trunc(self.re), trunc(self.im))
+
+    def erf(self) -> Self where Self.dtype.is_floating_point():
+        """The complex error function `erf(x + i*y)` via Abramowitz & Stegun
+        7.1.29, reducing identically to 1-ULP real `erf(x)` when `im == 0`.
+
+        Returns:
+            `erf(self)`.
+        """
+        comptime V = SIMD[Self.dtype, Self.width]
+        var x = self.re
+        var y = self.im
+        var ex2 = _libm.exp(-(x * x))
+        var two_xy = V(2.0) * x * y
+        var c2 = cos(two_xy)
+        var s2 = sin(two_xy)
+        var x_zero = x.eq(0.0)
+        var denom0 = x_zero.select(V(1.0), V(2.0 * pi) * x)
+        var re_term0 = x_zero.select(V(0.0), (V(1.0) - c2) / denom0)
+        var im_term0 = x_zero.select(y / V(pi), s2 / denom0)
+
+        var sum_re = V(0.0)
+        var sum_im = V(0.0)
+        var four_x2 = V(4.0) * x * x
+        var two_x = V(2.0) * x
+        # Abramowitz & Stegun 7.1.29: n = 1..12 reaches e^(-36) ~ 2.3e-16
+        comptime for n in range(1, 13):
+            var nf = V(Float64(n))
+            var weight = _libm.exp(V(-0.25 * Float64(n * n))) / (
+                V(Float64(n * n)) + four_x2
+            )
+            var ny = nf * y
+            var ch = cosh(ny)
+            var sh = sinh(ny)
+            var fn_val = two_x - two_x * ch * c2 + nf * sh * s2
+            var gn_val = two_x * ch * s2 + nf * sh * c2
+            sum_re += weight * fn_val
+            sum_im += weight * gn_val
+
+        var scale = V(2.0 / pi) * ex2
+        var is_real = y.eq(0.0)
+        var re_out = _libm.erf(x) + is_real.select(
+            V(0.0), ex2 * re_term0 + scale * sum_re
+        )
+        var im_out = is_real.select(V(0.0), ex2 * im_term0 + scale * sum_im)
+        return Self(re_out, im_out)
+
+    def erfc(self) -> Self where Self.dtype.is_floating_point():
+        """The complex complementary error function `erfc(self) = 1 - erf(self)`,
+        using direct real `erfc(re)` when `im == 0` to preserve tail accuracy.
+
+        Returns:
+            `erfc(self)`.
+        """
+        comptime V = SIMD[Self.dtype, Self.width]
+        var e = self.erf()
+        var is_real = self.im.eq(0.0)
+        var re_out = is_real.select(_libm.erfc(self.re), V(1.0) - e.re)
+        var im_out = is_real.select(V(0.0), -e.im)
+        return Self(re_out, im_out)
 
 
 def _needs_division_scaling(value: Float64) -> Bool:

@@ -29,7 +29,7 @@ def main() raises:
 
 def f[T: Numeric](x: T) -> T:
     """F(x) = x^3 - 2x^2 + x - 5, f'(x) = 3x^2 - 4x + 1, f''(x) = 6x - 4."""
-    return x * x * x - 2.0 * x * x + x - 5.0
+    return x * x * x - T.constant(2.0) * x * x + x - T.constant(5.0)
 
 
 # ===----------------------------------------------------------------------=== #

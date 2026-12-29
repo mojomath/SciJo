@@ -12,17 +12,19 @@ A thin, zero-cost wrapper over `SIMD[dtype, width]` conforming to
 # Stdlib
 # ===----------------------------------------------------------------------=== #
 from std.math import (
+    ceil,
+    copysign,
     cos,
-    exp,
     floor,
-    log,
     sin,
     sqrt,
+    trunc,
 )
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+import scijo.types._libm as _libm
 from scijo.types.comparable import NumericComparable
 from scijo.types.numeric import Numeric
 
@@ -50,6 +52,7 @@ struct Primal[dtype: DType, width: Int = 1](
         self.v = SIMD[Self.dtype, Self.width](v)
 
     @staticmethod
+    @inline(.always)
     def one() -> Self:
         """The multiplicative identity, `1`.
 
@@ -59,6 +62,7 @@ struct Primal[dtype: DType, width: Int = 1](
         return Self(SIMD[Self.dtype, Self.width](1))
 
     @staticmethod
+    @inline(.always)
     def constant(v: Float64) -> Self:
         """Wraps a literal `Float64` as a `Primal`.
 
@@ -117,7 +121,7 @@ struct Primal[dtype: DType, width: Int = 1](
         Returns:
             The exponential of `self`.
         """
-        return Self(exp(self.v))
+        return Self(_libm.exp(self.v))
 
     def log(self) -> Self where Self.dtype.is_floating_point():
         """The natural logarithm of `self`.
@@ -125,7 +129,7 @@ struct Primal[dtype: DType, width: Int = 1](
         Returns:
             The natural log of `self`.
         """
-        return Self(log(self.v))
+        return Self(_libm.log(self.v))
 
     def sqrt(self) -> Self where Self.dtype.is_floating_point():
         """The non-negative square root of `self`.
@@ -150,6 +154,65 @@ struct Primal[dtype: DType, width: Int = 1](
             The cosine of `self`.
         """
         return Self(cos(self.v))
+
+    def abs(self) -> Self where Self.dtype.is_floating_point():
+        """The absolute value `|self|`.
+
+        Returns:
+            Element-wise `|self|`.
+        """
+        return Self(self.v.__abs__())
+
+    def copysign(self, sign: Self) -> Self where Self.dtype.is_floating_point():
+        """Magnitude of `self` with the sign of `sign`.
+
+        Args:
+            sign: Value whose sign is copied.
+
+        Returns:
+            Element-wise `copysign(self, sign)`.
+        """
+        return Self(copysign(self.v, sign.v))
+
+    def floor(self) -> Self where Self.dtype.is_floating_point():
+        """The largest integer value not greater than `self`.
+
+        Returns:
+            Element-wise `floor(self)`.
+        """
+        return Self(floor(self.v))
+
+    def ceil(self) -> Self where Self.dtype.is_floating_point():
+        """The smallest integer value not less than `self`.
+
+        Returns:
+            Element-wise `ceil(self)`.
+        """
+        return Self(ceil(self.v))
+
+    def trunc(self) -> Self where Self.dtype.is_floating_point():
+        """`self` rounded toward zero to an integer value.
+
+        Returns:
+            Element-wise `trunc(self)`.
+        """
+        return Self(trunc(self.v))
+
+    def erf(self) -> Self where Self.dtype.is_floating_point():
+        """The error function `erf(self)`.
+
+        Returns:
+            Element-wise `erf(self)`.
+        """
+        return Self(_libm.erf(self.v))
+
+    def erfc(self) -> Self where Self.dtype.is_floating_point():
+        """The complementary error function `erfc(self)`.
+
+        Returns:
+            Element-wise `erfc(self)`.
+        """
+        return Self(_libm.erfc(self.v))
 
     def __lt__(
         self, other: Self
@@ -215,13 +278,3 @@ struct Primal[dtype: DType, width: Int = 1](
             Whether `self` equals `other`.
         """
         return self.v[0] == other.v[0]
-
-    def floor(
-        self,
-    ) -> Self where Self.dtype.is_floating_point() and Self.width == 1:
-        """The largest integer value not greater than `self`.
-
-        Returns:
-            `floor(self)`.
-        """
-        return Self(floor(self.v[0]))
