@@ -1,6 +1,15 @@
 # ===----------------------------------------------------------------------=== #
 # SciJo: Pure-Mojo 1-ULP float64 math primitives for scijo.types
 # Distributed under the Apache 2.0 License.
+#
+# Derived from Sun Microsystems' FDLIBM 5.3 (e_exp.c, e_log.c, s_erf.c).
+# Original FDLIBM copyright and permission notice:
+#
+#   Copyright (C) 1993-2004 by Sun Microsystems, Inc. All rights reserved.
+#
+#   Developed at SunPro, a Sun Microsystems, Inc. business.
+#   Permission to use, copy, modify, and distribute this software is freely
+#   granted, provided that this notice is preserved.
 # ===----------------------------------------------------------------------=== #
 """Float64 Math Primitives (`scijo.types._libm`)
 ================================================
