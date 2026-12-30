@@ -37,7 +37,7 @@ from scijo.special import (
     lngamma,
     polygamma,
 )
-from scijo.types import Dual, Numeric, Primal, variable
+from scijo.types import Dual, Numeric, variable
 
 
 # ===----------------------------------------------------------------------=== #
@@ -64,8 +64,8 @@ def test_gamma_reflection_poles() raises:
     assert_true(lngamma(Float32(0.0)) == inf[f32]())
     assert_true(lngamma(Float32(-1.0)) == inf[f32]())
     assert_almost_equal(gamma(Float64(-0.5)), -2.0 * sqrt(pi))
-    assert_true(isnan(gamma(variable(-2.0)).value.v[0]))
-    assert_true(lngamma(variable(-2.0)).value.v[0] == inf[f64]())
+    assert_true(isnan(gamma(variable(-2.0)).value))
+    assert_true(lngamma(variable(-2.0)).value == inf[f64]())
 
 
 def test_gamma_stays_finite_when_lanczos_power_overflows() raises:
@@ -167,11 +167,11 @@ def test_gamma_inc_matches_oracle_and_boundaries() raises:
 
 
 def test_float32_incomplete_gamma_values() raises:
-    var a = Primal[f32](2.0)
-    var x = Primal[f32](4.0)
+    var a = Float32(2.0)
+    var x = Float32(4.0)
     var expected_q = Float32(5.0) * exp(Float32(-4.0))
-    assert_almost_equal(gamma_incc(a, x).v[0], expected_q, atol=2e-6)
-    assert_almost_equal(gamma_inc(a, x).v[0], 1.0 - expected_q, atol=2e-6)
+    assert_almost_equal(gamma_incc(a, x), expected_q, atol=2e-6)
+    assert_almost_equal(gamma_inc(a, x), 1.0 - expected_q, atol=2e-6)
     assert_almost_equal(
         gamma_inc(Float32(2.0), Float32(1.0)),
         1.0 - 2.0 * exp(Float32(-1.0)),
@@ -262,11 +262,11 @@ def test_negative_recurrence_orders() raises:
         assert_true(isnan(bessel_kn(n, Float32(1.0))))
 
     var x = variable(0.5)
-    assert_true(isnan(legendre(-1, x).value.v[0]))
-    assert_true(isnan(bessel_jn(-1, x).value.v[0]))
-    assert_true(isnan(bessel_in(-1, x).value.v[0]))
-    assert_true(isnan(bessel_yn(-1, x).value.v[0]))
-    assert_true(isnan(bessel_kn(-1, x).value.v[0]))
+    assert_true(isnan(legendre(-1, x).value))
+    assert_true(isnan(bessel_jn(-1, x).value))
+    assert_true(isnan(bessel_in(-1, x).value))
+    assert_true(isnan(bessel_yn(-1, x).value))
+    assert_true(isnan(bessel_kn(-1, x).value))
 
 
 def test_zero_recurrence_orders() raises:
@@ -385,10 +385,10 @@ def test_dual_erf_derivative() raises:
     var x0 = 0.8
     var x = variable(x0)
     var result = erf_fn(x)
-    assert_almost_equal(result.value.v, erf(Scalar[f64](x0)), msg="erf(0.8)")
+    assert_almost_equal(result.value, erf(Scalar[f64](x0)), msg="erf(0.8)")
     var expected_deriv = (2.0 / sqrt(pi)) * exp(-(x0 * x0))
     assert_almost_equal(
-        result.deriv.v,
+        result.deriv,
         expected_deriv,
         msg="d/dx erf(x) = (2/sqrt(pi)) * exp(-x^2)",
     )
@@ -402,12 +402,10 @@ def test_dual_gamma_derivative() raises:
     var x0 = 2.5
     var x = variable(x0)
     var result = gamma_fn(x)
-    assert_almost_equal(
-        result.value.v, gamma(Scalar[f64](x0)), msg="gamma(2.5)"
-    )
+    assert_almost_equal(result.value, gamma(Scalar[f64](x0)), msg="gamma(2.5)")
     var expected_deriv = gamma(Scalar[f64](x0)) * digamma(Scalar[f64](x0))
     assert_almost_equal(
-        result.deriv.v, expected_deriv, msg="d/dx Gamma(x) = Gamma(x)*psi(x)"
+        result.deriv, expected_deriv, msg="d/dx Gamma(x) = Gamma(x)*psi(x)"
     )
 
 
@@ -419,11 +417,11 @@ def test_dual_digamma_derivative() raises:
     var x = variable(x0)
     var result = digamma_fn(x)
     assert_almost_equal(
-        result.value.v, digamma(Scalar[f64](x0)), msg="digamma(2.5)"
+        result.value, digamma(Scalar[f64](x0)), msg="digamma(2.5)"
     )
     var expected_deriv = polygamma(1, Scalar[f64](x0))
     assert_almost_equal(
-        result.deriv.v, expected_deriv, msg="d/dx psi(x) = trigamma(x)"
+        result.deriv, expected_deriv, msg="d/dx psi(x) = trigamma(x)"
     )
 
 
@@ -471,11 +469,11 @@ def test_dual_trigamma_derivative() raises:
     var x = variable(x0)
     var result = polygamma1_fn(x)
     assert_almost_equal(
-        result.value.v, polygamma(1, Scalar[f64](x0)), msg="trigamma(2.5)"
+        result.value, polygamma(1, Scalar[f64](x0)), msg="trigamma(2.5)"
     )
     var expected_deriv = polygamma(2, Scalar[f64](x0))
     assert_almost_equal(
-        result.deriv.v, expected_deriv, msg="d/dx trigamma(x) = tetragamma(x)"
+        result.deriv, expected_deriv, msg="d/dx trigamma(x) = tetragamma(x)"
     )
 
 
@@ -484,8 +482,8 @@ def test_dual_bessel_j0_derivative() raises:
     var x0 = 3.0
     var x = variable(x0)
     var result = bessel_j0_fn(x)
-    assert_almost_equal(result.value.v, bessel_j0(Scalar[f64](x0)))
-    assert_almost_equal(result.deriv.v, -bessel_j1(Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_j0(Scalar[f64](x0)))
+    assert_almost_equal(result.deriv, -bessel_j1(Scalar[f64](x0)))
 
 
 def test_dual_bessel_j1_derivative() raises:
@@ -493,9 +491,9 @@ def test_dual_bessel_j1_derivative() raises:
     var x0 = 3.0
     var x = variable(x0)
     var result = bessel_j1_fn(x)
-    assert_almost_equal(result.value.v, bessel_j1(Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_j1(Scalar[f64](x0)))
     var expected = bessel_j0(Scalar[f64](x0)) - bessel_j1(Scalar[f64](x0)) / x0
-    assert_almost_equal(result.deriv.v, expected)
+    assert_almost_equal(result.deriv, expected)
 
 
 def test_dual_bessel_y0_derivative() raises:
@@ -503,8 +501,8 @@ def test_dual_bessel_y0_derivative() raises:
     var x0 = 3.0
     var x = variable(x0)
     var result = bessel_y0_fn(x)
-    assert_almost_equal(result.value.v, bessel_y0(Scalar[f64](x0)))
-    assert_almost_equal(result.deriv.v, -bessel_y1(Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_y0(Scalar[f64](x0)))
+    assert_almost_equal(result.deriv, -bessel_y1(Scalar[f64](x0)))
 
 
 def test_dual_bessel_i1_derivative() raises:
@@ -512,9 +510,9 @@ def test_dual_bessel_i1_derivative() raises:
     var x0 = 2.0
     var x = variable(x0)
     var result = bessel_i1_fn(x)
-    assert_almost_equal(result.value.v, bessel_i1(Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_i1(Scalar[f64](x0)))
     var expected = bessel_i0(Scalar[f64](x0)) - bessel_i1(Scalar[f64](x0)) / x0
-    assert_almost_equal(result.deriv.v, expected)
+    assert_almost_equal(result.deriv, expected)
 
 
 def test_dual_bessel_k1_derivative() raises:
@@ -522,9 +520,9 @@ def test_dual_bessel_k1_derivative() raises:
     var x0 = 2.0
     var x = variable(x0)
     var result = bessel_k1_fn(x)
-    assert_almost_equal(result.value.v, bessel_k1(Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_k1(Scalar[f64](x0)))
     var expected = -bessel_k0(Scalar[f64](x0)) - bessel_k1(Scalar[f64](x0)) / x0
-    assert_almost_equal(result.deriv.v, expected)
+    assert_almost_equal(result.deriv, expected)
 
 
 def test_dual_gamma_inc_derivative() raises:
@@ -532,11 +530,11 @@ def test_dual_gamma_inc_derivative() raises:
     `a` held fixed as a zero-derivative constant."""
     var a0 = 2.5
     var x0 = 1.3
-    var a = Dual[Primal[f64]].constant(a0)
+    var a = Dual[Float64].constant(a0)
     var x = variable(x0)
     var result = gamma_inc_fn(a, x)
     assert_almost_equal(
-        result.value.v,
+        result.value,
         gamma_inc(Scalar[f64](a0), Scalar[f64](x0)),
         msg="gamma_inc(2.5, 1.3)",
     )
@@ -544,37 +542,35 @@ def test_dual_gamma_inc_derivative() raises:
         (a0 - 1.0) * log(x0) - x0 - lngamma(Scalar[f64](a0))
     )
     assert_almost_equal(
-        result.deriv.v,
+        result.deriv,
         expected_deriv,
         msg="d/dx P(a, x) = x^(a-1)*exp(-x)/Gamma(a)",
     )
 
 
 def test_dual_incomplete_gamma_tail_derivative() raises:
-    var a = Dual[Primal[f32]].constant(2.0)
-    var x = Dual[Primal[f32]].variable(4.0)
+    var a = Dual[Float32].constant(2.0)
+    var x = Dual[Float32].variable(4.0)
     var p = gamma_inc(a, x)
     var q = gamma_incc(a, x)
     var expected = 4.0 * exp(Float32(-4.0))
-    assert_almost_equal(p.deriv.v[0], expected, atol=2e-6)
-    assert_almost_equal(q.deriv.v[0], -expected, atol=2e-6)
+    assert_almost_equal(p.deriv, expected, atol=2e-6)
+    assert_almost_equal(q.deriv, -expected, atol=2e-6)
 
-    var q64 = gamma_incc(Dual[Primal[f64]].constant(2.0), variable(4.0))
-    assert_almost_equal(q64.deriv.v[0], -4.0 * exp(-4.0), atol=1e-13)
+    var q64 = gamma_incc(Dual[Float64].constant(2.0), variable(4.0))
+    assert_almost_equal(q64.deriv, -4.0 * exp(-4.0), atol=1e-13)
 
 
 def test_dual_float32_beta_inc_value_and_derivative() raises:
-    var a = Dual[Primal[f32]].constant(2.0)
-    var b = Dual[Primal[f32]].constant(2.0)
+    var a = Dual[Float32].constant(2.0)
+    var b = Dual[Float32].constant(2.0)
     var points: List[Float64] = [0.25, 0.75]
     for x0 in points:
-        var x = Dual[Primal[f32]].variable(x0)
+        var x = Dual[Float32].variable(x0)
         var result = beta_inc(a, b, x)
         var xf = Float32(x0)
-        assert_almost_equal(
-            result.value.v[0], xf * xf * (3.0 - 2.0 * xf), atol=2e-6
-        )
-        assert_almost_equal(result.deriv.v[0], 6.0 * xf * (1.0 - xf), atol=3e-6)
+        assert_almost_equal(result.value, xf * xf * (3.0 - 2.0 * xf), atol=2e-6)
+        assert_almost_equal(result.deriv, 6.0 * xf * (1.0 - xf), atol=3e-6)
 
 
 def test_dual_beta_inc_derivative() raises:
@@ -583,12 +579,12 @@ def test_dual_beta_inc_derivative() raises:
     var a0 = 2.5
     var b0 = 3.1
     var x0 = 0.42
-    var a = Dual[Primal[f64]].constant(a0)
-    var b = Dual[Primal[f64]].constant(b0)
+    var a = Dual[Float64].constant(a0)
+    var b = Dual[Float64].constant(b0)
     var x = variable(x0)
     var result = beta_inc_fn(a, b, x)
     assert_almost_equal(
-        result.value.v,
+        result.value,
         beta_inc(Scalar[f64](a0), Scalar[f64](b0), Scalar[f64](x0)),
         msg="beta_inc(2.5, 3.1, 0.42)",
     )
@@ -598,7 +594,7 @@ def test_dual_beta_inc_derivative() raises:
         - lnbeta(Scalar[f64](a0), Scalar[f64](b0))
     )
     assert_almost_equal(
-        result.deriv.v,
+        result.deriv,
         expected_deriv,
         msg="d/dx I_x(a, b) = x^(a-1)*(1-x)^(b-1)/B(a, b)",
     )
@@ -613,11 +609,11 @@ def test_dual_bessel_jn_derivative() raises:
     var x0 = 4.0
     var x = variable(x0)
     var result = bessel_j3_fn(x)
-    assert_almost_equal(result.value.v, bessel_jn(3, Scalar[f64](x0)))
+    assert_almost_equal(result.value, bessel_jn(3, Scalar[f64](x0)))
     var expected = (
         bessel_jn(2, Scalar[f64](x0)) - 3.0 * bessel_jn(3, Scalar[f64](x0)) / x0
     )
-    assert_almost_equal(result.deriv.v, expected)
+    assert_almost_equal(result.deriv, expected)
 
 
 def test_legendre_matches_oracle_and_order01() raises:
@@ -642,12 +638,12 @@ def test_dual_legendre_derivative() raises:
     var x0 = 0.4
     var x = variable(x0)
     var result = legendre3_fn(x)
-    assert_almost_equal(result.value.v, legendre(3, Scalar[f64](x0)))
+    assert_almost_equal(result.value, legendre(3, Scalar[f64](x0)))
     var expected = (
         3.0 * x0 * legendre(3, Scalar[f64](x0))
         - 3.0 * legendre(2, Scalar[f64](x0))
     ) / (x0 * x0 - 1.0)
-    assert_almost_equal(result.deriv.v, expected)
+    assert_almost_equal(result.deriv, expected)
 
 
 def test_airy_matches_oracle_across_both_thresholds() raises:
@@ -697,13 +693,13 @@ def test_dual_airy_ai_derivative() raises:
     var x0 = -5.0
     var x = variable(x0)
     var result = airy_ai_fn(x)
-    assert_almost_equal(result.value.v, airy_ai(Scalar[f64](x0)), msg="Ai(-5)")
-    assert_almost_equal(result.deriv.v, 0.3271928185544436, msg="Ai'(-5)")
+    assert_almost_equal(result.value, airy_ai(Scalar[f64](x0)), msg="Ai(-5)")
+    assert_almost_equal(result.deriv, 0.3271928185544436, msg="Ai'(-5)")
 
 
 # ===----------------------------------------------------------------------=== #
 # Level 3: Multi-lane SIMD[f64, 4] and SIMD[f32, 4] with mixed regimes,
-# direct Dual[Float64] / Dual[Float32] / Dual[SIMD[f32, 4]] (no Primal),
+# direct Dual[Float64] / Dual[Float32] / Dual[SIMD[f32, 4]],
 # and NaN propagation.
 # ===----------------------------------------------------------------------=== #
 
@@ -1094,8 +1090,8 @@ def test_simd_f32_mixed_regimes_and_poles() raises:
     )
 
 
-def test_direct_dual_without_primal() raises:
-    # Direct Dual[Float64] (no Primal wrapper).
+def test_direct_dual_types() raises:
+    # Direct Dual[Float64].
     var d64 = Dual[Float64].variable(2.5)
     var g64 = gamma(d64)
     assert_almost_equal(g64.value, gamma(Float64(2.5)))

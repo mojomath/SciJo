@@ -20,7 +20,7 @@ Available Modules
 - `optimize`      - Optimization algorithms for minimization and root-finding.
 - `signal`        - Convolution/correlation, trend removal, and peak finding.
 - `special`       - Gamma, error, beta, digamma, Bessel, and related special functions.
-- `types`         - `Numeric` trait and its conformers (`Primal`, `Complex`, `Dual`).
+- `types`         - `Numeric` trait (`SIMD`, `Complex`, `Dual`) and branchless/AD helpers.
 
 The common dtype aliases (`f16`, `f32`, `f64`, `i8`, ..., `i64`, `u8`, ...,
 `u64`, `boolean`, etc.) are re-exported here for convenience, so `scijo.f64`

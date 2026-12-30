@@ -390,11 +390,11 @@ __extension SIMD(Numeric):
 
 
 @inline(.always)
-def ge_indicator[T: Numeric](a: T, b: T) -> T:
+def mask_ge[T: Numeric](a: T, b: T) -> T:
     """Branchless indicator returning `1` where `a >= b` and `0` where `a < b`.
 
     Uses IEEE-754 `copysign` on `(a - b) + 0.0` (the `+ 0.0` normalizes
-    `-0.0` to `+0.0` so `ge_indicator(-0.0, +0.0) == 1`). For `Dual`, the
+    `-0.0` to `+0.0` so `mask_ge(-0.0, +0.0) == 1`). For `Dual`, the
     derivative of the indicator is identically zero.
 
     Parameters:
@@ -412,13 +412,13 @@ def ge_indicator[T: Numeric](a: T, b: T) -> T:
 
 
 @inline(.always)
-def blend[T: Numeric](cond: T, when_true: T, when_false: T) -> T:
+def select[T: Numeric](cond: T, when_true: T, when_false: T) -> T:
     """Branchless convex selection `cond * when_true + (1 - cond) * when_false`.
 
-    Designed for `cond` in `{0, 1}` (such as from `ge_indicator`). Both
+    Designed for `cond` in `{0, 1}` (such as from `mask_ge`). Both
     branches are evaluated, so callers should guard singular operands (e.g.
-    zero denominators or non-positive `log` inputs) with `guard_nonzero`
-    before blending.
+    zero denominators or non-positive `log` inputs) with `nonzero_or`
+    before selecting.
 
     Parameters:
         T: Any `Numeric` conformer.
@@ -429,7 +429,7 @@ def blend[T: Numeric](cond: T, when_true: T, when_false: T) -> T:
         when_false: Value selected where `cond == 0`.
 
     Returns:
-        Blended result, preserving exact `Dual` derivatives of the active branch.
+        Selected result, preserving exact `Dual` derivatives of the active branch.
     """
     return cond * when_true + (T.one() - cond) * when_false
 
@@ -448,7 +448,7 @@ def max_of[T: Numeric](a: T, b: T) -> T:
     Returns:
         `a` where `a >= b`, else `b`.
     """
-    return blend(ge_indicator(a, b), a, b)
+    return select(mask_ge(a, b), a, b)
 
 
 @inline(.always)
@@ -465,14 +465,14 @@ def min_of[T: Numeric](a: T, b: T) -> T:
     Returns:
         `b` where `a >= b`, else `a`.
     """
-    return blend(ge_indicator(a, b), b, a)
+    return select(mask_ge(a, b), b, a)
 
 
 @inline(.always)
-def guard_nonzero[T: Numeric](x: T, fallback: T) -> T:
+def nonzero_or[T: Numeric](x: T, fallback: T) -> T:
     """Branchlessly replaces zero lanes of `x` with `fallback`.
 
-    Useful before division or `log` inside branchless `blend` expressions so
+    Useful before division or `log` inside branchless `select` expressions so
     inactive lanes never produce `Inf` or `NaN`.
 
     Parameters:
@@ -485,12 +485,12 @@ def guard_nonzero[T: Numeric](x: T, fallback: T) -> T:
     Returns:
         `fallback` where `x == 0`, else `x`.
     """
-    var is_zero = ge_indicator(T.constant(0.0), x.abs())
-    return blend(is_zero, fallback, x)
+    var is_zero = mask_ge(T.constant(0.0), x.abs())
+    return select(is_zero, fallback, x)
 
 
 @inline(.always)
-def guard_nonzero[T: Numeric](x: T) -> T:
+def nonzero_or[T: Numeric](x: T) -> T:
     """Branchlessly replaces zero lanes of `x` with `T.one()`.
 
     Parameters:
@@ -502,4 +502,4 @@ def guard_nonzero[T: Numeric](x: T) -> T:
     Returns:
         `T.one()` where `x == 0`, else `x`.
     """
-    return guard_nonzero(x, T.one())
+    return nonzero_or(x, T.one())

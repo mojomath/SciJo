@@ -23,8 +23,8 @@ from scijo.special._continued_fraction import (
 from scijo.special.gamma import lngamma
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
+    select,
+    mask_ge,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -94,26 +94,26 @@ def gamma_inc[T: Numeric](a: T, x: T) -> T:
     var one = T.one()
 
     # 1 where x <= 0 (boundary P(a, 0) = 0), 0 where x > 0.
-    var is_nonpositive = ge_indicator(zero, x)
+    var is_nonpositive = mask_ge(zero, x)
     # Guard log(x) against x <= 0 by substituting 1.0 on boundary lanes.
-    var positive_x = blend(is_nonpositive, one, x)
+    var positive_x = select(is_nonpositive, one, x)
     # 1 where x >= a + 1 (use continued fraction), 0 where x < a + 1 (use series).
-    var use_continued_fraction = ge_indicator(positive_x, a + one)
+    var use_continued_fraction = mask_ge(positive_x, a + one)
 
     # Clamp each branch's input into its own convergent regime so inactive lanes
     # never overflow or lose stability.
-    var series_x = blend(use_continued_fraction, a, positive_x)
-    var cf_x = blend(use_continued_fraction, positive_x, a + T.constant(2.0))
+    var series_x = select(use_continued_fraction, a, positive_x)
+    var cf_x = select(use_continued_fraction, positive_x, a + T.constant(2.0))
 
     var series_lower = _gamma_inc_power_series(a, series_x)
     var cf_upper = _gamma_inc_continued_fraction(a, cf_x)
 
     # Select 1 - Q from continued fraction for x >= a + 1, else P from series.
-    var interior_lower = blend(
+    var interior_lower = select(
         use_continued_fraction, one - cf_upper, series_lower
     )
     # Return 0.0 on x <= 0 boundary lanes.
-    return blend(is_nonpositive, zero, interior_lower)
+    return select(is_nonpositive, zero, interior_lower)
 
 
 def gamma_incc[T: Numeric](a: T, x: T) -> T:
@@ -142,23 +142,23 @@ def gamma_incc[T: Numeric](a: T, x: T) -> T:
     var one = T.one()
 
     # 1 where x <= 0 (boundary Q(a, 0) = 1), 0 where x > 0.
-    var is_nonpositive = ge_indicator(zero, x)
+    var is_nonpositive = mask_ge(zero, x)
     # Guard log(x) against x <= 0 by substituting 1.0 on boundary lanes.
-    var positive_x = blend(is_nonpositive, one, x)
+    var positive_x = select(is_nonpositive, one, x)
     # 1 where x >= a + 1 (use continued fraction), 0 where x < a + 1 (use series).
-    var use_continued_fraction = ge_indicator(positive_x, a + one)
+    var use_continued_fraction = mask_ge(positive_x, a + one)
 
     # Clamp each branch's input into its own convergent regime so inactive lanes
     # never overflow or lose stability.
-    var series_x = blend(use_continued_fraction, a, positive_x)
-    var cf_x = blend(use_continued_fraction, positive_x, a + T.constant(2.0))
+    var series_x = select(use_continued_fraction, a, positive_x)
+    var cf_x = select(use_continued_fraction, positive_x, a + T.constant(2.0))
 
     var series_lower = _gamma_inc_power_series(a, series_x)
     var cf_upper = _gamma_inc_continued_fraction(a, cf_x)
 
     # Select Q from continued fraction for x >= a + 1, else 1 - P from series.
-    var interior_upper = blend(
+    var interior_upper = select(
         use_continued_fraction, cf_upper, one - series_lower
     )
     # Return 1.0 on x <= 0 boundary lanes.
-    return blend(is_nonpositive, one, interior_upper)
+    return select(is_nonpositive, one, interior_upper)

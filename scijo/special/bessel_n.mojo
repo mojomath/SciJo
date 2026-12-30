@@ -49,9 +49,9 @@ from scijo.special.bessel import (
 )
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
-    guard_nonzero,
+    select,
+    mask_ge,
+    nonzero_or,
 )
 
 comptime _BESSEL_N_ACC: Int = 40
@@ -116,17 +116,17 @@ def bessel_jn[T: Numeric](n: Int, x: T) -> T:
     var abs_x = x.abs()
     var parity_sign = one.copysign(x) if n % 2 == 1 else one
     # 1 where x == 0 (for n >= 2, J_n(0) = 0), 0 otherwise.
-    var is_zero = ge_indicator(zero, abs_x)
+    var is_zero = mask_ge(zero, abs_x)
     # Guard 2/x against division by zero on x == 0 lanes.
-    var positive_x = blend(is_zero, one, abs_x)
+    var positive_x = select(is_zero, one, abs_x)
 
     # 1 where |x| > n (upward recurrence is stable), 0 where |x| <= n (use Miller).
     var order_as_t = _from_nonneg_int[T](n)
-    var use_forward = one - ge_indicator(order_as_t, positive_x)
+    var use_forward = one - mask_ge(order_as_t, positive_x)
 
     # Forward recurrence branch: guard inactive lanes with n + 1 > n so upward
     # recurrence never blows up on small |x|.
-    var forward_x = blend(use_forward, positive_x, order_as_t + one)
+    var forward_x = select(use_forward, positive_x, order_as_t + one)
     var two_over_forward_x = two / forward_x
     var prev_val = bessel_j0(forward_x)
     var curr_val = bessel_j1(forward_x)
@@ -138,7 +138,7 @@ def bessel_jn[T: Numeric](n: Int, x: T) -> T:
         step_f = step_f + one
 
     # Miller's downward recurrence branch: guard inactive lanes with 1.0.
-    var miller_x = blend(use_forward, one, positive_x)
+    var miller_x = select(use_forward, one, positive_x)
     var two_over_miller_x = two / miller_x
     var start_order = 2 * ((n + _integer_sqrt(_BESSEL_N_ACC * n)) // 2)
     var rescale_threshold = T.constant(_RESCALE_THRESHOLD)
@@ -155,8 +155,8 @@ def bessel_jn[T: Numeric](n: Int, x: T) -> T:
         current_val = lower_val
         # 1 where |current_val| >= 1e10: rescale all running values by 1e-10
         # to prevent overflow without changing the normalized ratio.
-        var needs_rescale = ge_indicator(current_val.abs(), rescale_threshold)
-        var scale = blend(needs_rescale, rescale_factor, one)
+        var needs_rescale = mask_ge(current_val.abs(), rescale_threshold)
+        var scale = select(needs_rescale, rescale_factor, one)
         current_val = current_val * scale
         higher_val = higher_val * scale
         target_val = target_val * scale
@@ -168,13 +168,13 @@ def bessel_jn[T: Numeric](n: Int, x: T) -> T:
             target_val = higher_val
         step_m = step_m - one
     norm_sum = two * norm_sum - current_val
-    # guard_nonzero protects against zero denominator on degenerate lanes.
-    var miller_val = target_val / guard_nonzero(norm_sum)
+    # nonzero_or protects against zero denominator on degenerate lanes.
+    var miller_val = target_val / nonzero_or(norm_sum)
 
     # Select forward recurrence for |x| > n, Miller's algorithm for |x| <= n.
-    var result = blend(use_forward, curr_val, miller_val)
+    var result = select(use_forward, curr_val, miller_val)
     # Return exact 0.0 on x == 0 lanes.
-    result = blend(is_zero, zero, result)
+    result = select(is_zero, zero, result)
     return parity_sign * result
 
 
@@ -242,9 +242,9 @@ def bessel_in[T: Numeric](n: Int, x: T) -> T:
     var abs_x = x.abs()
     var parity_sign = one.copysign(x) if n % 2 == 1 else one
     # 1 where x == 0 (for n >= 2, I_n(0) = 0), 0 otherwise.
-    var is_zero = ge_indicator(zero, abs_x)
+    var is_zero = mask_ge(zero, abs_x)
     # Guard 2/x against division by zero on x == 0 lanes.
-    var positive_x = blend(is_zero, one, abs_x)
+    var positive_x = select(is_zero, one, abs_x)
 
     var two_over_x = T.constant(2.0) / positive_x
     var start_order = 2 * (n + _integer_sqrt(_BESSEL_N_ACC * n))
@@ -259,20 +259,18 @@ def bessel_in[T: Numeric](n: Int, x: T) -> T:
         higher_val = current_val
         current_val = lower_val
         # 1 where |current_val| >= 1e10: rescale to prevent overflow.
-        var needs_rescale = ge_indicator(current_val.abs(), rescale_threshold)
-        var scale = blend(needs_rescale, rescale_factor, one)
+        var needs_rescale = mask_ge(current_val.abs(), rescale_threshold)
+        var scale = select(needs_rescale, rescale_factor, one)
         target_val = target_val * scale
         current_val = current_val * scale
         higher_val = higher_val * scale
         if order == n:
             target_val = higher_val
         step = step - one
-    # Normalize against I0(|x|); guard_nonzero protects against zero denominator.
-    var result = target_val * (
-        bessel_i0(positive_x) / guard_nonzero(current_val)
-    )
+    # Normalize against I0(|x|); nonzero_or protects against zero denominator.
+    var result = target_val * (bessel_i0(positive_x) / nonzero_or(current_val))
     # Return exact 0.0 on x == 0 lanes.
-    return parity_sign * blend(is_zero, zero, result)
+    return parity_sign * select(is_zero, zero, result)
 
 
 def bessel_kn[T: Numeric](n: Int, x: T) -> T:

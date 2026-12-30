@@ -5,9 +5,8 @@
 """Dual (`scijo.types.dual`)
 ============================
 Forward-mode automatic differentiation: `Dual[Inner]` pairs a value with
-its derivative, both of type `Inner: Numeric`. Nesting
-`Dual[Dual[Primal[f64]]]` (or `Dual[Dual[Float64]]`) tracks a second
-derivative using the same chain rule applied twice.
+its derivative, both of type `Inner: Numeric`. Nesting `Dual[Dual[Float64]]`
+tracks a second derivative using the same chain rule applied twice.
 
 `Dual` is a pure register struct with zero heap allocations and runs
 directly inside GPU threads (e.g., `Dual[SIMD[DType.float32, 1]]`).
@@ -16,9 +15,7 @@ directly inside GPU threads (e.g., `Dual[SIMD[DType.float32, 1]]`).
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.types.comparable import NumericComparable
-from scijo.types.numeric import Numeric
-from scijo.types.primal import Primal
+from .numeric import Numeric
 
 
 @fieldwise_init
@@ -28,7 +25,6 @@ struct Dual[Inner: Numeric](
     ImplicitlyCopyable,
     Movable,
     Numeric,
-    NumericComparable where conforms_to(Inner, NumericComparable),
 ):
     """`value` is `f(x)`; `deriv` is `df/dx` at the same point."""
 
@@ -263,106 +259,143 @@ struct Dual[Inner: Numeric](
         )
         return Self(val^, d^)
 
-    def __lt__(
-        self, other: Self
-    ) -> Bool where conforms_to(Self.Inner, NumericComparable):
-        """`self < other`, comparing `value` only - a branch decision must
-        not depend on `deriv`, or the chain rule stops applying to
-        whichever branch runs.
-
-        Args:
-            other: The value to compare against.
-
-        Returns:
-            Whether `self.value` is less than `other.value`.
-        """
-        return self.value < other.value
-
-    def __lt__(
-        self, other: Float64
-    ) -> Bool where conforms_to(Self.Inner, NumericComparable):
-        """`self < other`, against a literal, comparing `value` only.
-
-        Args:
-            other: The literal to compare against.
-
-        Returns:
-            Whether `self.value` is less than `other`.
-        """
-        return self.value < other
-
-    def __le__(
-        self, other: Float64
-    ) -> Bool where conforms_to(Self.Inner, NumericComparable):
-        """`self <= other`, against a literal, comparing `value` only.
-
-        Args:
-            other: The literal to compare against.
-
-        Returns:
-            Whether `self.value` is at most `other`.
-        """
-        return self.value <= other
-
-    def __gt__(
-        self, other: Self
-    ) -> Bool where conforms_to(Self.Inner, NumericComparable):
-        """`self > other`, comparing `value` only.
-
-        Args:
-            other: The value to compare against.
-
-        Returns:
-            Whether `self.value` is greater than `other.value`.
-        """
-        return self.value > other.value
-
-    def __eq__(
-        self, other: Self
-    ) -> Bool where conforms_to(Self.Inner, NumericComparable):
-        """`self == other`, comparing `value` only.
-
-        Args:
-            other: The value to compare against.
-
-        Returns:
-            Whether `self.value` equals `other.value`.
-        """
-        return self.value == other.value
-
 
 # ===----------------------------------------------------------------------=== #
 # Free functions
 # ===----------------------------------------------------------------------=== #
 
 
-def variable(x: Float64) -> Dual[Primal[DType.float64]]:
+def variable[
+    dtype: DType = DType.float64
+](x: Scalar[dtype]) -> Dual[Scalar[dtype]] where dtype.is_floating_point():
     """`x`, ready to track a first derivative.
 
-    Shorthand for `Dual[Primal[f64]].variable(x)`.
+    Shorthand for `Dual[Scalar[dtype]](x, 1)`.
+
+    Parameters:
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
 
     Args:
         x: The point at which to seed the derivative.
 
     Returns:
-        `x` wrapped as a `Dual[Primal[f64]]` with derivative `1`.
+        `x` wrapped as a `Dual[Scalar[dtype]]` with derivative `1`.
     """
-    return Dual[Primal[DType.float64]].variable(x)
+    return Dual[Scalar[dtype]](x, Scalar[dtype](1.0))
 
 
-def variable2(x: Float64) -> Dual[Dual[Primal[DType.float64]]]:
+def variable2[
+    dtype: DType = DType.float64
+](x: Scalar[dtype]) -> Dual[
+    Dual[Scalar[dtype]]
+] where dtype.is_floating_point():
     """`x`, ready to track both the first and second derivative in one call.
 
-    Shorthand for `Dual[Dual[Primal[f64]]]`: seeds the inner `Dual` at `x`
+    Shorthand for `Dual[Dual[Scalar[dtype]]]`: seeds the inner `Dual` at `x`
     and the outer `Dual` at `1`, so `f(variable2(x)).deriv.deriv` is
     `f''(x)` with no manual wiring.
+
+    Parameters:
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
 
     Args:
         x: The point at which to seed the derivatives.
 
     Returns:
-        `x` wrapped as a nested `Dual[Dual[Primal[f64]]]`.
+        `x` wrapped as a nested `Dual[Dual[Scalar[dtype]]]`.
     """
-    var inner = Dual[Primal[DType.float64]].variable(x)
-    var outer_deriv = Dual[Primal[DType.float64]].one()
-    return Dual[Dual[Primal[DType.float64]]](inner^, outer_deriv^)
+    var inner = Dual[Scalar[dtype]](x, Scalar[dtype](1.0))
+    var outer_deriv = Dual[Scalar[dtype]].one()
+    return Dual[Dual[Scalar[dtype]]](inner^, outer_deriv^)
+
+
+@inline(.always)
+def deriv[
+    func: def[T: Numeric](T) thin -> T,
+    dtype: DType = DType.float64,
+](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
+    """Computes the exact first derivative `func'(x)` via forward-mode AD.
+
+    Parameters:
+        func: A `Numeric`-generic scalar function `def[T: Numeric](T) -> T`.
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+
+    Args:
+        x: The point at which to differentiate `func`.
+
+    Returns:
+        `func'(x)`.
+    """
+    return func(Dual[Scalar[dtype]](x, Scalar[dtype](1.0))).deriv
+
+
+@inline(.always)
+def value_and_deriv[
+    func: def[T: Numeric](T) thin -> T,
+    dtype: DType = DType.float64,
+](x: Scalar[dtype]) -> Tuple[
+    Scalar[dtype], Scalar[dtype]
+] where dtype.is_floating_point():
+    """Computes `(func(x), func'(x))` in a single forward-mode AD pass.
+
+    Parameters:
+        func: A `Numeric`-generic scalar function `def[T: Numeric](T) -> T`.
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+
+    Args:
+        x: The point at which to evaluate and differentiate `func`.
+
+    Returns:
+        A tuple `(func(x), func'(x))`.
+    """
+    var res = func(Dual[Scalar[dtype]](x, Scalar[dtype](1.0)))
+    return (res.value, res.deriv)
+
+
+@inline(.always)
+def deriv2[
+    func: def[T: Numeric](T) thin -> T,
+    dtype: DType = DType.float64,
+](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
+    """Computes the exact second derivative `func''(x)` via nested forward-mode
+    AD.
+
+    Parameters:
+        func: A `Numeric`-generic scalar function `def[T: Numeric](T) -> T`.
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+
+    Args:
+        x: The point at which to differentiate `func` twice.
+
+    Returns:
+        `func''(x)`.
+    """
+    var inner = Dual[Scalar[dtype]](x, Scalar[dtype](1.0))
+    var outer_deriv = Dual[Scalar[dtype]].one()
+    return func(Dual[Dual[Scalar[dtype]]](inner^, outer_deriv^)).deriv.deriv
+
+
+@inline(.always)
+def value_deriv_deriv2[
+    func: def[T: Numeric](T) thin -> T,
+    dtype: DType = DType.float64,
+](x: Scalar[dtype]) -> Tuple[
+    Scalar[dtype], Scalar[dtype], Scalar[dtype]
+] where dtype.is_floating_point():
+    """Computes `(func(x), func'(x), func''(x))` in a single nested
+    forward-mode AD pass.
+
+    Parameters:
+        func: A `Numeric`-generic scalar function `def[T: Numeric](T) -> T`.
+        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+
+    Args:
+        x: The point at which to evaluate and differentiate `func`.
+
+    Returns:
+        A tuple `(func(x), func'(x), func''(x))`.
+    """
+    var inner = Dual[Scalar[dtype]](x, Scalar[dtype](1.0))
+    var outer_deriv = Dual[Scalar[dtype]].one()
+    var res = func(Dual[Dual[Scalar[dtype]]](inner^, outer_deriv^))
+    return (res.value.value, res.deriv.value, res.deriv.deriv)

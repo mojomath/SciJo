@@ -24,9 +24,9 @@ from std.math import pi
 # ===----------------------------------------------------------------------=== #
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
-    guard_nonzero,
+    select,
+    mask_ge,
+    nonzero_or,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -113,15 +113,15 @@ def gamma[T: Numeric](x: T) -> T:
     var one = T.one()
 
     # Branchless domain and pole masks (each in {0, 1}).
-    var is_at_least_half = ge_indicator(x, half)  # 1 if x >= 0.5
-    var is_nonpositive = ge_indicator(zero, x)  # 1 if x <= 0
-    var is_integer = ge_indicator(zero, (x - x.floor()).abs())  # 1 if x is int
+    var is_at_least_half = mask_ge(x, half)  # 1 if x >= 0.5
+    var is_nonpositive = mask_ge(zero, x)  # 1 if x <= 0
+    var is_integer = mask_ge(zero, (x - x.floor()).abs())  # 1 if x is int
     var is_pole = is_nonpositive * is_integer  # 1 at 0, -1, -2, ...
-    var is_zero = ge_indicator(zero, x.abs())  # 1 at +0.0 or -0.0
+    var is_zero = mask_ge(zero, x.abs())  # 1 at +0.0 or -0.0
     var is_negative_integer = is_pole * (one - is_zero)  # 1 at -1, -2, ...
 
     # Evaluate Lanczos once at lanczos_arg >= 0.5 (x if x >= 0.5, else 1 - x).
-    var lanczos_arg = blend(is_at_least_half, x, one - x)
+    var lanczos_arg = select(is_at_least_half, x, one - x)
     var series_sum: T
     var base: T
     series_sum, base = _lanczos_sum_and_base(lanczos_arg)
@@ -135,16 +135,16 @@ def gamma[T: Numeric](x: T) -> T:
     # evaluate pi / (sin(pi/2) * 1) and never divide by zero or overflow
     # Dual.__truediv__ by squaring a huge lanczos_gamma.
     var skip_reflection = is_at_least_half + is_pole
-    var reflection_arg = blend(skip_reflection, half, x)
+    var reflection_arg = select(skip_reflection, half, x)
     var sin_pi_x = (T.constant(pi) * reflection_arg).sin()
-    var safe_gamma_denom = blend(skip_reflection, one, lanczos_gamma)
-    # guard_nonzero protects against residual rounding to 0 near poles.
-    var reflection_gamma = T.constant(pi) / guard_nonzero(
+    var safe_gamma_denom = select(skip_reflection, one, lanczos_gamma)
+    # nonzero_or protects against residual rounding to 0 near poles.
+    var reflection_gamma = T.constant(pi) / nonzero_or(
         sin_pi_x * safe_gamma_denom
     )
 
     # Pick direct Lanczos for x >= 0.5, reflection formula for x < 0.5.
-    var result = blend(is_at_least_half, lanczos_gamma, reflection_gamma)
+    var result = select(is_at_least_half, lanczos_gamma, reflection_gamma)
 
     # Additive pole injection avoids 0 * Inf/NaN poisoning of active lanes:
     # +-Inf at +-0.0 (preserving signed zero) and NaN at negative integers.
@@ -181,13 +181,13 @@ def lngamma[T: Numeric](x: T) -> T:
     var one = T.one()
 
     # Branchless domain and pole masks (each in {0, 1}).
-    var is_at_least_half = ge_indicator(x, half)  # 1 if x >= 0.5
-    var is_nonpositive = ge_indicator(zero, x)  # 1 if x <= 0
-    var is_integer = ge_indicator(zero, (x - x.floor()).abs())  # 1 if x is int
+    var is_at_least_half = mask_ge(x, half)  # 1 if x >= 0.5
+    var is_nonpositive = mask_ge(zero, x)  # 1 if x <= 0
+    var is_integer = mask_ge(zero, (x - x.floor()).abs())  # 1 if x is int
     var is_pole = is_nonpositive * is_integer  # 1 at 0, -1, -2, ...
 
     # Evaluate Lanczos once at lanczos_arg >= 0.5 (x if x >= 0.5, else 1 - x).
-    var lanczos_arg = blend(is_at_least_half, x, one - x)
+    var lanczos_arg = select(is_at_least_half, x, one - x)
     var series_sum: T
     var base: T
     series_sum, base = _lanczos_sum_and_base(lanczos_arg)
@@ -200,14 +200,14 @@ def lngamma[T: Numeric](x: T) -> T:
 
     # Guard sin(pi*x) so inactive lanes (x >= 0.5 or poles) evaluate log(1) = 0.
     var skip_reflection = is_at_least_half + is_pole
-    var reflection_arg = blend(skip_reflection, half, x)
-    var sin_abs = guard_nonzero((T.constant(pi) * reflection_arg).sin().abs())
+    var reflection_arg = select(skip_reflection, half, x)
+    var sin_abs = nonzero_or((T.constant(pi) * reflection_arg).sin().abs())
     var reflection_lngamma = (
         T.constant(_LOG_PI) - sin_abs.log() - lanczos_lngamma
     )
 
     # Pick direct Lanczos for x >= 0.5, reflection formula for x < 0.5.
-    var result = blend(is_at_least_half, lanczos_lngamma, reflection_lngamma)
+    var result = select(is_at_least_half, lanczos_lngamma, reflection_lngamma)
 
     # Additive +Inf injection at non-positive integers (0/1=0 off poles, 1/0=+Inf on poles).
     result = result + is_pole / (one - is_pole)

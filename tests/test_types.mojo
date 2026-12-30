@@ -20,12 +20,15 @@ from scijo.types import (
     Complex,
     Dual,
     Numeric,
-    Primal,
-    blend,
-    ge_indicator,
-    guard_nonzero,
+    deriv,
+    deriv2,
+    mask_ge,
     max_of,
     min_of,
+    nonzero_or,
+    select,
+    value_and_deriv,
+    value_deriv_deriv2,
     variable,
     variable2,
 )
@@ -80,7 +83,7 @@ def _ulp_diff(a: Float64, b: Float64) -> UInt64:
 
 
 # ===----------------------------------------------------------------------=== #
-# Direct SIMD conformance to `Numeric` (no `Primal` wrapper required)
+# Direct SIMD conformance to `Numeric`
 # ===----------------------------------------------------------------------=== #
 
 
@@ -105,7 +108,7 @@ def test_simd_direct_numeric_conformance() raises:
     assert_almost_equal(qv[2], 6.0, msg="SIMD lane 2")
     assert_almost_equal(qv[3], 15.0, msg="SIMD lane 3")
 
-    # Direct Dual[Float64] and Dual[SIMD[f32, 4]] without Primal
+    # Direct Dual[Float64] and Dual[SIMD[f32, 4]]
     var d64 = Dual[Float64](Float64(2.0), Float64(1.0))
     var dr64 = quadratic_function(d64)
     assert_almost_equal(dr64.value, 15.0, msg="Dual[Float64] value")
@@ -309,16 +312,16 @@ def test_libm_erf_and_erfc_f64_accuracy() raises:
 
 
 def test_branchless_helpers_scalar_and_simd() raises:
-    # Scalar ge_indicator including signed zero
-    assert_equal(ge_indicator(Float64(2.0), Float64(1.0)), Float64(1.0))
-    assert_equal(ge_indicator(Float64(1.0), Float64(1.0)), Float64(1.0))
-    assert_equal(ge_indicator(Float64(-0.0), Float64(0.0)), Float64(1.0))
-    assert_equal(ge_indicator(Float64(0.5), Float64(1.0)), Float64(0.0))
+    # Scalar mask_ge including signed zero
+    assert_equal(mask_ge(Float64(2.0), Float64(1.0)), Float64(1.0))
+    assert_equal(mask_ge(Float64(1.0), Float64(1.0)), Float64(1.0))
+    assert_equal(mask_ge(Float64(-0.0), Float64(0.0)), Float64(1.0))
+    assert_equal(mask_ge(Float64(0.5), Float64(1.0)), Float64(0.0))
 
     # Multi-lane SIMD[f64, 4]
     var a = SIMD[f64, 4](-2.0, 0.0, 3.0, 5.0)
     var b = SIMD[f64, 4](-1.0, 0.0, 2.0, 6.0)
-    var ind = ge_indicator(a, b)
+    var ind = mask_ge(a, b)
     assert_equal(ind[0], 0.0)
     assert_equal(ind[1], 1.0)
     assert_equal(ind[2], 1.0)
@@ -335,21 +338,19 @@ def test_branchless_helpers_scalar_and_simd() raises:
     assert_equal(mn[2], 2.0)
     assert_equal(mn[3], 5.0)
 
-    var bl = blend(ind, SIMD[f64, 4](10.0), SIMD[f64, 4](-10.0))
+    var bl = select(ind, SIMD[f64, 4](10.0), SIMD[f64, 4](-10.0))
     assert_equal(bl[0], -10.0)
     assert_equal(bl[1], 10.0)
     assert_equal(bl[2], 10.0)
     assert_equal(bl[3], -10.0)
 
-    var gz = guard_nonzero(SIMD[f64, 4](0.0, -0.0, 2.5, -3.5))
+    var gz = nonzero_or(SIMD[f64, 4](0.0, -0.0, 2.5, -3.5))
     assert_equal(gz[0], 1.0)
     assert_equal(gz[1], 1.0)
     assert_equal(gz[2], 2.5)
     assert_equal(gz[3], -3.5)
 
-    var gz2 = guard_nonzero(
-        SIMD[f64, 4](0.0, 4.0, -0.0, -2.0), SIMD[f64, 4](9.0)
-    )
+    var gz2 = nonzero_or(SIMD[f64, 4](0.0, 4.0, -0.0, -2.0), SIMD[f64, 4](9.0))
     assert_equal(gz2[0], 9.0)
     assert_equal(gz2[1], 4.0)
     assert_equal(gz2[2], 9.0)
@@ -369,36 +370,27 @@ def test_branchless_helpers_dual() raises:
     assert_almost_equal(res_lo.value, 3.0)
     assert_almost_equal(res_lo.deriv, 3.0)
 
-    # ge_indicator has zero derivative
-    var g = ge_indicator(x_hi, Dual[Float64].constant(2.0))
+    # mask_ge has zero derivative
+    var g = mask_ge(x_hi, Dual[Float64].constant(2.0))
     assert_equal(g.value, 1.0)
     assert_equal(g.deriv, 0.0)
 
 
 # ===----------------------------------------------------------------------=== #
-# Primal: calling a `Numeric` function at `Primal` should match calling the
-# same formula directly at `Scalar[f64]`.
+# Scalar Float64 transcendentals and rounding via `Numeric`
 # ===----------------------------------------------------------------------=== #
 
 
-def test_primal_matches_scalar_arithmetic() raises:
-    var x = Primal[f64](2.0)
-    var result = quadratic_function(x)
-    assert_almost_equal(
-        result.v, 2.0 * 2.0 * 2.0 + 3.0 * 2.0 + 1.0, msg="Primal arithmetic"
-    )
-
-
-def test_primal_matches_scalar_transcendentals() raises:
-    var x = Primal[f64](0.5)
-    assert_almost_equal(sin_function(x).v, sin(0.5), msg="Primal sin")
-    assert_almost_equal(cos_function(x).v, cos(0.5), msg="Primal cos")
-    assert_almost_equal(exp_function(x).v, exp(0.5), msg="Primal exp")
-    assert_equal(Primal[f64](-2.3).abs().v, 2.3)
-    assert_equal(Primal[f64](2.3).copysign(Primal[f64](-1.0)).v, -2.3)
-    assert_equal(Primal[f64](2.7).floor().v, 2.0)
-    assert_equal(Primal[f64](2.2).ceil().v, 3.0)
-    assert_equal(Primal[f64](-2.7).trunc().v, -2.0)
+def test_scalar_matches_transcendentals() raises:
+    var x = Float64(0.5)
+    assert_almost_equal(sin_function(x), sin(0.5), msg="Float64 sin")
+    assert_almost_equal(cos_function(x), cos(0.5), msg="Float64 cos")
+    assert_almost_equal(exp_function(x), exp(0.5), msg="Float64 exp")
+    assert_equal(Float64(-2.3).abs(), 2.3)
+    assert_equal(Float64(2.3).copysign(Float64(-1.0)), -2.3)
+    assert_equal(Float64(2.7).floor(), 2.0)
+    assert_equal(Float64(2.2).ceil(), 3.0)
+    assert_equal(Float64(-2.7).trunc(), -2.0)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -555,15 +547,15 @@ def test_complex_float32_extremes() raises:
 def test_dual_constant_derivative() raises:
     var x = variable(2.0)
     var result = constant_function(x)
-    assert_almost_equal(result.value.v, 5.0, msg="F(2) = 5")
-    assert_almost_equal(result.deriv.v, 0.0, msg="f'(x) = 0")
+    assert_almost_equal(result.value, 5.0, msg="F(2) = 5")
+    assert_almost_equal(result.deriv, 0.0, msg="f'(x) = 0")
 
 
 def test_dual_linear_derivative() raises:
     var x = variable(1.5)
     var result = linear_function(x)
-    assert_almost_equal(result.value.v, 3.0 * 1.5 + 2.0, msg="F(1.5)")
-    assert_almost_equal(result.deriv.v, 3.0, msg="f'(x) = 3")
+    assert_almost_equal(result.value, 3.0 * 1.5 + 2.0, msg="F(1.5)")
+    assert_almost_equal(result.deriv, 3.0, msg="f'(x) = 3")
 
 
 def test_dual_quadratic_derivative() raises:
@@ -571,9 +563,9 @@ def test_dual_quadratic_derivative() raises:
     var x = variable(x0)
     var result = quadratic_function(x)
     assert_almost_equal(
-        result.value.v, 2.0 * x0 * x0 + 3.0 * x0 + 1.0, msg="F(2)"
+        result.value, 2.0 * x0 * x0 + 3.0 * x0 + 1.0, msg="F(2)"
     )
-    assert_almost_equal(result.deriv.v, 4.0 * x0 + 3.0, msg="f'(x) = 4x + 3")
+    assert_almost_equal(result.deriv, 4.0 * x0 + 3.0, msg="f'(x) = 4x + 3")
 
 
 def test_dual_cubic_derivative() raises:
@@ -582,31 +574,29 @@ def test_dual_cubic_derivative() raises:
         var result = cubic_function(x)
         var expected_df = 3.0 * x0 * x0 - 4.0 * x0 + 1.0
         assert_almost_equal(
-            result.deriv.v, expected_df, msg="cubic derivative at " + String(x0)
+            result.deriv, expected_df, msg="cubic derivative at " + String(x0)
         )
 
 
 def test_dual_trigonometric_derivatives() raises:
     var x_sin = variable(0.5)
     var result_sin = sin_function(x_sin)
-    assert_almost_equal(result_sin.value.v, sin(0.5), msg="sin(0.5)")
-    assert_almost_equal(
-        result_sin.deriv.v, cos(0.5), msg="d/dx sin(x) = cos(x)"
-    )
+    assert_almost_equal(result_sin.value, sin(0.5), msg="sin(0.5)")
+    assert_almost_equal(result_sin.deriv, cos(0.5), msg="d/dx sin(x) = cos(x)")
 
     var x_cos = variable(1.0)
     var result_cos = cos_function(x_cos)
-    assert_almost_equal(result_cos.value.v, cos(1.0), msg="cos(1.0)")
+    assert_almost_equal(result_cos.value, cos(1.0), msg="cos(1.0)")
     assert_almost_equal(
-        result_cos.deriv.v, -sin(1.0), msg="d/dx cos(x) = -sin(x)"
+        result_cos.deriv, -sin(1.0), msg="d/dx cos(x) = -sin(x)"
     )
 
 
 def test_dual_exponential_derivative() raises:
     var x = variable(1.0)
     var result = exp_function(x)
-    assert_almost_equal(result.value.v, exp(1.0), msg="exp(1)")
-    assert_almost_equal(result.deriv.v, exp(1.0), msg="d/dx exp(x) = exp(x)")
+    assert_almost_equal(result.value, exp(1.0), msg="exp(1)")
+    assert_almost_equal(result.deriv, exp(1.0), msg="d/dx exp(x) = exp(x)")
 
 
 def test_dual_erf_erfc_abs_derivatives() raises:
@@ -616,49 +606,49 @@ def test_dual_erf_erfc_abs_derivatives() raises:
         var r_erf = x.erf()
         var expected_d = two_over_sqrt_pi * _libm.exp_f64(-x0 * x0)
         assert_almost_equal(
-            r_erf.value.v, _libm.erf_f64(x0), atol=1e-15, msg="Dual erf value"
+            r_erf.value, _libm.erf_f64(x0), atol=1e-15, msg="Dual erf value"
         )
         assert_almost_equal(
-            r_erf.deriv.v, expected_d, atol=1e-14, msg="Dual erf deriv"
+            r_erf.deriv, expected_d, atol=1e-14, msg="Dual erf deriv"
         )
 
         var r_erfc = x.erfc()
         assert_almost_equal(
-            r_erfc.value.v,
+            r_erfc.value,
             _libm.erfc_f64(x0),
             atol=1e-15,
             msg="Dual erfc value",
         )
         assert_almost_equal(
-            r_erfc.deriv.v, -expected_d, atol=1e-14, msg="Dual erfc deriv"
+            r_erfc.deriv, -expected_d, atol=1e-14, msg="Dual erfc deriv"
         )
 
     # abs derivative
     var pos = variable(3.0).abs()
-    assert_equal(pos.value.v, 3.0)
-    assert_equal(pos.deriv.v, 1.0)
+    assert_equal(pos.value, 3.0)
+    assert_equal(pos.deriv, 1.0)
 
     var neg = variable(-3.0).abs()
-    assert_equal(neg.value.v, 3.0)
-    assert_equal(neg.deriv.v, -1.0)
+    assert_equal(neg.value, 3.0)
+    assert_equal(neg.deriv, -1.0)
 
     # copysign derivative
-    var cs_flip = variable(3.0).copysign(Dual[Primal[f64]].constant(-1.0))
-    assert_equal(cs_flip.value.v, -3.0)
-    assert_equal(cs_flip.deriv.v, -1.0)
+    var cs_flip = variable(3.0).copysign(Dual[Float64].constant(-1.0))
+    assert_equal(cs_flip.value, -3.0)
+    assert_equal(cs_flip.deriv, -1.0)
 
-    var cs_same = variable(-3.0).copysign(Dual[Primal[f64]].constant(-1.0))
-    assert_equal(cs_same.value.v, -3.0)
-    assert_equal(cs_same.deriv.v, 1.0)
+    var cs_same = variable(-3.0).copysign(Dual[Float64].constant(-1.0))
+    assert_equal(cs_same.value, -3.0)
+    assert_equal(cs_same.deriv, 1.0)
 
     # floor/ceil/trunc have zero derivative
     var x = variable(2.7)
-    assert_equal(x.floor().value.v, 2.0)
-    assert_equal(x.floor().deriv.v, 0.0)
-    assert_equal(x.ceil().value.v, 3.0)
-    assert_equal(x.ceil().deriv.v, 0.0)
-    assert_equal(x.trunc().value.v, 2.0)
-    assert_equal(x.trunc().deriv.v, 0.0)
+    assert_equal(x.floor().value, 2.0)
+    assert_equal(x.floor().deriv, 0.0)
+    assert_equal(x.ceil().value, 3.0)
+    assert_equal(x.ceil().deriv, 0.0)
+    assert_equal(x.trunc().value, 2.0)
+    assert_equal(x.trunc().deriv, 0.0)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -677,14 +667,73 @@ def test_nested_dual_second_derivative() raises:
     var x = variable2(x0)
     var result = cube(x)
 
-    assert_almost_equal(result.value.value.v, x0 * x0 * x0, msg="F(2) = 8")
+    assert_almost_equal(result.value.value, x0 * x0 * x0, msg="F(2) = 8")
     assert_almost_equal(
-        result.value.deriv.v, 3.0 * x0 * x0, msg="f'(2) = 12, via inner Dual"
+        result.value.deriv, 3.0 * x0 * x0, msg="f'(2) = 12, via inner Dual"
     )
     assert_almost_equal(
-        result.deriv.value.v, 3.0 * x0 * x0, msg="f'(2) = 12, via outer Dual"
+        result.deriv.value, 3.0 * x0 * x0, msg="f'(2) = 12, via outer Dual"
     )
-    assert_almost_equal(result.deriv.deriv.v, 6.0 * x0, msg="f''(2) = 12")
+    assert_almost_equal(result.deriv.deriv, 6.0 * x0, msg="f''(2) = 12")
+
+
+# ===----------------------------------------------------------------------=== #
+# Ergonomic functional AD wrappers: deriv, value_and_deriv, deriv2,
+# value_deriv_deriv2
+# ===----------------------------------------------------------------------=== #
+
+
+def test_functional_ad_wrappers() raises:
+    # cubic_function(x) = x^3 - 2x^2 + x - 5
+    # f(3) = 7, f'(3) = 16, f''(3) = 14
+    assert_almost_equal(deriv[cubic_function](Float64(3.0)), 16.0)
+    assert_almost_equal(deriv[cubic_function](3.0), 16.0)
+    assert_almost_equal(
+        Float64(deriv[cubic_function](Float32(3.0))), 16.0, atol=1e-5
+    )
+
+    var v64: Float64
+    var d64: Float64
+    v64, d64 = value_and_deriv[cubic_function](Float64(3.0))
+    assert_almost_equal(v64, 7.0)
+    assert_almost_equal(d64, 16.0)
+
+    var v32: Float32
+    var d32: Float32
+    v32, d32 = value_and_deriv[cubic_function](Float32(3.0))
+    assert_almost_equal(Float64(v32), 7.0, atol=1e-5)
+    assert_almost_equal(Float64(d32), 16.0, atol=1e-5)
+
+    assert_almost_equal(deriv2[cubic_function](Float64(3.0)), 14.0)
+    assert_almost_equal(deriv2[cubic_function](3.0), 14.0)
+    assert_almost_equal(
+        Float64(deriv2[cubic_function](Float32(3.0))), 14.0, atol=1e-5
+    )
+
+    var val64: Float64
+    var df64: Float64
+    var d2f64: Float64
+    val64, df64, d2f64 = value_deriv_deriv2[cubic_function](Float64(3.0))
+    assert_almost_equal(val64, 7.0)
+    assert_almost_equal(df64, 16.0)
+    assert_almost_equal(d2f64, 14.0)
+
+    var val32: Float32
+    var df32: Float32
+    var d2f32: Float32
+    val32, df32, d2f32 = value_deriv_deriv2[cubic_function](Float32(3.0))
+    assert_almost_equal(Float64(val32), 7.0, atol=1e-5)
+    assert_almost_equal(Float64(df32), 16.0, atol=1e-5)
+    assert_almost_equal(Float64(d2f32), 14.0, atol=1e-5)
+
+    # Transcendental check: d/dx sin(x) = cos(x), d^2/dx^2 sin(x) = -sin(x)
+    var s: Float64
+    var ds: Float64
+    var d2s: Float64
+    s, ds, d2s = value_deriv_deriv2[sin_function](0.7)
+    assert_almost_equal(s, sin(0.7))
+    assert_almost_equal(ds, cos(0.7))
+    assert_almost_equal(d2s, -sin(0.7))
 
 
 def main() raises:

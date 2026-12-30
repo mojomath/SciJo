@@ -24,9 +24,9 @@ from std.math import pi
 # ===----------------------------------------------------------------------=== #
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
-    guard_nonzero,
+    select,
+    mask_ge,
+    nonzero_or,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -57,20 +57,20 @@ def digamma[T: Numeric](x: T) -> T:
     var one = T.one()
 
     # Branchless domain and pole masks (each in {0, 1}).
-    var is_nonpositive = ge_indicator(zero, x)  # 1 if x <= 0
+    var is_nonpositive = mask_ge(zero, x)  # 1 if x <= 0
     var is_positive = one - is_nonpositive  # 1 if x > 0
-    var is_integer = ge_indicator(zero, (x - x.floor()).abs())  # 1 if x is int
+    var is_integer = mask_ge(zero, (x - x.floor()).abs())  # 1 if x is int
     var is_pole = is_nonpositive * is_integer  # 1 at 0, -1, -2, ...
 
     # Reflect x <= 0 to 1 - x >= 1 so shifted starts strictly positive.
-    var shifted = blend(is_positive, x, one - x)
+    var shifted = select(is_positive, x, one - x)
     var shift_correction = zero
 
     # Fixed 6-step upward recurrence: any shifted > 0 reaches >= 6 in <= 6 steps.
     var shift_threshold = T.constant(6.0)
     comptime for _ in range(6):
         # 1 while shifted < 6, 0 once shifted >= 6.
-        var needs_shift = one - ge_indicator(shifted, shift_threshold)
+        var needs_shift = one - mask_ge(shifted, shift_threshold)
         shift_correction = shift_correction - needs_shift / shifted
         shifted = shifted + needs_shift
 
@@ -99,12 +99,12 @@ def digamma[T: Numeric](x: T) -> T:
 
     # Guard cot(pi*x) so positive lanes and poles evaluate safely at x = 0.5.
     var skip_reflection = is_positive + is_pole
-    var reflection_arg = blend(skip_reflection, T.constant(0.5), x)
+    var reflection_arg = select(skip_reflection, T.constant(0.5), x)
     var pi_x = T.constant(pi) * reflection_arg
-    var cotangent_term = T.constant(pi) * pi_x.cos() / guard_nonzero(pi_x.sin())
+    var cotangent_term = T.constant(pi) * pi_x.cos() / nonzero_or(pi_x.sin())
     var reflected_result = positive_result - cotangent_term
 
     # Select direct result for x > 0, reflected result for x <= 0.
-    var result = blend(is_positive, positive_result, reflected_result)
+    var result = select(is_positive, positive_result, reflected_result)
     # Additive NaN injection at non-positive integers (0/1=0 off poles, 0/0=NaN on poles).
     return result + zero / (one - is_pole)

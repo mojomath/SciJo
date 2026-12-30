@@ -29,8 +29,8 @@ from std.math import pi
 # ===----------------------------------------------------------------------=== #
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
+    select,
+    mask_ge,
 )
 
 # Precomputed mathematical constants (compile-time literals so GPU targets
@@ -207,15 +207,15 @@ def airy_ai[T: Numeric](x: T) -> T:
 
     # Three mutually exclusive regime masks in {0, 1}:
     # x < -9 (oscillatory), -9 <= x < 6 (power series), x >= 6 (exponential).
-    var is_oscillatory = one - ge_indicator(x, neg_threshold)
-    var is_exponential = ge_indicator(x, pos_threshold)
+    var is_oscillatory = one - mask_ge(x, neg_threshold)
+    var is_exponential = mask_ge(x, pos_threshold)
     var is_series = (one - is_oscillatory) * (one - is_exponential)
 
     # Guard each branch's input into its own valid domain so inactive lanes
     # never take sqrt of negative numbers or overflow the power series.
-    var oscillatory_x = blend(is_oscillatory, x, neg_threshold)
-    var series_x = blend(is_series, x, T.constant(0.0))
-    var exponential_x = blend(is_exponential, x, pos_threshold)
+    var oscillatory_x = select(is_oscillatory, x, neg_threshold)
+    var series_x = select(is_series, x, T.constant(0.0))
+    var exponential_x = select(is_exponential, x, pos_threshold)
 
     var ai_oscillatory: T
     ai_oscillatory, _ = _airy_asymptotic_neg(oscillatory_x)
@@ -259,15 +259,15 @@ def airy_bi[T: Numeric](x: T) -> T:
 
     # Three mutually exclusive regime masks in {0, 1}:
     # x < -9 (oscillatory), -9 <= x < 6 (power series), x >= 6 (exponential).
-    var is_oscillatory = one - ge_indicator(x, neg_threshold)
-    var is_exponential = ge_indicator(x, pos_threshold)
+    var is_oscillatory = one - mask_ge(x, neg_threshold)
+    var is_exponential = mask_ge(x, pos_threshold)
     var is_series = (one - is_oscillatory) * (one - is_exponential)
 
     # Guard each branch's input into its own valid domain so inactive lanes
     # never take sqrt of negative numbers or overflow the power series.
-    var oscillatory_x = blend(is_oscillatory, x, neg_threshold)
-    var series_x = blend(is_series, x, T.constant(0.0))
-    var exponential_x = blend(is_exponential, x, pos_threshold)
+    var oscillatory_x = select(is_oscillatory, x, neg_threshold)
+    var series_x = select(is_series, x, T.constant(0.0))
+    var exponential_x = select(is_exponential, x, pos_threshold)
 
     var bi_oscillatory: T
     _, bi_oscillatory = _airy_asymptotic_neg(oscillatory_x)
