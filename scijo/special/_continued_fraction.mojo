@@ -1,18 +1,26 @@
 # ===----------------------------------------------------------------------=== #
-# SciJo: Continued-fraction parameters for scijo.special
+# SciJo: Continued-fraction helpers for scijo.special
 # Distributed under the Apache 2.0 License.
 # ===----------------------------------------------------------------------=== #
-from scijo.types import NumericComparable
+"""Continued-fraction constants and branchless denominator floor for
+`scijo.special`.
+"""
+
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.types import Numeric, blend, ge_indicator
+
+# Denominator floor for Lentz's modified continued fraction: 1e-18 and its
+# reciprocal 1e18 can both be squared safely in Float32, Float64, and
+# Dual[Float32] ((1e18)^2 = 1e36 < 3.4e38).
+comptime _CONTINUED_FRACTION_MIN_DENOM: Float64 = 1e-18
 
 
-def _convergence_parameters[T: NumericComparable]() -> Tuple[Float64, Float64]:
-    """Return convergence tolerance and denominator floor.
-
-    Detect the precision through the conformer's arithmetic so Dual uses
-    the same thresholds as its primal value. The floor and its reciprocal
-    can both be squared in the Dual quotient rule.
-    """
-    var one = T.one()
-    if one + 1e-8 == one:
-        return (2e-7, 1e-15)
-    return (3e-16, 1e-150)
+@inline(.always)
+def _clamp_small_denominator[T: Numeric](value: T) -> T:
+    """Branchlessly replaces denominators with `|value| <= 1e-18` by `1e-18`."""
+    var min_denom = T.constant(_CONTINUED_FRACTION_MIN_DENOM)
+    # 1 where |value| <= min_denom (too close to zero), 0 otherwise.
+    var is_too_small = ge_indicator(min_denom, value.abs())
+    return blend(is_too_small, min_denom, value)

@@ -22,21 +22,18 @@ from std.utils.numerics import nan
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.types import (
-    NumericComparable,
-    Primal,
-)
+from scijo.types import Numeric
 
 # ===----------------------------------------------------------------------=== #
 # Legendre polynomials
 # ===----------------------------------------------------------------------=== #
 
 
-def legendre[T: NumericComparable](n: Int, x: T) -> T:
+def legendre[T: Numeric](n: Int, x: T) -> T:
     """The degree-`n` Legendre polynomial, `P_n(x)`.
 
     Parameters:
-        T: A `NumericComparable` conformer (`Primal`, `Dual`, ...).
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
 
     Args:
         n: The degree. Must be non-negative.
@@ -48,9 +45,8 @@ def legendre[T: NumericComparable](n: Int, x: T) -> T:
     Examples:
         ```mojo
         from scijo.special import legendre
-        from scijo.prelude import *
 
-        var y = legendre(2, Scalar[f64](0.5))  # (3*0.5^2 - 1)/2 == -0.125
+        var y = legendre(2, Float64(0.5))  # (3*0.5^2 - 1)/2 == -0.125
         ```
     """
     if n < 0:
@@ -60,30 +56,16 @@ def legendre[T: NumericComparable](n: Int, x: T) -> T:
     if n == 1:
         return x
 
-    var p0 = T.one()
-    var p1 = x
-    for k in range(1, n):
-        var p2 = (Float64(2 * k + 1) * x * p1 - Float64(k) * p0) / Float64(
-            k + 1
-        )
-        p0 = p1
-        p1 = p2
-    return p1
-
-
-def legendre[
-    dtype: DType
-](n: Int, x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
-    """The degree-`n` Legendre polynomial, on a plain `Scalar`.
-
-    Parameters:
-        dtype: The floating-point data type.
-
-    Args:
-        n: The degree. Must be non-negative.
-        x: The point at which to evaluate `P_n`.
-
-    Returns:
-        `P_n(x)`, or NaN if `n < 0`.
-    """
-    return legendre(n, Primal[dtype](x)).v[0]
+    var one = T.one()
+    var prev_poly = one
+    var curr_poly = x
+    var step = one
+    for _ in range(1, n):
+        var next_step = step + one
+        var next_poly = (
+            (step + next_step) * x * curr_poly - step * prev_poly
+        ) / next_step
+        prev_poly = curr_poly
+        curr_poly = next_poly
+        step = next_step
+    return curr_poly
