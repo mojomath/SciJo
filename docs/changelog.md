@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
+### Added
+- **`scijo.types`**:
+  - `DoubleFloat[dtype, width]` (and `DoubleDouble` alias): extended-precision
+    `(hi, lo)` pair arithmetic (~106-bit significand for `Float64`, ~48-bit for
+    `Float32`) with full `Numeric` conformance, branchless and GPU-safe.
+  - `Interval[dtype, width]`: closed interval `[lo, hi]` arithmetic with
+    portable branchless outward ULP widening, monotonicity-aware
+    transcendentals, and GPU safety.
+  - `Gradient[N, Inner]` plus `seed_gradient`, `grad`, and `value_and_grad`:
+    vector forward-mode AD computing `f(x)` and all `N` partial derivatives in
+    a single pass, GPU-safe.
 
 ## [v0.5.0] - 2026-12-30
 ### Changed

@@ -23,6 +23,14 @@ Available Types
 - `Dual`     - forward-mode automatic differentiation: `(value, derivative)`.
   `Dual[Complex[f64]]` differentiates complex-valued kernels;
   `Dual[SIMD[DType.float32, 1]]` runs directly inside GPU threads.
+- `Gradient` - vector-mode forward AD `(value, derivs)` for computing a
+  full `N`-component gradient in a single pass, with `seed_gradient`, `grad`,
+  and `value_and_grad` helpers.
+- `DoubleFloat` (`DoubleDouble`) - extended-precision `(hi, lo)` pair
+  arithmetic (~106-bit significand for `Float64`, ~48-bit for `Float32`),
+  branchless and GPU-safe.
+- `Interval` - closed interval `[lo, hi]` arithmetic with branchless outward
+  ULP widening, monotonicity-aware transcendentals, and GPU safety.
 - `variable`, `variable2` - free functions that build a `Dual`/nested `Dual`
   seeded at a point, without having to name the nested generic type.
 - `deriv`, `value_and_deriv`, `deriv2`, `value_deriv_deriv2` - functional
@@ -55,6 +63,7 @@ from .numeric import (
     select,
 )
 from .complex import Complex
+from .double_float import DoubleDouble, DoubleFloat
 from .dual import (
     Dual,
     deriv,
@@ -64,3 +73,5 @@ from .dual import (
     variable,
     variable2,
 )
+from .gradient import Gradient, grad, seed_gradient, value_and_grad
+from .interval import Interval
