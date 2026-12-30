@@ -18,20 +18,28 @@ from scijo import f32, f64
 import scijo.types._libm as _libm
 from scijo.types import (
     Complex,
+    DoubleDouble,
+    DoubleFloat,
     Dual,
+    Gradient,
+    Interval,
     Numeric,
     deriv,
     deriv2,
+    grad,
     mask_ge,
     max_of,
     min_of,
     nonzero_or,
+    seed_gradient,
     select,
     value_and_deriv,
+    value_and_grad,
     value_deriv_deriv2,
     variable,
     variable2,
 )
+from scijo.special import beta_inc
 
 
 # ===----------------------------------------------------------------------=== #
@@ -734,6 +742,292 @@ def test_functional_ad_wrappers() raises:
     assert_almost_equal(s, sin(0.7))
     assert_almost_equal(ds, cos(0.7))
     assert_almost_equal(d2s, -sin(0.7))
+
+
+# ===----------------------------------------------------------------------=== #
+# DoubleFloat / DoubleDouble: extended-precision arithmetic & transcendentals
+# ===----------------------------------------------------------------------=== #
+
+
+def test_double_float_arithmetic_and_precision() raises:
+    # 3 * (1/3) - 1 should be ~1e-32 (106-bit significand)
+    var one = DoubleDouble.one()
+    var three = DoubleDouble.constant(3.0)
+    var third = one / three
+    var rem = three * third - one
+    assert_true(
+        abs(rem.hi) < 1e-31,
+        msg="DoubleDouble 3*(1/3)-1 error too large: " + String(rem.hi),
+    )
+
+    # Catastrophic cancellation recovery: (1 + 1e-25) - 1 == 1e-25
+    var tiny = DoubleDouble.constant(1e-25)
+    var canceled = (one + tiny) - one
+    assert_almost_equal(
+        canceled.hi, 1e-25, atol=1e-40, rtol=1e-14, msg="DoubleDouble cancel"
+    )
+
+    # sqrt(2)^2 - 2 < 1e-31
+    var two = DoubleDouble.constant(2.0)
+    var s2 = two.sqrt()
+    var s2_err = s2 * s2 - two
+    assert_true(
+        abs(s2_err.hi) < 1e-31,
+        msg="DoubleDouble sqrt(2)^2 - 2: " + String(s2_err.hi),
+    )
+
+    # log(exp(3.7)) - 3.7 < 1e-30
+    var x = DoubleDouble.constant(3.7)
+    var le_err = x.exp().log() - x
+    assert_true(
+        abs(le_err.hi) < 1e-30,
+        msg="DoubleDouble log(exp(3.7)) - 3.7: " + String(le_err.hi),
+    )
+
+    # sin(1)^2 + cos(1)^2 - 1 < 1e-30
+    var s1 = one.sin()
+    var c1 = one.cos()
+    var trig_err = s1 * s1 + c1 * c1 - one
+    assert_true(
+        abs(trig_err.hi) < 1e-30,
+        msg="DoubleDouble sin^2+cos^2-1: " + String(trig_err.hi),
+    )
+
+    # erf(x) + erfc(x) - 1 < 1e-30 across series and continued-fraction regimes
+    for v in [0.5, 2.0, 3.6, 4.6]:
+        var xv = DoubleDouble.constant(v)
+        var sum_err = xv.erf() + xv.erfc() - one
+        assert_true(
+            abs(sum_err.hi) < 1e-30,
+            msg="DoubleDouble erf+erfc-1 at "
+            + String(v)
+            + ": "
+            + String(sum_err.hi),
+        )
+
+    # Verify against 50-digit mpmath
+    var mp = Python.import_module("mpmath")
+    mp.mp.dps = 50
+    var e1 = one.exp()
+    var e1_diff = mp.fabs(mp.mpf(e1.hi) + mp.mpf(e1.lo) - mp.exp(1))
+    assert_true(
+        Float64(py=e1_diff) < 1e-30,
+        msg="DoubleDouble exp(1) vs mpmath",
+    )
+    var l2 = two.log()
+    var l2_diff = mp.fabs(mp.mpf(l2.hi) + mp.mpf(l2.lo) - mp.log(2))
+    assert_true(
+        Float64(py=l2_diff) < 1e-30,
+        msg="DoubleDouble log(2) vs mpmath",
+    )
+    var erfc4 = DoubleDouble.constant(4.0).erfc()
+    var erfc4_ref = mp.erfc(4)
+    var erfc4_rel = mp.fabs(
+        (mp.mpf(erfc4.hi) + mp.mpf(erfc4.lo) - erfc4_ref) / erfc4_ref
+    )
+    assert_true(
+        Float64(py=erfc4_rel) < 1e-29,
+        msg="DoubleDouble erfc(4.0) vs mpmath",
+    )
+
+    # Rounding / sign boundary: 3 - 1e-20 has floor=2, ceil=3, trunc=2
+    var near3 = three - DoubleDouble.constant(1e-20)
+    assert_equal(near3.floor().hi, 2.0)
+    assert_equal(near3.ceil().hi, 3.0)
+    assert_equal(near3.trunc().hi, 2.0)
+    var neg_near3 = -near3
+    assert_equal(neg_near3.floor().hi, -3.0)
+    assert_equal(neg_near3.ceil().hi, -2.0)
+    assert_equal(neg_near3.trunc().hi, -2.0)
+    assert_equal(neg_near3.abs().hi, near3.hi)
+    assert_equal(neg_near3.abs().lo, near3.lo)
+
+    # Float32 DoubleFloat (~48-bit significand using only Float32 ops)
+    var f32_two = DoubleFloat[f32].constant(2.0)
+    var f32_s2 = f32_two.sqrt()
+    var f32_s2_err = f32_s2 * f32_s2 - f32_two
+    assert_true(
+        abs(Float64(f32_s2_err.hi)) < 1e-13,
+        msg="DoubleFloat[f32] sqrt(2)^2 - 2: " + String(f32_s2_err.hi),
+    )
+
+    # Multi-lane SIMD DoubleFloat[f64, 4] and Dual[DoubleDouble] composition
+    var v4 = DoubleFloat[f64, 4](
+        SIMD[f64, 4](0.5, 1.0, 2.0, 3.0), SIMD[f64, 4](0.0)
+    )
+    var trig4 = (
+        v4.sin() * v4.sin() + v4.cos() * v4.cos() - DoubleFloat[f64, 4].one()
+    )
+    for lane in range(4):
+        assert_true(abs(trig4.hi[lane]) < 1e-30)
+
+    var d_dd = Dual[DoubleDouble](one, one)
+    var d_exp = d_dd.exp()
+    var d_diff = d_exp.value - d_exp.deriv
+    assert_true(abs(d_diff.hi) < 1e-31, msg="Dual[DoubleDouble] exp")
+
+
+# ===----------------------------------------------------------------------=== #
+# Interval: outward-widened interval arithmetic & enclosure properties
+# ===----------------------------------------------------------------------=== #
+
+
+def test_interval_arithmetic_and_inclusion() raises:
+    var a = Interval[f64](1.0, 2.0)
+    var b = Interval[f64](3.0, 4.0)
+
+    # Utility methods
+    assert_almost_equal(a.midpoint(), 1.5)
+    assert_almost_equal(a.diameter(), 1.0)
+    assert_almost_equal(a.radius(), 0.5)
+    assert_true(a.contains(1.5))
+    assert_true(not a.contains(2.5))
+    var h = a.hull(b)
+    assert_equal(h.lo, 1.0)
+    assert_equal(h.hi, 4.0)
+
+    # Outward-widened arithmetic encloses exact values
+    var third = Interval[f64].one() / Interval[f64].constant(3.0)
+    assert_true(third.lo < 1.0 / 3.0 and third.hi > 1.0 / 3.0)
+    var prod = Interval[f64](-2.0, 3.0) * Interval[f64](-4.0, 5.0)
+    assert_true(prod.lo <= -12.0 and prod.hi >= 15.0)
+
+    # Division by interval straddling zero -> [-inf, +inf]
+    var div0 = a / Interval[f64](-1.0, 1.0)
+    assert_true(isinf(div0.lo) and div0.lo < 0.0)
+    assert_true(isinf(div0.hi) and div0.hi > 0.0)
+
+    # Monotone transcendentals enclose interior & endpoint values
+    var e = a.exp()
+    assert_true(e.lo <= exp(1.0) and e.hi >= exp(2.0))
+    var l = b.log()
+    assert_true(l.lo <= log(3.0) and l.hi >= log(4.0))
+    var sq = b.sqrt()
+    assert_true(sq.lo <= sqrt(3.0) and sq.hi >= sqrt(4.0))
+    var ef = a.erf()
+    assert_true(ef.lo <= _libm.erf_f64(1.0) and ef.hi >= _libm.erf_f64(2.0))
+    var efc = a.erfc()
+    assert_true(efc.lo <= _libm.erfc_f64(2.0) and efc.hi >= _libm.erfc_f64(1.0))
+
+    # abs & copysign
+    var straddle = Interval[f64](-3.0, 2.0)
+    var ab = straddle.abs()
+    assert_equal(ab.lo, 0.0)
+    assert_equal(ab.hi, 3.0)
+    var cs_neg = a.copysign(Interval[f64](-5.0, -1.0))
+    assert_equal(cs_neg.lo, -2.0)
+    assert_equal(cs_neg.hi, -1.0)
+    var cs_straddle = a.copysign(straddle)
+    assert_equal(cs_straddle.lo, -2.0)
+    assert_equal(cs_straddle.hi, 2.0)
+
+    # sin / cos: crossing extremum & full period
+    var cross_peak = Interval[f64](1.0, 2.0)  # contains pi/2 ≈ 1.5708
+    var s_peak = cross_peak.sin()
+    assert_equal(s_peak.hi, 1.0)
+    assert_true(s_peak.lo <= sin(1.0) and s_peak.lo <= sin(2.0))
+
+    var cross_pi = Interval[f64](2.5, 3.5)  # contains pi ≈ 3.14159
+    var c_trough = cross_pi.cos()
+    assert_equal(c_trough.lo, -1.0)
+    assert_true(c_trough.hi >= cos(2.5) and c_trough.hi >= cos(3.5))
+
+    var wide = Interval[f64](0.0, 7.0)  # width > 2*pi
+    assert_equal(wide.sin().lo, -1.0)
+    assert_equal(wide.sin().hi, 1.0)
+    assert_equal(wide.cos().lo, -1.0)
+    assert_equal(wide.cos().hi, 1.0)
+
+    # Multi-lane SIMD Interval[f32, 4] and Dual[Interval[f64]]
+    var iv32 = Interval[f32, 4](
+        SIMD[f32, 4](0.5, 1.0, 2.0, 3.0), SIMD[f32, 4](1.0, 2.0, 3.0, 4.0)
+    )
+    var iv32_sq = iv32.sqrt()
+    for lane in range(4):
+        assert_true(iv32_sq.lo[lane] <= iv32_sq.hi[lane])
+
+    var di = Dual[Interval[f64]](a, Interval[f64].one())
+    var di_sq = di * di
+    assert_true(di_sq.value.lo <= 1.0 and di_sq.value.hi >= 4.0)
+    assert_true(di_sq.deriv.lo <= 2.0 and di_sq.deriv.hi >= 4.0)
+
+
+# ===----------------------------------------------------------------------=== #
+# Gradient: vector forward-mode AD
+# ===----------------------------------------------------------------------=== #
+
+
+def _multivar_fn[T: Numeric](x: Array[T, 3]) -> T:
+    """F(x0, x1, x2) = sin(x0 * x1) + exp(x2 / x0) + sqrt(x1^2 + x2^2)."""
+    return (
+        (x[0] * x[1]).sin()
+        + (x[2] / x[0]).exp()
+        + (x[1] * x[1] + x[2] * x[2]).sqrt()
+    )
+
+
+def test_gradient_multivariate_and_special() raises:
+    var x0 = 2.0
+    var x1 = 0.7
+    var x2 = 1.5
+    var pt: Array[Float64, 3] = [x0, x1, x2]
+
+    var val: Float64
+    var g: Array[Float64, 3]
+    val, g = value_and_grad[3, _multivar_fn](pt)
+    var g_only = grad[3, _multivar_fn](pt)
+
+    var expected_val = sin(x0 * x1) + exp(x2 / x0) + sqrt(x1 * x1 + x2 * x2)
+    var r = sqrt(x1 * x1 + x2 * x2)
+    var e_zx = exp(x2 / x0)
+    var expected_g0 = x1 * cos(x0 * x1) - (x2 / (x0 * x0)) * e_zx
+    var expected_g1 = x0 * cos(x0 * x1) + x1 / r
+    var expected_g2 = (1.0 / x0) * e_zx + x2 / r
+
+    assert_almost_equal(val, expected_val, atol=1e-13)
+    assert_almost_equal(g[0], expected_g0, atol=1e-13)
+    assert_almost_equal(g[1], expected_g1, atol=1e-13)
+    assert_almost_equal(g[2], expected_g2, atol=1e-13)
+    assert_almost_equal(g_only[0], expected_g0, atol=1e-13)
+    assert_almost_equal(g_only[1], expected_g1, atol=1e-13)
+    assert_almost_equal(g_only[2], expected_g2, atol=1e-13)
+
+    # Float32 instantiation
+    var pt32: Array[Float32, 3] = [Float32(x0), Float32(x1), Float32(x2)]
+    var g32 = grad[3, _multivar_fn](pt32)
+    assert_almost_equal(Float64(g32[0]), expected_g0, atol=1e-5)
+    assert_almost_equal(Float64(g32[1]), expected_g1, atol=1e-5)
+    assert_almost_equal(Float64(g32[2]), expected_g2, atol=1e-5)
+
+    # Differentiate 3-argument scijo.special.betainc(a, b, x) in a single pass
+    # and compare every partial derivative against Dual
+    var a_val = 2.5
+    var b_val = 3.2
+    var t_val = 0.4
+    var ga = Gradient[3, Float64].variable(0, a_val)
+    var gb = Gradient[3, Float64].variable(1, b_val)
+    var gt = Gradient[3, Float64].variable(2, t_val)
+    var res_g = beta_inc(ga, gb, gt)
+
+    var da = beta_inc(
+        variable(a_val),
+        Dual[Float64].constant(b_val),
+        Dual[Float64].constant(t_val),
+    )
+    var db = beta_inc(
+        Dual[Float64].constant(a_val),
+        variable(b_val),
+        Dual[Float64].constant(t_val),
+    )
+    var dt = beta_inc(
+        Dual[Float64].constant(a_val),
+        Dual[Float64].constant(b_val),
+        variable(t_val),
+    )
+    assert_almost_equal(res_g.value, da.value, atol=1e-14)
+    assert_almost_equal(res_g.derivs[0], da.deriv, atol=1e-13)
+    assert_almost_equal(res_g.derivs[1], db.deriv, atol=1e-13)
+    assert_almost_equal(res_g.derivs[2], dt.deriv, atol=1e-13)
 
 
 def main() raises:
