@@ -5,7 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
+
+## [v0.5.0] - 2026-12-30
 ### Changed
+- **Packaging & Release**: Published to [Mojo Forge](https://forge.mojolang.org)
+  via `.github/workflows/publish.yml`; pinned `numojo ==0.13.0` from Mojo Forge,
+  `mojo ==1.3.0`, and `max-core ==26.8.0`.
+- **Breaking change for `scijo.types`**: Removed `Primal` and
+  `NumericComparable`. Expanded `Numeric` with `abs`, `copysign`, `floor`,
+  `ceil`, `trunc`, `erf`, and `erfc`, and added retroactive
+  `__extension SIMD(Numeric)` so `Float64`, `Float32`, and multi-lane `SIMD`
+  conform directly without wrappers. `variable` and `variable2` now wrap
+  `Scalar[dtype]` directly (no `.v` unwrapping).
+- **`scijo.special` GPU/SIMD migration**: Migrated all existing special-function
+  modules to branchless, allocation-free, SIMD-wide, GPU-safe `Numeric`
+  (verified live on Apple Silicon Metal for `Float32` and `Dual[Float32]`).
+  Improved `digamma` accuracy from `1.45e-9` to `7.99e-15` (shift to `x >= 10`
+  with `B10`/`B12`).
+- **`scijo.optimize.minimize`**: Fused scaled vector updates in CG, BFGS, and
+  Powell to eliminate temporary array allocations.
 - Regular-grid interpolation raises for NaN query coordinates by default.
   With `bounds_error=False`, affected rows return NaN even in nearest mode.
 - `fftfreq` and `rfftfreq` reject integer dtypes at compile time.
@@ -22,8 +40,6 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   Incomplete beta and gamma functions use precision-aware convergence tests.
 - Complex division, logarithm and square root handle extreme finite values
   and preserve small components near the real axis.
-- Development builds use stable Mojo 1.3.0 and MAX Core 26.8.0. NuMojo
-  comes from the [upstream main branch](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main).
 - QNG reports unmet tolerance with `ier=7`. Code 1 now describes an
   adaptive subdivision limit. Invalid quadrature selectors fail at compile
   time. `minimize` rejects bounds for methods other than Powell and L-BFGS-B.
@@ -48,6 +64,9 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   See [Passing a function to SciJo](MANUAL.md#passing-a-function-to-scijo).
 
 ### Fixed
+- **`scijo.optimize.minimize` (`method="L-BFGS-B"`)**: Fixed bounded
+  line-search stall via Bertsekas (1982) two-metric projection, one-shot
+  history reset, and scale-invariant curvature guards.
 - Use the requested 31-, 41-, 51- or 61-point Gauss–Kronrod rule. Correct
   two quadrature weights and keep QAGS extrapolation separate from the
   subdivision error sum.
@@ -70,6 +89,38 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   since every length was rounded up to a power of 2 beforehand).
 
 ### Added
+- **`scijo.types`**:
+  - Clean-room FDLIBM 5.3 float64 `exp`, `log`, `erf`, and `erfc`
+    (`<= 1 ULP` vs 50-digit `mpmath`) in `scijo.types._libm`, bypassing
+    Mojo 1.3.0 `std.math` float64 accuracy issues.
+  - Branchless SIMD/GPU-safe helpers `mask_ge`, `select`, `nonzero_or`,
+    `max_of`, and `min_of`.
+  - Ergonomic functional AD wrappers `deriv`, `value_and_deriv`, `deriv2`,
+    and `value_deriv_deriv2`.
+- **`scijo.special` expansion (~68 new functions, 98 total verified)**:
+  - Error & normal distributions: `erfinv`, `erfcinv`, `ndtr`, `log_ndtr`,
+    `ndtri`.
+  - Incomplete gamma & beta inverses and complement: `gammaincinv`,
+    `gammainccinv`, `betaincc`, `betaincinv`.
+  - Gamma sign & combinatorics: `gammasgn`, `factorial`, `comb`, `perm`,
+    `poch`.
+  - Information theory & ML: `xlogy`, `xlog1py`, `entr`, `rel_entr`,
+    `kl_div`, `expit`, `logit`, `log_expit`, `logsumexp`.
+  - Scaled, spherical, real-order Bessel & Struve: `bessel_i0e`/`i1e`/`k0e`/
+    `k1e`, `spherical_jn`/`yn`, `bessel_jv`/`yv`/`iv`/`ive`/`kv`/`kve`,
+    `struve`, `modstruve`.
+  - Exponential, trigonometric, Fresnel & elliptic integrals: `exp1`,
+    `expi`, `expn`, `sici`, `shichi`, `fresnel`, `elliprf`, `elliprd`,
+    `elliprc`, `elliprj`, `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`,
+    `ellipeinc`.
+  - Faddeeva & Dawson: `wofz`, `dawsn`.
+  - Hypergeometric, Lambert W, zeta & Owen's T: `hyp1f1`, `hyp2f1`,
+    `lambertw`, `zeta`, `zetac`, `owens_t`.
+  - Orthogonal polynomials: `eval_chebyt`, `eval_chebyu`, `eval_hermite`,
+    `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi`,
+    `eval_gegenbauer`.
+  - 50-digit `mpmath` accuracy harness (`pixi run -e test accuracy`) and
+    strict doc check (`pixi run -e test docs`).
 - **`scijo.signal.lfilter`** and **`filtfilt`**, Direct Form II Transposed
   application of an IIR/FIR digital filter (zero initial conditions only
   - no `zi`/`zf`) and zero-phase forward-backward filtering (`method=
