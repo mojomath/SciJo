@@ -11,10 +11,22 @@ primitives (`numojo.linalg`).
 Available Functions
 --------------------
 - `lu`                — Pivoted LU decomposition, `A == P @ L @ U`.
+- `lu_factor`         — Packed LU factorization with partial pivoting.
+- `lu_solve`          — Solve `Ax = b` or `A^T x = b` from `lu_factor`.
 - `qr`                — Reduced QR decomposition.
-- `cholesky`           — Cholesky decomposition of a positive-definite matrix.
-- `eigh`               — Eigenvalues/eigenvectors of a symmetric matrix.
-- `eigvalsh`           — Eigenvalues of a symmetric matrix.
+- `cholesky`          — Cholesky decomposition of a positive-definite matrix.
+- `cho_factor`        — Cholesky factor paired with triangle flag.
+- `cho_solve`         — Solve `Ax = b` from `cho_factor`.
+- `hessenberg`        — Householder reduction to upper Hessenberg form.
+- `schur`             — Real Schur decomposition, `A == Z @ T @ Z.T`.
+- `ldl`               — Bunch-Kaufman symmetric indefinite `L D L^T`.
+- `polar`             — Polar decomposition `A == U @ P` or `A == P @ U`.
+- `slogdet`           — Overflow-safe sign and log-determinant.
+- `solve_banded`      — Banded linear system solver with partial pivoting.
+- `eigh`              — Eigenvalues/eigenvectors of a symmetric matrix.
+- `eigvalsh`          — Eigenvalues of a symmetric matrix.
+- `eigh_generalized`  — Generalized symmetric-definite `A v = lambda B v`.
+- `eigvalsh_generalized` — Eigenvalues of generalized `A v = lambda B v`.
 - `eig`                — Eigenvalues/eigenvectors of a general (non-symmetric) matrix.
 - `eigvals`            — Eigenvalues of a general (non-symmetric) matrix.
 - `svd`                — Singular value decomposition, `A == U @ diag(s) @ Vt`.
@@ -82,6 +94,11 @@ from .eigen import (
     eigvals,
     eigvalsh,
 )
+from .factorizations import (
+    ldl,
+    polar,
+    slogdet,
+)
 from .matrix_fns import (
     block_diag,
     expm,
@@ -90,6 +107,19 @@ from .matrix_fns import (
     toeplitz,
 )
 from .norms import norm
+from .schur import (
+    hessenberg,
+    schur,
+)
+from .solvers_ext import (
+    cho_factor,
+    cho_solve,
+    eigh_generalized,
+    eigvalsh_generalized,
+    lu_factor,
+    lu_solve,
+    solve_banded,
+)
 from .solving import (
     inv,
     lstsq,
