@@ -16,7 +16,7 @@ from std.testing import assert_almost_equal, TestSuite
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.types import Dual, Numeric, blend, ge_indicator, guard_nonzero
+from scijo.types import Dual, Numeric, select, mask_ge, nonzero_or
 
 comptime N = 64
 comptime BLOCK = 32
@@ -25,13 +25,13 @@ comptime layout_1d = row_major[N]()
 
 def gpu_numeric_fn[T: Numeric](x: T) -> T:
     """Branchless `Numeric`-generic function exercising `exp`, `log`, `erf`,
-    `ge_indicator`, `blend`, and `guard_nonzero` with zero Float64 ops when
+    `mask_ge`, `select`, and `nonzero_or` with zero Float64 ops when
     instantiated at Float32.
     """
-    var is_nonneg = ge_indicator(x, T.constant(0.0))
+    var is_nonneg = mask_ge(x, T.constant(0.0))
     var pos_branch = x.erf() + (-x).exp()
-    var neg_branch = (x * x + T.one()).log() / guard_nonzero(x - T.one())
-    return blend(is_nonneg, pos_branch, neg_branch)
+    var neg_branch = (x * x + T.one()).log() / nonzero_or(x - T.one())
+    return select(is_nonneg, pos_branch, neg_branch)
 
 
 def eval_f32_kernel(

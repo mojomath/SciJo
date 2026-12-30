@@ -18,8 +18,8 @@ from scijo.special._continued_fraction import _clamp_small_denominator
 from scijo.special.gamma import lngamma
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
+    select,
+    mask_ge,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -90,13 +90,13 @@ def beta_inc[T: Numeric](a: T, b: T, x: T) -> T:
     var one = T.one()
 
     # Boundary masks: 1 at x <= 0, 1 at x >= 1 (mutually exclusive).
-    var is_le_zero = ge_indicator(zero, x)
-    var is_ge_one = ge_indicator(x, one)
+    var is_le_zero = mask_ge(zero, x)
+    var is_ge_one = mask_ge(x, one)
     var is_boundary = is_le_zero + is_ge_one
 
     # Guard x strictly inside (0, 1) so log(x) and log(1 - x) never hit -Inf
-    # on boundary lanes; NaN inputs still propagate through blend.
-    var interior_x = blend(is_boundary, T.constant(0.5), x)
+    # on boundary lanes; NaN inputs still propagate through select.
+    var interior_x = select(is_boundary, T.constant(0.5), x)
 
     var prefactor = (
         lngamma(a + b)
@@ -108,18 +108,18 @@ def beta_inc[T: Numeric](a: T, b: T, x: T) -> T:
 
     # 1 where x >= (a+1)/(a+b+2): swap to complement I_x(a,b) = 1 - I_{1-x}(b,a)
     # so the continued fraction is evaluated only once in its convergent regime.
-    var use_symmetry = ge_indicator(
+    var use_symmetry = mask_ge(
         interior_x, (a + one) / (a + b + T.constant(2.0))
     )
-    var eff_a = blend(use_symmetry, b, a)
-    var eff_b = blend(use_symmetry, a, b)
-    var eff_x = blend(use_symmetry, one - interior_x, interior_x)
+    var eff_a = select(use_symmetry, b, a)
+    var eff_b = select(use_symmetry, a, b)
+    var eff_x = select(use_symmetry, one - interior_x, interior_x)
 
     var cf_value = (
         prefactor * _beta_inc_continued_fraction(eff_a, eff_b, eff_x) / eff_a
     )
     # Invert back to I_x(a, b) on lanes that used the symmetry relation.
-    var interior_result = blend(use_symmetry, one - cf_value, cf_value)
+    var interior_result = select(use_symmetry, one - cf_value, cf_value)
     # Apply exact boundary values 0.0 (for x <= 0) and 1.0 (for x >= 1).
-    var result = blend(is_le_zero, zero, interior_result)
-    return blend(is_ge_one, one, result)
+    var result = select(is_le_zero, zero, interior_result)
+    return select(is_ge_one, one, result)

@@ -26,8 +26,8 @@ from std.utils.numerics import nan
 from scijo.special.psi import digamma
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
+    select,
+    mask_ge,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -135,10 +135,10 @@ def polygamma[T: Numeric](m: Int, x: T) -> T:
     var shift_threshold = T.constant(_POLYGAMMA_SHIFT)
 
     # 1 where x <= 0 (outside positive domain), 0 where x > 0.
-    var is_nonpositive = ge_indicator(zero, x)
+    var is_nonpositive = mask_ge(zero, x)
     # Replace invalid non-positive lanes with shift_threshold so the recurrence
     # stays finite; NaN is injected additively at the end.
-    var shifted = blend(is_nonpositive, shift_threshold, x)
+    var shifted = select(is_nonpositive, shift_threshold, x)
 
     var sign = -T.one() if m % 2 == 0 else T.one()
     var signed_factorial = sign * _factorial_as[T](m)
@@ -147,7 +147,7 @@ def polygamma[T: Numeric](m: Int, x: T) -> T:
     # Fixed 15-step upward recurrence: any shifted > 0 reaches >= 15 in <= 15 steps.
     comptime for _ in range(15):
         # 1 while shifted < 15, 0 once shifted >= 15.
-        var needs_shift = one - ge_indicator(shifted, shift_threshold)
+        var needs_shift = one - mask_ge(shifted, shift_threshold)
         shift_correction = (
             shift_correction
             + needs_shift * signed_factorial / _power_int(shifted, m + 1)

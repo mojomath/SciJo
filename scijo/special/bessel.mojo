@@ -28,8 +28,8 @@ from std.math import pi
 # ===----------------------------------------------------------------------=== #
 from scijo.types import (
     Numeric,
-    blend,
-    ge_indicator,
+    select,
+    mask_ge,
 )
 
 comptime _EULER_GAMMA: Float64 = 0.5772156649015329
@@ -171,11 +171,11 @@ def bessel_j0[T: Numeric](x: T) -> T:
     var abs_x = x.abs()
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where |x| >= 15 (use asymptotic expansion), 0 where |x| < 15 (use series).
-    var use_asymptotic = ge_indicator(abs_x, threshold)
+    var use_asymptotic = mask_ge(abs_x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, T.one(), abs_x)
-    var asymptotic_x = blend(use_asymptotic, abs_x, threshold)
-    return blend(
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    return select(
         use_asymptotic,
         _bessel_j_asymptotic[0.0, 0.0](asymptotic_x),
         _j0_power_series(series_x),
@@ -198,11 +198,11 @@ def bessel_j1[T: Numeric](x: T) -> T:
     var sign_x = T.one().copysign(x)
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where |x| >= 15 (use asymptotic expansion), 0 where |x| < 15 (use series).
-    var use_asymptotic = ge_indicator(abs_x, threshold)
+    var use_asymptotic = mask_ge(abs_x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, T.one(), abs_x)
-    var asymptotic_x = blend(use_asymptotic, abs_x, threshold)
-    var magnitude = blend(
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    var magnitude = select(
         use_asymptotic,
         _bessel_j_asymptotic[1.0, 4.0](asymptotic_x),
         _j1_power_series(series_x),
@@ -225,10 +225,10 @@ def bessel_y0[T: Numeric](x: T) -> T:
     var one = T.one()
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where x >= 15 (use asymptotic expansion), 0 where x < 15 (use series).
-    var use_asymptotic = ge_indicator(x, threshold)
+    var use_asymptotic = mask_ge(x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, one, x)
-    var asymptotic_x = blend(use_asymptotic, x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
 
     var half_x = series_x * T.constant(0.5)
     var half_x_sq = half_x * half_x
@@ -248,7 +248,7 @@ def bessel_y0[T: Numeric](x: T) -> T:
         log_term * j0_sum - harmonic_weighted_sum
     )
 
-    return blend(
+    return select(
         use_asymptotic,
         _bessel_y_asymptotic[0.0, 0.0](asymptotic_x),
         series_val,
@@ -270,10 +270,10 @@ def bessel_y1[T: Numeric](x: T) -> T:
     var one = T.one()
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where x >= 15 (use asymptotic expansion), 0 where x < 15 (use series).
-    var use_asymptotic = ge_indicator(x, threshold)
+    var use_asymptotic = mask_ge(x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, one, x)
-    var asymptotic_x = blend(use_asymptotic, x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
 
     var half_x = series_x * T.constant(0.5)
     var half_x_sq = half_x * half_x
@@ -298,7 +298,7 @@ def bessel_y1[T: Numeric](x: T) -> T:
         - T.constant(_ONE_OVER_PI) * harmonic_weighted_sum
     )
 
-    return blend(
+    return select(
         use_asymptotic,
         _bessel_y_asymptotic[1.0, 4.0](asymptotic_x),
         series_val,
@@ -356,11 +356,11 @@ def bessel_i0[T: Numeric](x: T) -> T:
     var abs_x = x.abs()
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where |x| >= 15 (use asymptotic expansion), 0 where |x| < 15 (use series).
-    var use_asymptotic = ge_indicator(abs_x, threshold)
+    var use_asymptotic = mask_ge(abs_x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, T.one(), abs_x)
-    var asymptotic_x = blend(use_asymptotic, abs_x, threshold)
-    return blend(
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    return select(
         use_asymptotic,
         _bessel_i_asymptotic[0.0](asymptotic_x),
         _i0_power_series(series_x),
@@ -383,11 +383,11 @@ def bessel_i1[T: Numeric](x: T) -> T:
     var sign_x = T.one().copysign(x)
     var threshold = T.constant(_JYI_ASYM_THRESHOLD)
     # 1 where |x| >= 15 (use asymptotic expansion), 0 where |x| < 15 (use series).
-    var use_asymptotic = ge_indicator(abs_x, threshold)
+    var use_asymptotic = mask_ge(abs_x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, T.one(), abs_x)
-    var asymptotic_x = blend(use_asymptotic, abs_x, threshold)
-    var magnitude = blend(
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    var magnitude = select(
         use_asymptotic,
         _bessel_i_asymptotic[4.0](asymptotic_x),
         _i1_power_series(series_x),
@@ -410,10 +410,10 @@ def bessel_k0[T: Numeric](x: T) -> T:
     var one = T.one()
     var threshold = T.constant(_K_ASYM_THRESHOLD)
     # 1 where x >= 8 (use asymptotic expansion), 0 where x < 8 (use series).
-    var use_asymptotic = ge_indicator(x, threshold)
+    var use_asymptotic = mask_ge(x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, one, x)
-    var asymptotic_x = blend(use_asymptotic, x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
 
     var half_x = series_x * T.constant(0.5)
     var half_x_sq = half_x * half_x
@@ -431,7 +431,7 @@ def bessel_k0[T: Numeric](x: T) -> T:
     var log_term = half_x.log() + T.constant(_EULER_GAMMA)
     var series_val = (-log_term) * i0_sum + harmonic_weighted_sum
 
-    return blend(
+    return select(
         use_asymptotic,
         _bessel_k_asymptotic[0.0](asymptotic_x),
         series_val,
@@ -453,10 +453,10 @@ def bessel_k1[T: Numeric](x: T) -> T:
     var one = T.one()
     var threshold = T.constant(_K_ASYM_THRESHOLD)
     # 1 where x >= 8 (use asymptotic expansion), 0 where x < 8 (use series).
-    var use_asymptotic = ge_indicator(x, threshold)
+    var use_asymptotic = mask_ge(x, threshold)
     # Guard each branch's input into its own well-conditioned domain.
-    var series_x = blend(use_asymptotic, one, x)
-    var asymptotic_x = blend(use_asymptotic, x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
 
     var half_x = series_x * T.constant(0.5)
     var half_x_sq = half_x * half_x
@@ -482,7 +482,7 @@ def bessel_k1[T: Numeric](x: T) -> T:
         - T.constant(0.5) * harmonic_weighted_sum
     )
 
-    return blend(
+    return select(
         use_asymptotic,
         _bessel_k_asymptotic[4.0](asymptotic_x),
         series_val,
