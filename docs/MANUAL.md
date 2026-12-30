@@ -50,12 +50,16 @@ not an enumeration of every signature.
     - [`root` - multi-dimensional root finding](#root---multi-dimensional-root-finding)
     - [`minimize` - multi-dimensional minimization](#minimize---multi-dimensional-minimization)
   - [Types (`scijo.types`)](#types-scijotypes)
-    - [`Numeric` and `NumericComparable`](#numeric-and-numericcomparable)
-    - [`Primal`, `Complex`, and `Dual`](#primal-complex-and-dual)
+    - [`Numeric` and direct `SIMD` conformance](#numeric-and-direct-simd-conformance)
+    - [Branchless GPU-safe helpers](#branchless-gpu-safe-helpers)
+    - [`Complex`, `Dual`, and functional AD wrappers](#complex-dual-and-functional-ad-wrappers)
   - [Special Functions (`scijo.special`)](#special-functions-scijospecial)
-    - [Gamma, error, and beta functions](#gamma-error-and-beta-functions)
+    - [Gamma, beta, error, and normal functions](#gamma-beta-error-and-normal-functions)
     - [Incomplete gamma and beta functions](#incomplete-gamma-and-beta-functions)
-    - [Bessel functions](#bessel-functions)
+    - [Combinatorics, information theory, and ML](#combinatorics-information-theory-and-ml)
+    - [Bessel, spherical Bessel, and Struve functions](#bessel-spherical-bessel-and-struve-functions)
+    - [Airy, Faddeeva, Dawson, and integral functions](#airy-faddeeva-dawson-and-integral-functions)
+    - [Hypergeometric, Lambert W, zeta, Owen's T, and orthogonal polynomials](#hypergeometric-lambert-w-zeta-owens-t-and-orthogonal-polynomials)
   - [Errors](#errors)
   - [Appendix: NuMojo is the array backend](#appendix-numojo-is-the-array-backend)
   - [Appendix: what is not here yet](#appendix-what-is-not-here-yet)
@@ -65,9 +69,9 @@ not an enumeration of every signature.
 ## Getting started
 
 SciJo is built on [NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)
-and uses stable Mojo `1.3.0` with MAX Core `26.8.0`. Pixi installs the
-[upstream `main` branch](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main)
-at the revision recorded in the lockfile.
+(`0.13.0` from [Mojo Forge](https://forge.mojolang.org)) and uses stable Mojo
+`1.3.0` with MAX Core `26.8.0`. Use the committed lockfile to reproduce the
+tested environment:
 
 ```bash
 pixi install --locked
@@ -1147,153 +1151,197 @@ same result type.
 
 ## Types (`scijo.types`)
 
-`scijo.types` is the opt-in half of a pattern used throughout the rest of
-SciJo: every ordinary function in this manual takes and returns a plain
-`Scalar`/`SIMD` value, no `scijo.types` import required. A power user who
-wants an exact derivative, or who wants to run the same code over a complex
-value, opts into this module instead of hand-deriving a formula.
+`scijo.types` is the opt-in half of a pattern used throughout `scijo.special`
+and available to any user kernel: every ordinary function takes and returns a
+plain `Scalar`/`SIMD` value directly, with no wrapper type and no `scijo.types`
+import required. A power user who wants an exact derivative, or who wants to
+run the same code over a complex value, opts into this module instead of
+hand-deriving a formula.
 
-### `Numeric` and `NumericComparable`
+### `Numeric` and direct `SIMD` conformance
 
-`Numeric` is a trait capturing the minimal arithmetic a differentiable
-scalar kernel needs - `+`, `-`, `*`, `/`, `exp`, `log`, `sqrt`, `sin`,
-`cos`, and the `one()`/`constant()` factories every conformer provides.
-Every operator also accepts a bare `Float64` on either side, so a kernel
-reads like ordinary arithmetic (`2.0 * x + 1.0`) rather than
-`T.constant(2.0) * x + T.constant(1.0)`.
+`Numeric` is a single trait capturing the arithmetic and elementary operations
+a differentiable, branchless scalar kernel needs: `+`, `-`, `*`, `/`, `exp`,
+`log`, `sqrt`, `sin`, `cos`, `abs`, `copysign`, `floor`, `ceil`, `trunc`,
+`erf`, `erfc`, and the `one()` / `constant()` factories every conformer
+provides. Use `T.constant(...)` to lift compile-time or runtime floating-point
+constants into any `Numeric` type `T`.
 
-A function written once, generically over `T: Numeric`, works unchanged on
-any conformer:
+Through Mojo's retroactive `__extension SIMD(Numeric)`, plain `Float64`,
+`Float32`, and multi-lane `SIMD[dtype, width]` conform directly to `Numeric`
+with zero wrapper overhead. A function written once, generically over
+`T: Numeric`, works unchanged on a plain scalar, a SIMD vector, a `Complex`, or
+a `Dual`:
 
 ```mojo
-from scijo.types import Numeric, Primal, variable
-from scijo.prelude import *
+from scijo.types import Numeric, deriv, variable
 
 def f[T: Numeric](x: T) -> T:
-    return x * x + 2.0 * x
+    return x * x + T.constant(2.0) * x
 
 def main() raises:
-    print(f(Primal[f64](3.0)).v)     # 15.0, plain value
-    print(f(variable(3.0)).deriv.v)  # f'(3) = 2*3 + 2 = 8.0, exact derivative
+    print(f(Float64(3.0)))         # 15.0, plain Float64 (no wrapper)
+    print(f(variable(3.0)).deriv)  # 8.0, exact derivative via Dual
+    print(deriv[f](3.0))           # 8.0, via functional AD wrapper
 ```
 
-`NumericComparable` extends `Numeric` with `<`, `<=`, `>`, `==`, and
-`floor()` - everything a *branchy* numerical algorithm needs to pick a
-series vs. an asymptotic expansion, a reflection formula, or a convergence
-cutoff, without ever looking at a conformer's derivative. This is what
-`scijo.special` is written against (see below): every comparison or
-`floor()` on a `Dual` inspects its primal `value` only, so the branch a
-`Dual`-valued call takes is always the same branch the matching `Scalar`
-call would take, and the chain rule still applies cleanly to whichever
-branch ran.
+### Branchless GPU-safe helpers
 
-### `Primal`, `Complex`, and `Dual`
+To keep generic kernels SIMD-wide and GPU-safe (avoiding divergent scalar
+branches and working uniformly across `SIMD` and `Dual`), `scijo.types`
+provides five branchless selection helpers built on `Numeric`:
 
-- **`Primal[dtype, width]`** - a zero-cost wrapper over
-  `SIMD[dtype, width]`. This is what a concrete `Scalar`-taking function
-  wraps its generic implementation in; most users never construct one
-  directly.
-- **`Complex[dtype, width]`** - `re + im*i`, with the usual complex
+- **`mask_ge(a, b)`** — returns a `0`/`1` mask (`1` where `a >= b`, `0`
+  otherwise), inspecting primal values only for `Dual`.
+- **`select(mask, when_true, when_false)`** — blends two branches without
+  control-flow divergence while propagating derivatives cleanly.
+- **`nonzero_or(x, fallback)`** — substitutes `fallback` where `x == 0`,
+  preventing `0/0` NaNs in inactive branches.
+- **`max_of(a, b)`** / **`min_of(a, b)`** — branchless elementwise maximum
+  and minimum.
+
+### `Complex`, `Dual`, and functional AD wrappers
+
+- **`Complex[dtype, width]`** — `re + im*i`, with the usual complex
   arithmetic and transcendentals (`log`/`sqrt` use the principal branch,
-  the same convention as NumPy). Division, logarithm and square root
+  the same convention as NumPy). Division, logarithm, and square root
   scale extreme finite inputs to avoid overflow and underflow in
   intermediate products. Signed imaginary zero selects the side of the
   negative real axis.
-- **`Dual[Inner: Numeric]`** - forward-mode automatic differentiation:
+- **`Dual[Inner: Numeric]`** — forward-mode automatic differentiation:
   a `(value, derivative)` pair, both of type `Inner`. Arithmetic on a
   `Dual` applies the chain rule automatically (`(f*g)' = f'*g + f*g'`, and
-  so on through `exp`/`log`/`sin`/`cos`), so a kernel written once,
-  generically over `Numeric`, gets an exact derivative for free by simply
-  being called on a `Dual` instead of a `Primal` - no separate derivative
-  formula to write or maintain. Nesting `Dual[Dual[Primal[f64]]]` tracks a
-  second derivative with the same chain rule applied twice, and
+  so on through `exp`/`log`/`sin`/`cos`/`erf`/`erfc`), so a kernel written
+  once, generically over `Numeric`, gets an exact derivative for free by
+  simply being called on a `Dual` instead of a plain `Float64` — no separate
+  derivative formula to write or maintain. Nesting `Dual[Dual[Float64]]`
+  tracks a second derivative with the same chain rule applied twice, and
   `Dual[Complex[f64]]` differentiates a complex-valued kernel the same way.
-- **`variable(x)`** / **`variable2(x)`** - build a `Dual`/nested `Dual`
-  seeded at a point (derivative `1.0`), without having to name the nested
-  generic type by hand.
+- **`variable(x)`** / **`variable2(x)`** — build a `Dual[Scalar[dtype]]` or
+  nested `Dual[Dual[Scalar[dtype]]]` seeded at `x` (derivative `1.0`), without
+  having to name the nested generic type by hand. Both wrap `Scalar[dtype]`
+  directly, so `.value` and `.deriv` are plain scalars.
+- **Functional AD wrappers** — for concise call-site differentiation of any
+  `def[T: Numeric](x: T) -> T` kernel without constructing `Dual` values by
+  hand:
+  - `deriv[f](x)` — returns `f'(x)`.
+  - `value_and_deriv[f](x)` — returns `(f(x), f'(x))`.
+  - `deriv2[f](x)` — returns `f''(x)`.
+  - `value_deriv_deriv2[f](x)` — returns `(f(x), f'(x), f''(x))`.
 
 ---
 
 ## Special Functions (`scijo.special`)
 
-Every function in `scijo.special` has two overloads: a concrete one taking
-and returning a plain `Scalar[dtype]` (what most users call), and a
-generic one written once over `scijo.types.NumericComparable`. The concrete
-overload is a thin wrapper around the generic one via `Primal`; since the
-generic algorithm is the *only* implementation, calling it on a `Dual`
-instead gives an exact derivative with no hand-written derivative formula
-anywhere in the module:
+Every scalar function in `scijo.special` is written once, generically over
+`scijo.types.Numeric`, using branchless `mask_ge`/`select`/`nonzero_or`
+arithmetic with zero heap allocations. Because `SIMD` conforms directly to
+`Numeric`, calling any function on a plain `Float64`, `Float32`, or multi-lane
+`SIMD` runs directly without a wrapper, and calling the exact same function on
+a `Dual` yields exact derivatives automatically — with no separate hand-written
+derivative table anywhere in the module. All 98 functions are SIMD-wide,
+GPU-safe (verified live on Apple Silicon Metal for `Float32` and
+`Dual[Float32]`), and validated against 50-digit `mpmath`:
 
 ```mojo
 from scijo.special import bessel_j0, bessel_j1
-from scijo.types import NumericComparable, variable
-from scijo.prelude import *
+from scijo.types import Numeric, variable
 
-def j0_kernel[T: NumericComparable](x: T) -> T:
+def j0_kernel[T: Numeric](x: T) -> T:
     return bessel_j0(x)
 
 def main() raises:
     var result = j0_kernel(variable(3.0))
-    print(result.value.v)   # J0(3.0)
-    print(result.deriv.v)   # J0'(3.0) == -J1(3.0), exact
+    print(result.value)   # J0(3.0)
+    print(result.deriv)   # J0'(3.0) == -J1(3.0), exact
 ```
 
-### Gamma, error, and beta functions
+### Gamma, beta, error, and normal functions
 
-- **`gamma(x)`** / **`lngamma(x)`** - `Gamma(x)` and `ln(|Gamma(x)|)`, via
-  the Lanczos approximation for `x >= 0.5` and the reflection formula
-  `Gamma(x)*Gamma(1-x) = pi/sin(pi*x)` for `x < 0.5`. At signed zero,
-  `gamma` returns infinity with the same sign. At negative integers it
-  returns NaN. `lngamma` returns positive infinity at both kinds of pole.
-- **`erf(x)`** / **`erfc(x)`** - the error function and its complement
-  (`erfc` computed directly, not by subtraction, so it stays accurate for
-  large `x`), via a convergent power series for `|x| < 2` and a continued
-  fraction for `|x| >= 2`.
-- **`digamma(x)`** - `d/dx[ln(Gamma(x))]`, via the recurrence
-  `psi(x) = psi(x+1) - 1/x` into an asymptotic series, with the reflection
-  formula for `x <= 0`.
-- **`beta(a, b)`** / **`lnbeta(a, b)`** - `Gamma(a)*Gamma(b)/Gamma(a+b)`
-  and its log, built on `lngamma` so it stays accurate where `Gamma` itself
-  would overflow. Domain: `a > 0`, `b > 0`.
+- **`gamma(x)`** / **`lngamma(x)`** / **`gammasgn(x)`** — `Gamma(x)`,
+  `ln(|Gamma(x)|)`, and `sign(Gamma(x))`, via the Lanczos approximation for
+  `x >= 0.5` and the reflection formula `Gamma(x)*Gamma(1-x) = pi/sin(pi*x)`
+  for `x < 0.5`. At signed zero, `gamma` returns infinity with the same sign;
+  at negative integers it returns NaN. `lngamma` returns positive infinity at
+  both kinds of pole.
+- **`digamma(x)`** / **`polygamma(m, x)`** — `d/dx[ln(Gamma(x))]` (shifted to
+  `x >= 10` with `B10`/`B12` Bernoulli terms for `~8e-15` float64 accuracy)
+  and its order-`m` derivative. Order zero delegates to `digamma`; negative
+  orders, and nonpositive inputs at positive orders, return NaN.
+- **`beta(a, b)`** / **`lnbeta(a, b)`** — `Gamma(a)*Gamma(b)/Gamma(a+b)` and
+  its log, built on `lngamma` so it stays accurate where `Gamma` itself would
+  overflow. Domain: `a > 0`, `b > 0`.
+- **`erf(x)`** / **`erfc(x)`** / **`erfinv(y)`** / **`erfcinv(y)`** — the
+  error function, its complement (computed directly for accuracy at large `x`),
+  and their inverses.
+- **`ndtr(x)`** / **`log_ndtr(x)`** / **`ndtri(p)`** — the standard normal
+  CDF, its log (tail-accurate for large negative `x`), and its inverse
+  (probit / quantile function).
 
 ### Incomplete gamma and beta functions
 
 The continued fractions use separate tolerances and denominator floors
 for Float32 and Float64. Dual inputs use the precision of the primal value.
 
-- **`gamma_inc(a, x)`** - the regularized *lower* incomplete gamma
-  function, `P(a, x)`, and **`gamma_incc(a, x)`** - its complement
-  `Q(a, x) = 1 - P(a, x)`, via a power series for `x < a + 1` and a
-  continued fraction for `x >= a + 1` (the well-conditioned form for that
-  tail). Domain: `a > 0`, `x >= 0`.
-- **`beta_inc(a, b, x)`** - the regularized incomplete beta function,
-  `I_x(a, b)`, via Lentz's modified continued fraction, swapped to its
-  complement `1 - I_{1-x}(b, a)` above `x = (a+1)/(a+b+2)` where the same
-  continued fraction converges quickly instead. Domain: `a > 0`, `b > 0`,
-  `0 <= x <= 1`.
+- **`gamma_inc(a, x)`** / **`gamma_incc(a, x)`** — the regularized lower
+  `P(a, x)` and upper `Q(a, x) = 1 - P(a, x)` incomplete gamma functions
+  (`a > 0`, `x >= 0`), plus their inverses **`gammaincinv(a, y)`** and
+  **`gammainccinv(a, y)`**.
+- **`beta_inc(a, b, x)`** / **`betaincc(a, b, x)`** — the regularized
+  incomplete beta function `I_x(a, b)` and its complement `1 - I_x(a, b)`
+  (`a > 0`, `b > 0`, `0 <= x <= 1`), plus the inverse
+  **`betaincinv(a, b, y)`**.
 
-These are the functions behind the CDFs of the gamma, chi-squared, and
-beta distributions, and are the natural next thing to reach for before a
-`scijo.stats` module exists.
+These are the functions behind the CDFs and quantiles of the gamma,
+chi-squared, F, and beta distributions.
 
-### Bessel functions
+### Combinatorics, information theory, and ML
 
-Order-0 and order-1 Bessel functions of the first kind (`bessel_j0`,
-`bessel_j1`), second kind (`bessel_y0`, `bessel_y1`), and the modified
-first kind (`bessel_i0`, `bessel_i1`) and second kind (`bessel_k0`,
-`bessel_k1`). Each uses a convergent power series for small `|x|` and a
-shared asymptotic expansion for large `|x|`, where the series either
-converges too slowly (`J`, `Y`, `I`) or loses precision to cancellation
-(`K`).
+- **Combinatorics**: `factorial(n)` (and continuous gamma extension),
+  `comb(n, k)` (binomial coefficients), `perm(n, k)` (permutations), and
+  `poch(z, m)` (Pochhammer rising factorial `(z)_m`).
+- **Information theory**: `xlogy(x, y)`, `xlog1py(x, y)`, `entr(x)`,
+  `rel_entr(x, y)`, and `kl_div(x, y)`, all handling `x = 0` cleanly without
+  `0 * (-inf)` NaNs.
+- **ML activations & reductions**: `expit(x)` (logistic sigmoid), `logit(p)`
+  (log-odds inverse), `log_expit(x)` (overflow-safe `log(expit(x))`), and
+  `logsumexp` (numerically stable log-sum-exp).
 
-For nonnegative integer orders, use `bessel_jn`, `bessel_yn`, `bessel_in`, and
-`bessel_kn`. The module also exports `airy_ai`, `airy_bi`, and `legendre`.
-A negative order in any of these four Bessel functions or a negative
-degree in `legendre` returns NaN.
+### Bessel, spherical Bessel, and Struve functions
 
-`polygamma(m, x)` evaluates the order-`m` derivative of the digamma
-function. Order zero delegates to `digamma`. Negative orders, and
-nonpositive inputs at positive orders, return NaN.
+- **Order-0/1 and exponentially scaled**: `bessel_j0`, `bessel_j1`,
+  `bessel_y0`, `bessel_y1`, `bessel_i0`, `bessel_i1`, `bessel_k0`,
+  `bessel_k1`, plus exponentially scaled modified Bessel functions
+  `bessel_i0e`, `bessel_i1e`, `bessel_k0e`, `bessel_k1e`.
+- **Integer-order**: `bessel_jn`, `bessel_yn`, `bessel_in`, `bessel_kn`
+  (negative integer orders return NaN).
+- **Real-order**: `bessel_jv`, `bessel_yv`, `bessel_iv`, `bessel_ive`,
+  `bessel_kv`, `bessel_kve`.
+- **Spherical Bessel**: `spherical_jn`, `spherical_yn`.
+- **Struve**: `struve(v, x)` (Struve `H_v(x)`) and `modstruve(v, x)`
+  (modified Struve `L_v(x)`).
+
+### Airy, Faddeeva, Dawson, and integral functions
+
+- **Airy, Faddeeva & Dawson**: `airy_ai`, `airy_bi`, `wofz` (Faddeeva
+  function), and `dawsn` (Dawson's integral).
+- **Exponential, trigonometric & Fresnel integrals**: `exp1` (`E_1(x)`),
+  `expi` (`Ei(x)`), `expn` (`E_n(x)`), `sici` (`(Si(x), Ci(x))`), `shichi`
+  (`(Shi(x), Chi(x))`), and `fresnel` (`(S(x), C(x))`).
+- **Elliptic integrals**: Carlson symmetric forms (`elliprf`, `elliprd`,
+  `elliprc`, `elliprj`) and Legendre complete/incomplete forms (`ellipk`,
+  `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc`).
+
+### Hypergeometric, Lambert W, zeta, Owen's T, and orthogonal polynomials
+
+- **Hypergeometric**: `hyp1f1(a, b, x)` (confluent hypergeometric `_1F_1`)
+  and `hyp2f1(a, b, c, x)` (Gauss hypergeometric `_2F_1`).
+- **Lambert W, zeta & Owen's T**: `lambertw` (principal and `-1` branches),
+  `zeta(x, q)` (Hurwitz/Riemann zeta), `zetac(x)` (`zeta(x) - 1`), and
+  `owens_t(h, a)` (Owen's T function).
+- **Orthogonal polynomials**: `legendre` (negative degrees return NaN),
+  `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`,
+  `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi`, and `eval_gegenbauer`.
 
 ---
 

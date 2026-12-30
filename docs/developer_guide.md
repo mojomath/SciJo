@@ -47,70 +47,68 @@ everything else belongs in the prelude.
 ## Progressive Disclosure
 
 A regular user should be able to do anything SciPy does by calling a plain
-function on a `Scalar`/`SIMD` value - no need to know `scijo.types.Numeric`
+function on a `Scalar`/`SIMD` value — no need to know `scijo.types.Numeric`
 exists. A power user who wants an exact derivative, or to run a kernel
-generically over `Primal`/`Dual`/`Complex`, opts into the `Numeric`-based
-level. **Support both. Never pivot a module fully to `Numeric`** - a concrete
-`Scalar`/`SIMD` entry point is the default for every new numerical module,
-with a `Numeric`-generic level layered on top as an addition, not a
-replacement.
+generically over `SIMD`/`Dual`/`Complex`, opts into the `Numeric`-based
+level. **Support both. Never require wrapper types for ordinary scalar or SIMD
+calls** — a plain `Float64`/`Float32`/`SIMD` entry point is the default for
+every numerical module, with `Numeric`-generic differentiation and complex
+support layered cleanly on the same implementation.
 
-`scijo/types/` and `scijo/special/` are the worked example - and a
-non-obvious refinement worth calling out, since it isn't the first design
-that comes to mind: level 1 and level 2 are **the same code**, not two
-implementations kept in sync.
+`scijo/types/` and `scijo/special/` are the worked example — level 1 (plain
+`Scalar`/`SIMD`) and level 2 (`Dual`/generic) are **the exact same code**,
+with zero wrapper overhead:
 
-- `scijo/types/comparable.mojo`'s `NumericComparable` trait extends
-  `Numeric` with `<`, `<=`, `>`, `==`, and `floor()` - everything a branchy
-  numerical algorithm needs to pick a series vs. an asymptotic expansion, a
-  reflection formula, or a convergence cutoff, without ever depending on a
-  `Dual`'s derivative (every comparison/`floor()` on `Dual` looks at
-  `value` only).
+- `scijo/types/numeric.mojo` defines a single `Numeric` trait (`+`, `-`, `*`,
+  `/`, `exp`, `log`, `sqrt`, `sin`, `cos`, `abs`, `copysign`, `floor`, `ceil`,
+  `trunc`, `erf`, `erfc`, `one()`, `constant()`) and retroactively conforms
+  `SIMD` via `__extension SIMD(Numeric)`. Plain `Float64`, `Float32`, and
+  multi-lane `SIMD[dtype, width]` satisfy `Numeric` directly — no wrapper
+  struct is needed.
+- For branch-free, SIMD-wide, GPU-safe kernels (series vs. asymptotic
+  expansions, reflection formulas, domain guards), `scijo/types` provides
+  `mask_ge`, `select`, `nonzero_or`, `max_of`, and `min_of`. On `Dual`,
+  `mask_ge` inspects primal values only and `select` blends both value and
+  derivative without control-flow divergence.
 - `scijo/special/*.mojo` writes each algorithm **once**, generically over
-  `T: NumericComparable`, using only `Numeric`'s `+`/`-`/`*`/`/`/`exp`/`log`/
-  `sin`/`cos` for the arithmetic and `NumericComparable`'s comparisons for
-  the branching. A thin concrete overload (`gamma[dtype: DType](x:
-  Scalar[dtype])`) wraps the generic one via `Primal` - that's level 1,
-  `gamma(2.5)` with no `Numeric` in sight.
-- Level 2 is calling that exact same generic function with a `Dual` instead
-  of a `Primal`. There is no second implementation and no hand-written
-  derivative table: `Dual`'s own chain-rule arithmetic differentiates
-  whichever branch the algorithm takes, automatically. This is what
-  resolved a real limitation from this design's first draft - `gamma`,
-  `lngamma`, and `digamma` first shipped as level-1-only, because giving
-  `Dual` an exact *hand-written* derivative for `gamma` needs `digamma`'s
-  value, whose own hand-written derivative needs `trigamma`, and so on with
-  no end. Writing the algorithm generically instead of writing a derivative
-  formula sidesteps that chain entirely - it no longer exists to be
-  unbounded.
+  `T: Numeric`, using `Numeric` operations and `mask_ge`/`select`/`nonzero_or`
+  with zero heap allocations. Calling `gamma(Float64(2.5))` or
+  `gamma(SIMD[DType.float32, 4](...))` hits that generic function directly —
+  that is level 1, with no `Numeric` import in sight.
+- Level 2 is calling that exact same generic function with a `Dual` (via
+  `variable`/`variable2`) or through the ergonomic functional AD wrappers
+  `deriv`, `value_and_deriv`, `deriv2`, and `value_deriv_deriv2`. There is no
+  second implementation and no hand-written derivative table: `Dual`'s own
+  chain-rule arithmetic differentiates whichever branch is selected,
+  automatically. This avoids unbounded derivative chains (e.g., `gamma'`
+  needing `digamma`, `digamma'` needing `trigamma`, and so on).
 
-This is worth reaching for whenever a function's *algorithm* (not just its
-closed-form derivative) is expressible in `Numeric`'s small operation set
-plus ordering. When it isn't - a function implemented via calls into a
-large external numerical library, or one whose branching genuinely needs
-something `NumericComparable` doesn't give it - a hand-written `Dual`
-method with a manual chain-rule formula (the pattern `scijo/types/dual.mojo`
-still uses for `exp`/`log`/`sin`/`cos`, which wrap `std.math` rather than
-being written from scratch) is the fallback, not a design smell.
+This pattern is worth reaching for whenever a function's *algorithm* (not just
+its closed-form derivative) is expressible in `Numeric`'s operation set plus
+branchless selection. When it isn't — for example, a routine backed by a large
+external algorithm or a primitive whose derivative requires an analytic rule —
+a hand-written `Dual` method with a manual chain-rule formula (the pattern
+`scijo/types/dual.mojo` uses for `exp`/`log`/`sin`/`cos`/`erf`/`erfc`) is the
+right fallback, not a design smell.
 
 When writing a new module (or a new function in an existing one):
 
-1. Check whether the algorithm is expressible generically over `Numeric`
-   (or `NumericComparable`, if it branches by magnitude). If so, write it
-   **once**, generically over `T`, and add a thin concrete
-   `Scalar[dtype]` overload that wraps the generic one via `Primal` - see
-   `scijo/special/gamma.mojo`. This gets level 2 for free, with no separate
-   derivative formula to write or maintain.
+1. Check whether the algorithm is expressible generically over `Numeric` using
+   branchless `mask_ge`/`select`/`nonzero_or` helpers. If so, write it
+   **once**, generically over `T: Numeric` — see `scijo/special/gamma.mojo`.
+   Because `SIMD` conforms directly to `Numeric`, plain `Float64`/`Float32`/
+   `SIMD` calls work out of the box, and `Dual` / `deriv` / `deriv2` / GPU
+   execution come for free with no separate overload or derivative formula to
+   maintain.
 2. If the algorithm genuinely isn't expressible that way (it calls into
-   something outside `Numeric`'s operation set, or its exact derivative
-   needs a formula the algorithm itself can't express), write the concrete
-   `Scalar`/`SIMD` version directly - this is the whole SciPy-parity
-   surface for a regular user and must work with no other SciJo type
-   involved - and only add a hand-written `Dual` method with a manual
-   chain-rule formula if a generic/autodiff use case actually needs one
-   (see `scijo/types/dual.mojo`'s `exp`/`log`/`sin`/`cos`).
-3. Document both levels in the module's docstring, and give an example of
-   each in `examples/` - one plain call, one through `Dual` - so the two
+   something outside `Numeric`'s operation set, or its exact derivative needs
+   a formula the algorithm itself can't express), write the concrete
+   `Scalar`/`SIMD` version directly — this is the whole SciPy-parity surface
+   for a regular user and must work with no other SciJo type involved — and
+   only add a hand-written `Dual` method with a manual chain-rule formula if a
+   generic/autodiff use case actually needs one (see `scijo/types/dual.mojo`).
+3. Document both levels in the module's docstring, and give an example of each
+   in `examples/` — one plain call, one through `Dual` or `deriv` — so both
    levels are discoverable without reading the source.
 
 ---

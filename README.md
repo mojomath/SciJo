@@ -121,30 +121,30 @@ minimization:
 - **`curve_fit`**: Fits a parametric model to `(xdata, ydata)` data, via `least_squares`
 
 ### Types (`scijo.types`)
-A `Numeric` trait and its conformers, for code that wants to run generically
-over plain values, complex values, or values that carry their own exact
-derivative:
-- **`Numeric`**: the trait (`+`, `-`, `*`, `/`, `exp`, `log`, `sqrt`, `sin`, `cos`, `one()`/`constant()`)
-- **`NumericComparable`**: `Numeric` plus `<`, `<=`, `>`, `==`, `floor()`, for algorithms that branch by magnitude
-- **`Primal`**: a zero-cost wrapper over `SIMD[dtype, width]`
+A `Numeric` trait and its conformers, for code that runs generically over plain
+`Float64`/`Float32`/`SIMD` values, complex values, or values that carry their
+own exact derivatives:
+- **`Numeric`**: the trait (`+`, `-`, `*`, `/`, `exp`, `log`, `sqrt`, `sin`, `cos`, `abs`, `copysign`, `floor`, `ceil`, `trunc`, `erf`, `erfc`, `one()`, `constant()`) with retroactive `__extension SIMD(Numeric)` so `Float64`, `Float32`, and multi-lane `SIMD` conform directly with no wrapper
+- **Branchless GPU-safe helpers**: `mask_ge`, `select`, `nonzero_or`, `max_of`, `min_of`
 - **`Complex`**: `re + im*i`, with complex arithmetic and transcendentals
-- **`Dual`**: forward-mode automatic differentiation - `(value, derivative)`, with nesting for higher-order derivatives
-- **`variable`** / **`variable2`**: build a seeded `Dual` without naming the nested generic type
+- **`Dual`**: forward-mode automatic differentiation — `(value, derivative)`, with nesting for higher-order derivatives
+- **`variable`** / **`variable2`**: build a seeded `Dual` or nested `Dual` without naming the nested generic type
+- **Functional AD wrappers**: `deriv`, `value_and_deriv`, `deriv2`, `value_deriv_deriv2`
 
 ### Special Functions (`scijo.special`)
-Gamma, error, beta, digamma, regularized incomplete gamma/beta, and the
-Bessel functions of nonnegative integer order, each written generically over
-`scijo.types.NumericComparable`, so calling it on a `Dual` instead of a
-plain `Scalar` gives an exact derivative for free:
-- **`gamma`** / **`lngamma`**: the gamma function and its log, via the Lanczos approximation
-- **`erf`** / **`erfc`**: the error function and its complement
-- **`beta`** / **`lnbeta`**: the beta function, `Gamma(a)*Gamma(b)/Gamma(a+b)`
-- **`digamma`**: `d/dx[ln(Gamma(x))]`
-- **`gamma_inc`** / **`gamma_incc`**: the regularized lower/upper incomplete gamma functions, `P(a, x)` and `Q(a, x)`
-- **`beta_inc`**: the regularized incomplete beta function, `I_x(a, b)`
-- **`bessel_j0`** / **`bessel_j1`** / **`bessel_y0`** / **`bessel_y1`**: order-0/1 Bessel functions of the first and second kind
-- **`bessel_i0`** / **`bessel_i1`** / **`bessel_k0`** / **`bessel_k1`**: order-0/1 modified Bessel functions
-- **`bessel_jn`** / **`bessel_yn`** / **`bessel_in`** / **`bessel_kn`** and **`legendre`**: negative orders or degrees return NaN
+All 98 scalar special functions are written generically over `scijo.types.Numeric`
+— branchless, zero-allocation, SIMD-wide, `Dual`-differentiable, and GPU-safe
+(verified on Apple Silicon Metal and against 50-digit `mpmath`):
+- **Gamma, beta, digamma & polygamma**: `gamma`, `lngamma`, `gammasgn`, `beta`, `lnbeta`, `digamma`, `polygamma`
+- **Error & normal distributions**: `erf`, `erfc`, `erfinv`, `erfcinv`, `ndtr`, `log_ndtr`, `ndtri`
+- **Incomplete gamma & beta**: `gamma_inc`, `gamma_incc`, `gammaincinv`, `gammainccinv`, `beta_inc`, `betaincc`, `betaincinv`
+- **Combinatorics**: `factorial`, `comb`, `perm`, `poch`
+- **Information theory & ML**: `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div`, `expit`, `logit`, `log_expit`, `logsumexp`
+- **Bessel & Struve**: `bessel_j0/j1/y0/y1/i0/i1/k0/k1`, `bessel_i0e/i1e/k0e/k1e`, `bessel_jn/yn/in/kn`, `bessel_jv/yv/iv/ive/kv/kve`, `spherical_jn/yn`, `struve`, `modstruve`
+- **Airy, Faddeeva & Dawson**: `airy_ai`, `airy_bi`, `wofz`, `dawsn`
+- **Integrals**: `exp1`, `expi`, `expn`, `sici`, `shichi`, `fresnel`, Carlson/Legendre elliptic (`elliprf`, `elliprd`, `elliprc`, `elliprj`, `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc`)
+- **Hypergeometric, Lambert W, Zeta & Owen's T**: `hyp1f1`, `hyp2f1`, `lambertw`, `zeta`, `zetac`, `owens_t`
+- **Orthogonal polynomials**: `legendre`, `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi`, `eval_gegenbauer`
 
 ### Signal Processing (`scijo.signal`)
 Basic 1-D signal-processing tools:
@@ -162,47 +162,26 @@ Basic 1-D signal-processing tools:
 
 | SciJo  | Mojo      | NuMojo  |
 |--------|-----------|---------|
-| Development | `1.3.0` | [main](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo/tree/main) |
+| Development | `==1.3.0` | v0.13.0 |
+| v0.5.0 | `==1.3.0` | v0.13.0 |
 | v0.4.0 | `>=1.2.0` | v0.12.0 |
 | v0.3.0 | `>=1.1.0` | v0.11.0 |
 
-### Method 1: Git Installation with pixi-build-mojo
-Install the SciJo v0.4.0 release directly from GitHub.
-
-Add to your `pixi.toml`:
-```toml
-[workspace]
-channels = [
-    "https://conda.modular.com/max",
-    "conda-forge",
-    "https://repo.prefix.dev/modular-community",
-]
-platforms = ["osx-arm64", "linux-64"]
-preview = ["pixi-build"]
-
-[dependencies]
-scijo = { git = "https://github.com/mojomath/SciJo.git", tag = "v0.4.0" }
-```
-
-Then run:
-```bash
-pixi install
-```
-
-### Method 2: Stable Release via Pixi (prefix.dev)
-For most users, we recommend installing a stable release through Pixi for guaranteed compatibility and reproducibility.
+### Method 1 (Recommended): Mojo Forge via Pixi
+For most users, we recommend installing a stable release from [Mojo Forge](https://forge.mojolang.org) through Pixi for guaranteed compatibility and reproducibility.
 
 Add the following to your `pixi.toml`:
 ```toml
 [workspace]
 channels = [
+    "https://forge.mojolang.org",
     "https://conda.modular.com/max",
     "conda-forge",
-    "https://repo.prefix.dev/modular-community",
 ]
+platforms = ["osx-arm64", "linux-64"]
 
 [dependencies]
-scijo = "=0.4.0"
+scijo = "==0.5.0"
 ```
 
 Then run:
@@ -210,13 +189,36 @@ Then run:
 pixi install
 ```
 
-SciJo v0.4.0 requires Mojo 1.2 and NuMojo 0.12.
+SciJo v0.5.0 requires Mojo 1.3.0, MAX Core 26.8.0, and NuMojo 0.13.0 (installed automatically from Mojo Forge).
+
+### Method 2: Git Installation with pixi-build-mojo
+Install the SciJo v0.5.0 release directly from GitHub.
+
+Add to your `pixi.toml`:
+```toml
+[workspace]
+channels = [
+    "https://forge.mojolang.org",
+    "https://conda.modular.com/max",
+    "conda-forge",
+]
+platforms = ["osx-arm64", "linux-64"]
+preview = ["pixi-build"]
+
+[dependencies]
+scijo = { git = "https://github.com/mojomath/SciJo.git", tag = "v0.5.0" }
+```
+
+Then run:
+```bash
+pixi install
+```
 
 ### Method 3: Build from Source
 
-The development checkout uses stable Mojo 1.3.0 and MAX Core 26.8.0.
-Pixi pulls NuMojo from its upstream `main` branch. Use the committed
-lockfile to reproduce the tested revision.
+The development checkout uses stable Mojo 1.3.0, MAX Core 26.8.0, and
+NuMojo 0.13.0 from Mojo Forge. Use the committed lockfile to reproduce the
+tested environment.
 
 ```bash
 # Clone and build
@@ -231,13 +233,13 @@ pixi run --environment default mojo run -I . my_program.mojo
 
 ## Quick Start
 
-These examples use the development API. Pass callbacks as the first argument,
+These examples use the v0.5.0 API. Pass callbacks as the first argument,
 for example `derivative[f64](f[f64], x)`. When migrating a solver call, name
 tolerances, limits, and settings that were passed positionally, as in
 `derivative[f64](f[f64], x, atol=1e-8)`. Pass method selectors by keyword
 inside brackets, as in `quad[f64, method="qags"](f[f64], a, b, limit=100)`.
-Unsupported method strings cause a compile-time error. For v0.4.0, see the
-[release examples](https://github.com/mojomath/SciJo/tree/v0.4.0/examples).
+Unsupported method strings cause a compile-time error. For v0.5.0, see the
+[release examples](https://github.com/mojomath/SciJo/tree/v0.5.0/examples).
 
 ### Numerical Differentiation
 ```mojo
@@ -457,22 +459,24 @@ def main() raises:
 
 ### Types and Automatic Differentiation
 ```mojo
-from scijo.types import Numeric, variable
+from scijo.types import Numeric, deriv, variable
 
 def f[T: Numeric](x: T) -> T:
-    return x * x + 2.0 * x
+    return x * x + T.constant(2.0) * x
 
 def main() raises:
-    print(f(variable(3.0)).deriv.v)  # f'(3) = 2*3 + 2 = 8.0
+    print(f(Float64(3.0)))           # f(3)  = 15.0 (direct SIMD conformance)
+    print(f(variable(3.0)).deriv)    # f'(3) = 2*3 + 2 = 8.0
+    print(deriv[f](3.0))             # f'(3) = 8.0 via functional AD wrapper
 ```
 
 ### Special Functions
 ```mojo
 from scijo.special import bessel_j0, bessel_j1, gamma
-from scijo.types import NumericComparable, variable
+from scijo.types import Numeric, variable
 from scijo.prelude import *
 
-def j0_kernel[T: NumericComparable](x: T) -> T:
+def j0_kernel[T: Numeric](x: T) -> T:
     return bessel_j0(x)
 
 def main() raises:
@@ -481,8 +485,8 @@ def main() raises:
     # Call the same function on a `Dual` for an exact derivative, no
     # separate derivative formula needed:
     var result = j0_kernel(variable(3.0))
-    print("J0(3.0):", result.value.v)
-    print("J0'(3.0):", result.deriv.v, " (expect -J1(3.0) =", -bessel_j1(Scalar[f64](3.0)), ")")
+    print("J0(3.0):", result.value)
+    print("J0'(3.0):", result.deriv, " (expect -J1(3.0) =", -bessel_j1(Scalar[f64](3.0)), ")")
 ```
 
 See the **[Manual»](docs/MANUAL.md)** for a full prose tour of every module, and

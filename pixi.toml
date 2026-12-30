@@ -1,12 +1,18 @@
 [workspace]
 authors = ["shivasankar <shivasankar.ka@gmail.com>"]
 channels = [
+    "https://forge.mojolang.org",
     "https://conda.modular.com/max",
     "conda-forge",
     "https://repo.prefix.dev/modular-community",
 ]
+description = "SciJo is a high-performance scientific computing library written in Mojo, inspired by SciPy."
+license = "Apache-2.0"
+name = "SciJo"
 platforms = ["osx-arm64", "linux-64"]
 preview = ["pixi-build"]
+readme = "README.md"
+version = "0.5.0"
 
 [tasks]
 format = "mojo format ./scijo && mojo format ./tests && mojo format ./benchmark"
@@ -15,16 +21,16 @@ package = "mojo precompile scijo && cp scijo.mojoc tests/"
 [dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
+numojo = "==0.13.0"
 
 [package]
 name = "scijo"
-version = "0.4.0"
+version = { workspace = true }
 
 [package.build]
-backend = { name = "pixi-build-mojo", version = "0.*", channels = [
+backend = { name = "pixi-build-mojo", version = ">=0.2.10.20261221", channels = [
     "https://prefix.dev/pixi-build-backends",
-    "https://prefix.dev/conda-forge",
+    "conda-forge",
 ] }
 
 [package.build.config.pkg]
@@ -33,17 +39,17 @@ name = "scijo"
 [package.host-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
+numojo = "==0.13.0"
 
 [package.build-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
+numojo = "==0.13.0"
 
 [package.run-dependencies]
 mojo = "==1.3.0"
 max-core = "==26.8.0"
-numojo = { git = "https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo.git", branch = "main" }
+numojo = "==0.13.0"
 
 [feature.test.dependencies]
 python = ">=3.13,<3.15"
