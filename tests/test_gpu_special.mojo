@@ -28,48 +28,86 @@ from scijo.special import (
     bessel_i1,
     bessel_i1e,
     bessel_in,
+    bessel_iv,
+    bessel_ive,
     bessel_j0,
     bessel_j1,
     bessel_jn,
+    bessel_jv,
     bessel_k0,
     bessel_k0e,
     bessel_k1,
     bessel_k1e,
     bessel_kn,
+    bessel_kv,
+    bessel_kve,
     bessel_y0,
     bessel_y1,
     bessel_yn,
+    bessel_yv,
     comb,
+    dawsn,
     digamma,
+    ellipe,
+    ellipeinc,
+    ellipk,
+    ellipkinc,
+    ellipkm1,
+    elliprc,
+    elliprd,
+    elliprf,
+    elliprj,
     entr,
     erf,
     erfc,
     erfcinv,
     erfinv,
+    eval_chebyt,
+    eval_chebyu,
+    eval_gegenbauer,
+    eval_genlaguerre,
+    eval_hermite,
+    eval_hermitenorm,
+    eval_jacobi,
+    eval_laguerre,
+    exp1,
+    expi,
     expit,
+    expn,
     factorial,
+    fresnel,
     gamma,
     gamma_inc,
     gamma_incc,
     gammainccinv,
     gammaincinv,
     gammasgn,
+    hyp1f1,
+    hyp2f1,
     kl_div,
+    lambertw,
     legendre,
     lngamma,
     log_expit,
     log_ndtr,
     logit,
+    modstruve,
     ndtr,
     ndtri,
+    owens_t,
     perm,
     poch,
     polygamma,
     rel_entr,
+    shichi,
+    sici,
     spherical_jn,
     spherical_yn,
+    struve,
     xlog1py,
     xlogy,
+    zeta,
+    zetac,
 )
 from scijo.types import Dual, Numeric
 
@@ -198,6 +236,91 @@ def _special_pr_a_comb_bessel[T: Numeric](x: T) -> T:
         + bessel_k1e(x)
         + spherical_jn(3, x)
         + spherical_yn(3, x)
+    )
+
+
+# ===----------------------------------------------------------------------=== #
+# Group 5: PR B Batch 1 (integrals, elliptic, orthogonal, lambertw, zeta,
+#          owens_t) and Batch 2 (dawsn, hyp1f1, hyp2f1, struve, modstruve,
+#          real-order Bessel)
+# ===----------------------------------------------------------------------=== #
+
+
+def _special_pr_b_integrals[T: Numeric](x: T) -> T:
+    """Exercises exp1, expi, expn, sici, shichi, and fresnel on x in [0.2, 3.3].
+    """
+    var (si, ci) = sici(x * T.constant(2.0))
+    var (shi, chi) = shichi(x)
+    var (fs, fc) = fresnel(x)
+    return exp1(x) + expi(x) + expn(3, x) + si + ci + shi + chi + fs + fc
+
+
+def _special_pr_b_elliptic[T: Numeric](x: T) -> T:
+    """Exercises Carlson and Legendre elliptic integrals on x in [0.2, 3.3]."""
+    var one = T.one()
+    var two = T.constant(2.0)
+    var three = T.constant(3.0)
+    var m = x * T.constant(0.25)  # in [0.05, 0.825]
+    return (
+        elliprf(x, x + one, x + two)
+        + elliprd(x, x + one, x + two)
+        + elliprc(x, x + one)
+        + elliprj(x, x + one, x + two, x + three)
+        + ellipk(m)
+        + ellipkm1(one - m)
+        + ellipe(m)
+        + ellipkinc(x, m)
+        + ellipeinc(x, m)
+    )
+
+
+def _special_pr_b_orth_lw_zeta_owens[T: Numeric](x: T) -> T:
+    """Exercises orthogonal polynomials, lambertw, zeta/zetac, and owens_t."""
+    var two = T.constant(2.0)
+    var u = x * T.constant(0.25) - T.constant(0.3)
+    var z_arg = x + T.constant(1.2)
+    return (
+        eval_chebyt(4, u)
+        + eval_chebyu(4, u)
+        + eval_hermite(3, u)
+        + eval_hermitenorm(3, u)
+        + eval_laguerre(3, x)
+        + eval_genlaguerre(3, T.constant(1.5), x)
+        + eval_jacobi(3, T.constant(1.5), two, u)
+        + eval_gegenbauer(3, T.constant(1.5), u)
+        + lambertw(x, 0)
+        + lambertw(-x * T.constant(0.1), -1)
+        + zeta(z_arg)
+        + zeta(z_arg, T.constant(1.5))
+        + zetac(z_arg)
+        + owens_t(x, x * T.constant(0.5))
+    )
+
+
+def _special_pr_b_dawsn_hypergeom[T: Numeric](x: T) -> T:
+    """Exercises dawsn, hyp1f1, and hyp2f1 on x in [0.4, 9.7]."""
+    var v = T.constant(1.5)
+    var z_2f1 = x * T.constant(0.15) - T.constant(0.6)  # in [-0.54, 0.855]
+    return (
+        dawsn(x)
+        + hyp1f1(v, T.constant(2.5), x * T.constant(0.5))
+        + hyp2f1(T.constant(0.5), v, T.constant(2.5), z_2f1)
+    )
+
+
+def _special_pr_b_bessel_v_struve[T: Numeric](x: T) -> T:
+    """Exercises struve, modstruve, and real-order Bessel functions."""
+    var v = T.constant(1.5)
+    var x_big = x * T.constant(2.5)
+    return (
+        struve(v, x_big)
+        + modstruve(v, x)
+        + bessel_jv(v, x * T.constant(2.0))
+        + bessel_yv(v, x * T.constant(2.0))
+        + bessel_iv(v, x)
+        + bessel_ive(v, x_big)
+        + bessel_kv(v, x)
+        + bessel_kve(v, x_big)
     )
 
 
@@ -405,10 +528,49 @@ def test_gpu_special_pr_a() raises:
     )
 
 
+def test_gpu_special_pr_b_batch1() raises:
+    comptime if not has_accelerator():
+        print("Skipping GPU special PR B batch 1 test: no accelerator.")
+        return
+
+    var ctx = DeviceContext()
+
+    var xs = List[Float32](capacity=N)
+    for i in range(N):
+        # Spans 0.2 to 3.3
+        xs.append(Float32(0.2) + Float32(i) * Float32(0.1))
+    _run_and_verify[_special_pr_b_integrals](ctx, xs, 5e-3, 2e-3, "pr_b_int")
+    _run_and_verify[_special_pr_b_elliptic](ctx, xs, 5e-3, 2e-3, "pr_b_ellip")
+    _run_and_verify[_special_pr_b_orth_lw_zeta_owens](
+        ctx, xs, 5e-3, 2e-3, "pr_b_orth_lw_zeta_owens"
+    )
+
+
+def test_gpu_special_pr_b_batch2() raises:
+    comptime if not has_accelerator():
+        print("Skipping GPU special PR B batch 2 test: no accelerator.")
+        return
+
+    var ctx = DeviceContext()
+
+    var xs = List[Float32](capacity=N)
+    for i in range(N):
+        # Spans 0.4 to 9.7
+        xs.append(Float32(0.4) + Float32(i) * Float32(0.3))
+    _run_and_verify[_special_pr_b_dawsn_hypergeom](
+        ctx, xs, 5e-3, 2e-3, "pr_b_dawsn_hyp"
+    )
+    _run_and_verify[_special_pr_b_bessel_v_struve](
+        ctx, xs, 5e-3, 2e-3, "pr_b_bessel_v_struve"
+    )
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_gpu_special_gamma_erf_psi_inc]()
     suite.test[test_gpu_special_bessel]()
     suite.test[test_gpu_special_airy_legendre]()
     suite.test[test_gpu_special_pr_a]()
+    suite.test[test_gpu_special_pr_b_batch1]()
+    suite.test[test_gpu_special_pr_b_batch2]()
     suite^.run()

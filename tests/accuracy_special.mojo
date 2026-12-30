@@ -39,33 +39,64 @@ from scijo.special import (
     bessel_i1,
     bessel_i1e,
     bessel_in,
+    bessel_iv,
+    bessel_ive,
     bessel_j0,
     bessel_j1,
     bessel_jn,
+    bessel_jv,
     bessel_k0,
     bessel_k0e,
     bessel_k1,
     bessel_k1e,
     bessel_kn,
+    bessel_kv,
+    bessel_kve,
     bessel_y0,
     bessel_y1,
     bessel_yn,
+    bessel_yv,
     comb,
+    dawsn,
     digamma,
+    ellipe,
+    ellipeinc,
+    ellipk,
+    ellipkinc,
+    ellipkm1,
+    elliprc,
+    elliprd,
+    elliprf,
+    elliprj,
     entr,
     erf,
     erfc,
     erfcinv,
     erfinv,
+    eval_chebyt,
+    eval_chebyu,
+    eval_gegenbauer,
+    eval_genlaguerre,
+    eval_hermite,
+    eval_hermitenorm,
+    eval_jacobi,
+    eval_laguerre,
+    exp1,
+    expi,
     expit,
+    expn,
     factorial,
+    fresnel,
     gamma,
     gamma_inc,
     gamma_incc,
     gammainccinv,
     gammaincinv,
     gammasgn,
+    hyp1f1,
+    hyp2f1,
     kl_div,
+    lambertw,
     legendre,
     lnbeta,
     lngamma,
@@ -73,17 +104,26 @@ from scijo.special import (
     log_ndtr,
     logit,
     logsumexp,
+    modstruve,
     ndtr,
     ndtri,
+    owens_t,
     perm,
     poch,
     polygamma,
     rel_entr,
+    shichi,
+    sici,
     spherical_jn,
     spherical_yn,
+    struve,
+    wofz,
     xlog1py,
     xlogy,
+    zeta,
+    zetac,
 )
+from scijo.types import Complex
 
 
 def _to_ordered_u64(x: Float64) -> UInt64:
@@ -1139,6 +1179,556 @@ def main() raises:
             st_syn.record(spherical_yn(n, x), ry)
     _check_and_print(st_sjn, 0, 0.0, 1e-12, py_fmt, failures)
     _check_and_print(st_syn, 0, 1e-11, 0.0, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 18. Exponential, sine/cosine, hyperbolic, and Fresnel integrals
+    # ------------------------------------------------------------------
+    var st_exp1 = AccuracyStats("special.exp1")
+    for x in [
+        Float64(1e-4),
+        Float64(0.1),
+        Float64(0.5),
+        Float64(0.99),
+        Float64(1.0),
+        Float64(1.01),
+        Float64(2.5),
+        Float64(10.0),
+        Float64(50.0),
+    ]:
+        st_exp1.record(exp1(x), Float64(py=builtins.float(mp.e1(mp.mpf(x)))))
+    _check_and_print(st_exp1, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_expi = AccuracyStats("special.expi")
+    for x in [
+        Float64(-20.0),
+        Float64(-2.0),
+        Float64(-0.5),
+        Float64(0.1),
+        Float64(0.5),
+        Float64(2.0),
+        Float64(10.0),
+        Float64(30.0),
+        Float64(50.0),
+    ]:
+        st_expi.record(expi(x), Float64(py=builtins.float(mp.ei(mp.mpf(x)))))
+    _check_and_print(st_expi, 0, 1e-11, 0.0, py_fmt, failures)
+
+    var st_expn = AccuracyStats("special.expn")
+    for n in [0, 1, 2, 5, 10]:
+        for x in [
+            Float64(0.1),
+            Float64(0.5),
+            Float64(1.0),
+            Float64(2.5),
+            Float64(15.0),
+        ]:
+            st_expn.record(
+                expn(n, x), Float64(py=builtins.float(mp.expint(n, mp.mpf(x))))
+            )
+    _check_and_print(st_expn, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_si = AccuracyStats("special.sici(Si)")
+    var st_ci = AccuracyStats("special.sici(Ci)")
+    for x in [
+        Float64(0.05),
+        Float64(0.5),
+        Float64(2.0),
+        Float64(3.9),
+        Float64(4.0),
+        Float64(4.1),
+        Float64(10.0),
+        Float64(30.0),
+    ]:
+        var (got_si, got_ci) = sici(x)
+        st_si.record(got_si, Float64(py=builtins.float(mp.si(mp.mpf(x)))))
+        st_ci.record(got_ci, Float64(py=builtins.float(mp.ci(mp.mpf(x)))))
+    _check_and_print(st_si, 0, 1e-12, 1e-12, py_fmt, failures)
+    _check_and_print(st_ci, 0, 0.0, 1e-11, py_fmt, failures)
+
+    var st_shi = AccuracyStats("special.shichi(Shi)")
+    var st_chi = AccuracyStats("special.shichi(Chi)")
+    for x in [
+        Float64(0.05),
+        Float64(0.5),
+        Float64(2.0),
+        Float64(5.0),
+        Float64(15.0),
+        Float64(30.0),
+    ]:
+        var (got_shi, got_chi) = shichi(x)
+        st_shi.record(got_shi, Float64(py=builtins.float(mp.shi(mp.mpf(x)))))
+        st_chi.record(got_chi, Float64(py=builtins.float(mp.chi(mp.mpf(x)))))
+    _check_and_print(st_shi, 0, 1e-11, 0.0, py_fmt, failures)
+    _check_and_print(st_chi, 0, 1e-11, 0.0, py_fmt, failures)
+
+    var st_fs = AccuracyStats("special.fresnel(S)")
+    var st_fc = AccuracyStats("special.fresnel(C)")
+    for x in [
+        Float64(-5.0),
+        Float64(-1.0),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.75),
+        Float64(1.8),
+        Float64(1.85),
+        Float64(3.0),
+        Float64(10.0),
+    ]:
+        var (got_s, got_c) = fresnel(x)
+        st_fs.record(got_s, Float64(py=builtins.float(mp.fresnels(mp.mpf(x)))))
+        st_fc.record(got_c, Float64(py=builtins.float(mp.fresnelc(mp.mpf(x)))))
+    _check_and_print(st_fs, 0, 0.0, 1e-12, py_fmt, failures)
+    _check_and_print(st_fc, 0, 0.0, 1e-12, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 19. Carlson and Legendre elliptic integrals
+    # ------------------------------------------------------------------
+    var st_rf = AccuracyStats("special.elliprf")
+    var st_rd = AccuracyStats("special.elliprd")
+    var st_rc = AccuracyStats("special.elliprc")
+    var st_rj = AccuracyStats("special.elliprj")
+    for x in [Float64(0.0), Float64(0.5), Float64(2.0)]:
+        for y in [Float64(0.5), Float64(2.0), Float64(5.0)]:
+            st_rc.record(
+                elliprc(x, y),
+                Float64(py=builtins.float(mp.elliprc(mp.mpf(x), mp.mpf(y)))),
+            )
+            for z in [Float64(1.0), Float64(3.0)]:
+                st_rf.record(
+                    elliprf(x, y, z),
+                    Float64(
+                        py=builtins.float(
+                            mp.elliprf(mp.mpf(x), mp.mpf(y), mp.mpf(z))
+                        )
+                    ),
+                )
+                st_rd.record(
+                    elliprd(x, y, z),
+                    Float64(
+                        py=builtins.float(
+                            mp.elliprd(mp.mpf(x), mp.mpf(y), mp.mpf(z))
+                        )
+                    ),
+                )
+                st_rj.record(
+                    elliprj(x, y, z, Float64(2.5)),
+                    Float64(
+                        py=builtins.float(
+                            mp.elliprj(
+                                mp.mpf(x), mp.mpf(y), mp.mpf(z), mp.mpf(2.5)
+                            )
+                        )
+                    ),
+                )
+    _check_and_print(st_rf, 0, 1e-12, 0.0, py_fmt, failures)
+    _check_and_print(st_rd, 0, 1e-12, 0.0, py_fmt, failures)
+    _check_and_print(st_rc, 0, 1e-12, 0.0, py_fmt, failures)
+    _check_and_print(st_rj, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_ek = AccuracyStats("special.ellipk")
+    var st_ee = AccuracyStats("special.ellipe")
+    for m in [
+        Float64(-5.0),
+        Float64(-1.0),
+        Float64(0.0),
+        Float64(0.25),
+        Float64(0.5),
+        Float64(0.9),
+        Float64(0.999),
+    ]:
+        st_ek.record(
+            ellipk(m), Float64(py=builtins.float(mp.ellipk(mp.mpf(m))))
+        )
+        st_ee.record(
+            ellipe(m), Float64(py=builtins.float(mp.ellipe(mp.mpf(m))))
+        )
+    _check_and_print(st_ek, 0, 1e-12, 0.0, py_fmt, failures)
+    _check_and_print(st_ee, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_ekm1 = AccuracyStats("special.ellipkm1")
+    for p in [
+        Float64(1e-12),
+        Float64(1e-6),
+        Float64(1e-3),
+        Float64(0.1),
+        Float64(0.5),
+        Float64(1.0),
+    ]:
+        var r_km1 = Float64(py=builtins.float(mp.ellipk(mp.mpf(1) - mp.mpf(p))))
+        st_ekm1.record(ellipkm1(p), r_km1)
+    _check_and_print(st_ekm1, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_ekinc = AccuracyStats("special.ellipkinc")
+    var st_eeinc = AccuracyStats("special.ellipeinc")
+    for phi in [
+        Float64(-2.5),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.2),
+        Float64(2.5),
+        Float64(5.0),
+    ]:
+        for m in [Float64(-1.0), Float64(0.0), Float64(0.5), Float64(0.9)]:
+            st_ekinc.record(
+                ellipkinc(phi, m),
+                Float64(py=builtins.float(mp.ellipf(mp.mpf(phi), mp.mpf(m)))),
+            )
+            st_eeinc.record(
+                ellipeinc(phi, m),
+                Float64(py=builtins.float(mp.ellipe(mp.mpf(phi), mp.mpf(m)))),
+            )
+    _check_and_print(st_ekinc, 0, 1e-12, 1e-12, py_fmt, failures)
+    _check_and_print(st_eeinc, 0, 1e-12, 1e-12, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 20. Classical orthogonal polynomials
+    # ------------------------------------------------------------------
+    var st_chebt = AccuracyStats("special.eval_chebyt")
+    var st_chebu = AccuracyStats("special.eval_chebyu")
+    var st_herm = AccuracyStats("special.eval_hermite")
+    var st_hermn = AccuracyStats("special.eval_hermitenorm")
+    var st_lag = AccuracyStats("special.eval_laguerre")
+    var st_glag = AccuracyStats("special.eval_genlaguerre")
+    var st_jac = AccuracyStats("special.eval_jacobi")
+    var st_geg = AccuracyStats("special.eval_gegenbauer")
+    for n in [0, 1, 2, 5, 10]:
+        for x in [
+            Float64(-0.9),
+            Float64(-0.3),
+            Float64(0.1),
+            Float64(0.4),
+            Float64(0.95),
+        ]:
+            st_chebt.record(
+                eval_chebyt(n, x),
+                Float64(py=builtins.float(mp.chebyt(n, mp.mpf(x)))),
+            )
+            st_chebu.record(
+                eval_chebyu(n, x),
+                Float64(py=builtins.float(mp.chebyu(n, mp.mpf(x)))),
+            )
+            st_herm.record(
+                eval_hermite(n, x),
+                Float64(py=builtins.float(mp.hermite(n, mp.mpf(x)))),
+            )
+            st_hermn.record(
+                eval_hermitenorm(n, x),
+                Float64(py=builtins.float(sp.eval_hermitenorm(n, x))),
+            )
+            st_lag.record(
+                eval_laguerre(n, x + 1.25),
+                Float64(py=builtins.float(mp.laguerre(n, 0, mp.mpf(x + 1.25)))),
+            )
+            st_glag.record(
+                eval_genlaguerre(n, Float64(2.5), x + 1.25),
+                Float64(
+                    py=builtins.float(
+                        mp.laguerre(n, mp.mpf("2.5"), mp.mpf(x + 1.25))
+                    )
+                ),
+            )
+            st_jac.record(
+                eval_jacobi(n, Float64(1.5), Float64(2.5), x),
+                Float64(
+                    py=builtins.float(
+                        mp.jacobi(n, mp.mpf("1.5"), mp.mpf("2.5"), mp.mpf(x))
+                    )
+                ),
+            )
+            st_geg.record(
+                eval_gegenbauer(n, Float64(1.5), x),
+                Float64(
+                    py=builtins.float(
+                        mp.gegenbauer(n, mp.mpf("1.5"), mp.mpf(x))
+                    )
+                ),
+            )
+    _check_and_print(st_chebt, 0, 0.0, 1e-12, py_fmt, failures)
+    _check_and_print(st_chebu, 0, 0.0, 1e-12, py_fmt, failures)
+    _check_and_print(st_herm, 0, 1e-12, 1e-10, py_fmt, failures)
+    _check_and_print(st_hermn, 0, 1e-12, 1e-11, py_fmt, failures)
+    _check_and_print(st_lag, 0, 1e-12, 1e-12, py_fmt, failures)
+    _check_and_print(st_glag, 0, 1e-12, 1e-11, py_fmt, failures)
+    _check_and_print(st_jac, 0, 1e-12, 1e-11, py_fmt, failures)
+    _check_and_print(st_geg, 0, 1e-12, 1e-11, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 21. Lambert W (k = 0 and k = -1)
+    # ------------------------------------------------------------------
+    var st_lw0 = AccuracyStats("special.lambertw(0)")
+    for x in [
+        Float64(-0.3678),
+        Float64(-0.3),
+        Float64(-0.1),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.0),
+        Float64(3.0),
+        Float64(10.0),
+        Float64(1e6),
+        Float64(1e50),
+    ]:
+        st_lw0.record(
+            lambertw(x, 0),
+            Float64(py=builtins.float(mp.lambertw(mp.mpf(x), 0))),
+        )
+    _check_and_print(st_lw0, 0, 1e-12, 1e-14, py_fmt, failures)
+
+    var st_lwm1 = AccuracyStats("special.lambertw(-1)")
+    for x in [
+        Float64(-0.3678),
+        Float64(-0.35),
+        Float64(-0.2),
+        Float64(-0.05),
+        Float64(-1e-4),
+        Float64(-1e-12),
+        Float64(-1e-50),
+    ]:
+        st_lwm1.record(
+            lambertw(x, -1),
+            Float64(py=builtins.float(mp.lambertw(mp.mpf(x), -1))),
+        )
+    _check_and_print(st_lwm1, 0, 1e-12, 0.0, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 22. Riemann & Hurwitz zeta and zetac
+    # ------------------------------------------------------------------
+    var st_zeta1 = AccuracyStats("special.zeta(x)")
+    for x in [
+        Float64(-10.5),
+        Float64(-5.0),
+        Float64(-2.0),
+        Float64(-1.0),
+        Float64(-0.5),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.1),
+        Float64(2.0),
+        Float64(5.0),
+        Float64(20.0),
+    ]:
+        st_zeta1.record(zeta(x), Float64(py=builtins.float(mp.zeta(mp.mpf(x)))))
+    _check_and_print(st_zeta1, 0, 1e-12, 1e-13, py_fmt, failures)
+
+    var st_zeta2 = AccuracyStats("special.zeta(x, q)")
+    for x in [Float64(1.2), Float64(2.0), Float64(5.0), Float64(12.0)]:
+        for q in [Float64(0.25), Float64(1.0), Float64(2.5), Float64(10.0)]:
+            st_zeta2.record(
+                zeta(x, q),
+                Float64(py=builtins.float(mp.zeta(mp.mpf(x), mp.mpf(q)))),
+            )
+    _check_and_print(st_zeta2, 0, 1e-12, 0.0, py_fmt, failures)
+
+    var st_zetac = AccuracyStats("special.zetac")
+    for x in [
+        Float64(-3.0),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.5),
+        Float64(5.0),
+        Float64(20.0),
+        Float64(50.0),
+    ]:
+        st_zetac.record(
+            zetac(x),
+            Float64(py=builtins.float(mp.zeta(mp.mpf(x)) - mp.mpf(1))),
+        )
+    _check_and_print(st_zetac, 0, 1e-12, 0.0, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 23. Owen's T function
+    # ------------------------------------------------------------------
+    var st_ot = AccuracyStats("special.owens_t")
+    for h in [
+        Float64(-3.0),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(2.0),
+        Float64(5.0),
+    ]:
+        for a in [
+            Float64(-3.0),
+            Float64(-0.5),
+            Float64(0.0),
+            Float64(0.5),
+            Float64(1.0),
+            Float64(4.0),
+        ]:
+            st_ot.record(
+                owens_t(h, a), Float64(py=builtins.float(sp.owens_t(h, a)))
+            )
+    _check_and_print(st_ot, 0, 1e-11, 1e-14, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 24. Faddeeva wofz and Dawson's integral dawsn
+    # ------------------------------------------------------------------
+    var st_wofz = AccuracyStats("special.wofz")
+    for re_v in [
+        Float64(-4.0),
+        Float64(-1.0),
+        Float64(0.0),
+        Float64(1.5),
+        Float64(5.0),
+    ]:
+        for im_v in [Float64(-1.5), Float64(0.0), Float64(0.5), Float64(3.0)]:
+            var z_mp = mp.mpc(mp.mpf(re_v), mp.mpf(im_v))
+            var w_ref = mp.exp(-(z_mp * z_mp)) * mp.erfc(mp.mpc(0, -1) * z_mp)
+            var w_got = wofz(Complex[DType.float64](re_v, im_v))
+            st_wofz.record(w_got.re, Float64(py=builtins.float(w_ref.real)))
+            st_wofz.record(w_got.im, Float64(py=builtins.float(w_ref.imag)))
+    # wofz components can be ~1e-10 near the real axis; max abs error is ~2e-16.
+    _check_and_print(st_wofz, 0, 0.0, 1e-13, py_fmt, failures)
+
+    var st_dawsn = AccuracyStats("special.dawsn")
+    for x in [
+        Float64(-10.0),
+        Float64(-2.0),
+        Float64(-0.5),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.0),
+        Float64(2.5),
+        Float64(5.0),
+        Float64(15.0),
+    ]:
+        var mx = mp.mpf(x)
+        var r_daw = Float64(
+            py=builtins.float(
+                mp.mpf("0.5")
+                * mp.sqrt(mp.pi)
+                * mp.exp(-(mx * mx))
+                * mp.erfi(mx)
+            )
+        )
+        st_dawsn.record(dawsn(x), r_daw)
+    _check_and_print(st_dawsn, 0, 1e-11, 1e-12, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 25. Hypergeometric functions hyp1f1 and hyp2f1
+    # ------------------------------------------------------------------
+    var st_1f1 = AccuracyStats("special.hyp1f1")
+    for a in [Float64(-2.0), Float64(0.5), Float64(1.5), Float64(3.0)]:
+        for b in [Float64(0.5), Float64(2.5), Float64(5.0)]:
+            for x in [
+                Float64(-10.0),
+                Float64(-2.0),
+                Float64(0.0),
+                Float64(2.0),
+                Float64(10.0),
+                Float64(40.0),
+            ]:
+                var r_1f1 = Float64(
+                    py=builtins.float(
+                        mp.hyp1f1(mp.mpf(a), mp.mpf(b), mp.mpf(x))
+                    )
+                )
+                st_1f1.record(hyp1f1(a, b, x), r_1f1)
+    _check_and_print(st_1f1, 0, 1e-9, 0.0, py_fmt, failures)
+
+    var st_2f1 = AccuracyStats("special.hyp2f1")
+    for x in [
+        Float64(-3.0),
+        Float64(-1.0),
+        Float64(-0.4),
+        Float64(0.0),
+        Float64(0.3),
+        Float64(0.75),
+        Float64(0.9),
+    ]:
+        for tup in [
+            (Float64(0.5), Float64(1.5), Float64(2.5)),
+            (Float64(1.0), Float64(2.0), Float64(3.0)),
+            (Float64(0.25), Float64(0.75), Float64(1.5)),
+        ]:
+            var a = tup[0]
+            var b = tup[1]
+            var c = tup[2]
+            var r_2f1 = Float64(
+                py=builtins.float(
+                    mp.hyp2f1(mp.mpf(a), mp.mpf(b), mp.mpf(c), mp.mpf(x))
+                )
+            )
+            st_2f1.record(hyp2f1(a, b, c, x), r_2f1)
+    _check_and_print(st_2f1, 0, 1e-9, 0.0, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 26. Struve H_v and modified Struve L_v
+    # ------------------------------------------------------------------
+    var st_sh = AccuracyStats("special.struve")
+    var st_sl = AccuracyStats("special.modstruve")
+    for v in [
+        Float64(-1.5),
+        Float64(-0.5),
+        Float64(0.0),
+        Float64(1.5),
+        Float64(3.0),
+    ]:
+        for x in [Float64(0.5), Float64(2.0), Float64(8.0), Float64(25.0)]:
+            st_sh.record(
+                struve(v, x),
+                Float64(py=builtins.float(mp.struveh(mp.mpf(v), mp.mpf(x)))),
+            )
+            st_sl.record(
+                modstruve(v, x),
+                Float64(py=builtins.float(mp.struvel(mp.mpf(v), mp.mpf(x)))),
+            )
+    _check_and_print(st_sh, 0, 1e-8, 1e-8, py_fmt, failures)
+    _check_and_print(st_sl, 0, 1e-12, 0.0, py_fmt, failures)
+
+    # ------------------------------------------------------------------
+    # 27. Real-order Bessel J_v, Y_v, I_v, I_ve, K_v, K_ve
+    # ------------------------------------------------------------------
+    var st_jv = AccuracyStats("special.bessel_jv")
+    var st_yv = AccuracyStats("special.bessel_yv")
+    var st_iv = AccuracyStats("special.bessel_iv")
+    var st_ive = AccuracyStats("special.bessel_ive")
+    var st_kv = AccuracyStats("special.bessel_kv")
+    var st_kve = AccuracyStats("special.bessel_kve")
+    for v in [
+        Float64(-2.5),
+        Float64(-1.0),
+        Float64(0.0),
+        Float64(0.5),
+        Float64(1.5),
+        Float64(3.5),
+    ]:
+        for x in [
+            Float64(0.5),
+            Float64(2.0),
+            Float64(8.0),
+            Float64(20.0),
+            Float64(40.0),
+        ]:
+            var mv = mp.mpf(v)
+            var mx = mp.mpf(x)
+            st_jv.record(
+                bessel_jv(v, x), Float64(py=builtins.float(mp.besselj(mv, mx)))
+            )
+            st_yv.record(
+                bessel_yv(v, x), Float64(py=builtins.float(mp.bessely(mv, mx)))
+            )
+            st_iv.record(
+                bessel_iv(v, x), Float64(py=builtins.float(mp.besseli(mv, mx)))
+            )
+            st_ive.record(
+                bessel_ive(v, x),
+                Float64(
+                    py=builtins.float(mp.exp(-mp.fabs(mx)) * mp.besseli(mv, mx))
+                ),
+            )
+            st_kv.record(
+                bessel_kv(v, x), Float64(py=builtins.float(mp.besselk(mv, mx)))
+            )
+            st_kve.record(
+                bessel_kve(v, x),
+                Float64(py=builtins.float(mp.exp(mx) * mp.besselk(mv, mx))),
+            )
+    _check_and_print(st_jv, 0, 0.0, 1e-9, py_fmt, failures)
+    _check_and_print(st_yv, 0, 0.0, 1e-8, py_fmt, failures)
+    _check_and_print(st_iv, 0, 1e-9, 0.0, py_fmt, failures)
+    _check_and_print(st_ive, 0, 1e-9, 0.0, py_fmt, failures)
+    _check_and_print(st_kv, 0, 1e-8, 0.0, py_fmt, failures)
+    _check_and_print(st_kve, 0, 1e-8, 0.0, py_fmt, failures)
 
     print("=" * 114)
     if len(failures) > 0:

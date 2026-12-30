@@ -1,7 +1,7 @@
 # ===----------------------------------------------------------------------=== #
 # Stdlib
 # ===----------------------------------------------------------------------=== #
-from std.math import exp, isnan, log, pi, sqrt
+from std.math import cos, exp, isnan, log, pi, sin, sqrt
 from std.testing import assert_almost_equal, assert_true, TestSuite
 from std.utils.numerics import inf, nan, neg_inf
 
@@ -26,33 +26,64 @@ from scijo.special import (
     bessel_i1,
     bessel_i1e,
     bessel_in,
+    bessel_iv,
+    bessel_ive,
     bessel_j0,
     bessel_j1,
     bessel_jn,
+    bessel_jv,
     bessel_k0,
     bessel_k0e,
     bessel_k1,
     bessel_k1e,
     bessel_kn,
+    bessel_kv,
+    bessel_kve,
     bessel_y0,
     bessel_y1,
     bessel_yn,
+    bessel_yv,
     comb,
+    dawsn,
     digamma,
+    ellipe,
+    ellipeinc,
+    ellipk,
+    ellipkinc,
+    ellipkm1,
+    elliprc,
+    elliprd,
+    elliprf,
+    elliprj,
     entr,
     erf,
     erfc,
     erfcinv,
     erfinv,
+    eval_chebyt,
+    eval_chebyu,
+    eval_gegenbauer,
+    eval_genlaguerre,
+    eval_hermite,
+    eval_hermitenorm,
+    eval_jacobi,
+    eval_laguerre,
+    exp1,
+    expi,
     expit,
+    expn,
     factorial,
+    fresnel,
     gamma,
     gamma_inc,
     gamma_incc,
     gammainccinv,
     gammaincinv,
     gammasgn,
+    hyp1f1,
+    hyp2f1,
     kl_div,
+    lambertw,
     legendre,
     lnbeta,
     lngamma,
@@ -60,18 +91,26 @@ from scijo.special import (
     log_ndtr,
     logit,
     logsumexp,
+    modstruve,
     ndtr,
     ndtri,
+    owens_t,
     perm,
     poch,
     polygamma,
     rel_entr,
+    shichi,
+    sici,
     spherical_jn,
     spherical_yn,
+    struve,
+    wofz,
     xlog1py,
     xlogy,
+    zeta,
+    zetac,
 )
-from scijo.types import Dual, Numeric, deriv, variable
+from scijo.types import Complex, Dual, Numeric, deriv, variable
 
 
 # ===----------------------------------------------------------------------=== #
@@ -1237,6 +1276,54 @@ def test_nan_propagation() raises:
     assert_true(isnan(bessel_k1e(qnan)))
     assert_true(isnan(spherical_jn(2, qnan)))
     assert_true(isnan(spherical_yn(2, qnan)))
+    # Special Functions PR B
+    assert_true(isnan(exp1(qnan)))
+    assert_true(isnan(expi(qnan)))
+    assert_true(isnan(expn(2, qnan)))
+    var (si_n, ci_n) = sici(qnan)
+    assert_true(isnan(si_n) and isnan(ci_n))
+    var (shi_n, chi_n) = shichi(qnan)
+    assert_true(isnan(shi_n) and isnan(chi_n))
+    var (fs_n, fc_n) = fresnel(qnan)
+    assert_true(isnan(fs_n) and isnan(fc_n))
+    assert_true(isnan(elliprf(qnan, Float64(1.0), Float64(2.0))))
+    assert_true(isnan(elliprd(Float64(1.0), qnan, Float64(2.0))))
+    assert_true(isnan(elliprc(qnan, Float64(1.0))))
+    assert_true(isnan(elliprj(Float64(1.0), Float64(2.0), Float64(3.0), qnan)))
+    assert_true(isnan(ellipk(qnan)))
+    assert_true(isnan(ellipkm1(qnan)))
+    assert_true(isnan(ellipe(qnan)))
+    assert_true(isnan(ellipkinc(qnan, Float64(0.5))))
+    assert_true(isnan(ellipeinc(Float64(0.5), qnan)))
+    assert_true(isnan(eval_chebyt(3, qnan)))
+    assert_true(isnan(eval_chebyu(3, qnan)))
+    assert_true(isnan(eval_hermite(3, qnan)))
+    assert_true(isnan(eval_hermitenorm(3, qnan)))
+    assert_true(isnan(eval_laguerre(3, qnan)))
+    assert_true(isnan(eval_genlaguerre(3, Float64(1.5), qnan)))
+    assert_true(isnan(eval_jacobi(3, Float64(1.0), Float64(2.0), qnan)))
+    assert_true(isnan(eval_gegenbauer(3, Float64(1.5), qnan)))
+    assert_true(isnan(lambertw(qnan)))
+    assert_true(isnan(lambertw(qnan, -1)))
+    assert_true(isnan(zeta(qnan)))
+    assert_true(isnan(zeta(qnan, Float64(1.0))))
+    assert_true(isnan(zeta(Float64(2.0), qnan)))
+    assert_true(isnan(zetac(qnan)))
+    assert_true(isnan(owens_t(qnan, Float64(1.0))))
+    assert_true(isnan(owens_t(Float64(1.0), qnan)))
+    var w_n = wofz(Complex[f64](qnan, Float64(0.0)))
+    assert_true(isnan(w_n.re) and isnan(w_n.im))
+    assert_true(isnan(dawsn(qnan)))
+    assert_true(isnan(hyp1f1(Float64(1.0), Float64(2.0), qnan)))
+    assert_true(isnan(hyp2f1(Float64(1.0), Float64(2.0), Float64(3.0), qnan)))
+    assert_true(isnan(struve(Float64(1.5), qnan)))
+    assert_true(isnan(modstruve(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_jv(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_yv(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_iv(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_ive(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_kv(Float64(1.5), qnan)))
+    assert_true(isnan(bessel_kve(Float64(1.5), qnan)))
 
 
 def test_erfinv_erfcinv_and_ndtr_suite() raises:
@@ -1535,6 +1622,655 @@ def test_scaled_and_spherical_bessel() raises:
         atol=1e-13,
         rtol=1e-12,
         msg="spherical_jn(3) f64x4",
+    )
+
+
+def test_integrals_exp_trig_fresnel() raises:
+    # exp1: series (x <= 1), CF (x > 1), pole at 0, NaN for x < 0
+    assert_almost_equal(exp1(Float64(0.5)), 0.55977359477616084, rtol=1e-13)
+    assert_almost_equal(exp1(Float64(1.0)), 0.21938393439552029, rtol=1e-13)
+    assert_almost_equal(exp1(Float64(5.0)), 0.0011482955912753257, rtol=1e-13)
+    assert_true(exp1(Float64(0.0)) == inf[f64]())
+    assert_true(isnan(exp1(Float64(-1.0))))
+
+    # expi: negative, small positive, moderate, large positive, pole at 0
+    assert_almost_equal(expi(Float64(-2.0)), -0.048900510708061118, rtol=1e-13)
+    assert_almost_equal(expi(Float64(0.5)), 0.4542199048631736, rtol=1e-13)
+    assert_almost_equal(expi(Float64(2.0)), 4.9542343560018898, rtol=1e-13)
+    assert_almost_equal(expi(Float64(10.0)), 2492.2289762418777, rtol=1e-12)
+    assert_true(expi(Float64(0.0)) == neg_inf[f64]())
+
+    # expn: n=0, n=1 (matches exp1), n>1 across series/CF, negative n -> NaN
+    assert_almost_equal(expn(0, Float64(1.5)), 0.14875344009895322, rtol=1e-13)
+    assert_almost_equal(expn(1, Float64(1.0)), exp1(Float64(1.0)), rtol=1e-14)
+    assert_almost_equal(expn(2, Float64(0.5)), 0.326643862324553, rtol=1e-13)
+    assert_almost_equal(expn(3, Float64(2.0)), 0.030133379797815892, rtol=1e-13)
+    assert_almost_equal(expn(5, Float64(0.2)), 0.19221032675857866, rtol=1e-13)
+    assert_true(isnan(expn(-1, Float64(1.0))))
+    assert_true(isnan(expn(2, Float64(-0.5))))
+
+    # sici: series (|x| < 4) & CF (|x| >= 4), odd Si, Ci(0)=-Inf, Ci(<0)=NaN
+    var (si05, ci05) = sici(Float64(0.5))
+    assert_almost_equal(si05, 0.49310741804306668, rtol=1e-13)
+    assert_almost_equal(ci05, -0.1777840788066129, rtol=1e-13)
+    var (si6, ci6) = sici(Float64(6.0))
+    assert_almost_equal(si6, 1.4246875512805066, rtol=1e-13)
+    assert_almost_equal(ci6, -0.068057243893247132, rtol=1e-12)
+    var (si_neg, ci_neg) = sici(Float64(-2.0))
+    assert_almost_equal(si_neg, -1.6054129768026948, rtol=1e-13)
+    assert_true(isnan(ci_neg))
+    var (si0, ci0) = sici(Float64(0.0))
+    assert_almost_equal(si0, 0.0, atol=1e-15)
+    assert_true(ci0 == neg_inf[f64]())
+
+    # shichi: series and large x, odd Shi, Chi(0)=-Inf
+    var (shi05, chi05) = shichi(Float64(0.5))
+    assert_almost_equal(shi05, 0.50699674981966725, rtol=1e-13)
+    assert_almost_equal(chi05, -0.052776844956493617, rtol=1e-13)
+    var (shi6, chi6) = shichi(Float64(6.0))
+    assert_almost_equal(shi6, 42.995061112445683, rtol=1e-12)
+    assert_almost_equal(chi6, 42.994701029993522, rtol=1e-12)
+    var (shi0, chi0) = shichi(Float64(0.0))
+    assert_almost_equal(shi0, 0.0, atol=1e-15)
+    assert_true(chi0 == neg_inf[f64]())
+
+    # fresnel: series (|x| < 1.8) and CF (|x| >= 1.8), odd symmetry
+    var (fs05, fc05) = fresnel(Float64(0.5))
+    assert_almost_equal(fs05, 0.064732432859999273, rtol=1e-13)
+    assert_almost_equal(fc05, 0.49234422587144638, rtol=1e-13)
+    var (fs3, fc3) = fresnel(Float64(3.0))
+    assert_almost_equal(fs3, 0.49631299896737502, rtol=1e-13)
+    assert_almost_equal(fc3, 0.60572078929768558, rtol=1e-13)
+    var (fs_neg, fc_neg) = fresnel(Float64(-1.5))
+    assert_almost_equal(fs_neg, -0.69750496008209306, rtol=1e-13)
+    assert_almost_equal(fc_neg, -0.44526117603982152, rtol=1e-13)
+
+    # Dual derivatives
+    var x0 = Float64(1.5)
+    assert_almost_equal(
+        exp1(variable(x0)).deriv, -exp(-x0) / x0, rtol=1e-13, msg="d/dx exp1"
+    )
+    assert_almost_equal(
+        expi(variable(x0)).deriv, exp(x0) / x0, rtol=1e-13, msg="d/dx expi"
+    )
+    assert_almost_equal(
+        expn(3, variable(x0)).deriv, -expn(2, x0), rtol=1e-13, msg="d/dx E_3"
+    )
+    var (dsi, dci) = sici(variable(x0))
+    assert_almost_equal(dsi.deriv, sin(x0) / x0, rtol=1e-13, msg="d/dx Si")
+    assert_almost_equal(dci.deriv, cos(x0) / x0, rtol=1e-13, msg="d/dx Ci")
+    var (dfs, dfc) = fresnel(variable(x0))
+    assert_almost_equal(
+        dfs.deriv, sin(0.5 * pi * x0 * x0), rtol=1e-13, msg="d/dx S(x)"
+    )
+    assert_almost_equal(
+        dfc.deriv, cos(0.5 * pi * x0 * x0), rtol=1e-13, msg="d/dx C(x)"
+    )
+
+    # SIMD f64x4 crossing series/CF thresholds
+    var vx = SIMD[f64, 4](0.3, 0.9, 1.5, 5.0)
+    _assert_simd_matches_scalar(
+        exp1(vx),
+        SIMD[f64, 4](exp1(vx[0]), exp1(vx[1]), exp1(vx[2]), exp1(vx[3])),
+        msg="exp1 f64x4",
+    )
+    var (vsi, vci) = sici(SIMD[f64, 4](0.5, 2.0, 4.5, 8.0))
+    _assert_simd_matches_scalar(
+        vsi,
+        SIMD[f64, 4](
+            sici(Float64(0.5))[0],
+            sici(Float64(2.0))[0],
+            sici(Float64(4.5))[0],
+            sici(Float64(8.0))[0],
+        ),
+        msg="Si f64x4",
+    )
+    _assert_simd_matches_scalar(
+        vci,
+        SIMD[f64, 4](
+            sici(Float64(0.5))[1],
+            sici(Float64(2.0))[1],
+            sici(Float64(4.5))[1],
+            sici(Float64(8.0))[1],
+        ),
+        msg="Ci f64x4",
+    )
+    var (vfs, vfc) = fresnel(SIMD[f64, 4](-2.5, -0.5, 1.0, 3.0))
+    _assert_simd_matches_scalar(
+        vfs,
+        SIMD[f64, 4](
+            fresnel(Float64(-2.5))[0],
+            fresnel(Float64(-0.5))[0],
+            fresnel(Float64(1.0))[0],
+            fresnel(Float64(3.0))[0],
+        ),
+        msg="fresnel S f64x4",
+    )
+    _assert_simd_matches_scalar(
+        vfc,
+        SIMD[f64, 4](
+            fresnel(Float64(-2.5))[1],
+            fresnel(Float64(-0.5))[1],
+            fresnel(Float64(1.0))[1],
+            fresnel(Float64(3.0))[1],
+        ),
+        msg="fresnel C f64x4",
+    )
+
+
+def test_elliptic_carlson_and_legendre() raises:
+    # Carlson symmetric integrals
+    assert_almost_equal(
+        elliprf(Float64(0.0), Float64(1.0), Float64(2.0)),
+        1.3110287771460598,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        elliprf(Float64(1.0), Float64(2.0), Float64(3.0)),
+        0.72694593546890818,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        elliprd(Float64(0.0), Float64(2.0), Float64(1.0)),
+        1.7972103521033884,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        elliprc(Float64(0.0), Float64(1.0)), 0.5 * pi, rtol=1e-13
+    )
+    assert_almost_equal(
+        elliprc(Float64(2.0), Float64(1.0)), 0.88137358701954305, rtol=1e-13
+    )
+    assert_almost_equal(
+        elliprj(Float64(0.0), Float64(1.0), Float64(2.0), Float64(3.0)),
+        0.77688623778582333,
+        rtol=1e-13,
+    )
+    assert_true(elliprf(Float64(0.0), Float64(0.0), Float64(1.0)) == inf[f64]())
+    assert_true(isnan(elliprf(Float64(-1.0), Float64(1.0), Float64(2.0))))
+
+    # Legendre complete integrals: exact identities & oracle values
+    assert_almost_equal(ellipk(Float64(0.0)), 0.5 * pi, rtol=1e-14)
+    assert_almost_equal(ellipk(Float64(0.5)), 1.8540746773013719, rtol=1e-13)
+    assert_true(ellipk(Float64(1.0)) == inf[f64]())
+    assert_true(isnan(ellipk(Float64(1.5))))
+    assert_almost_equal(ellipkm1(Float64(1e-6)), 8.2940514636154408, rtol=1e-13)
+    assert_almost_equal(ellipe(Float64(0.0)), 0.5 * pi, rtol=1e-14)
+    assert_almost_equal(ellipe(Float64(1.0)), 1.0, rtol=1e-14)
+    assert_almost_equal(ellipe(Float64(0.5)), 1.3506438810476755, rtol=1e-13)
+    assert_true(isnan(ellipe(Float64(1.5))))
+
+    # Legendre incomplete integrals including period reduction (phi > pi/2)
+    assert_almost_equal(
+        ellipkinc(Float64(0.8), Float64(0.5)), 0.84291985581000684, rtol=1e-13
+    )
+    assert_almost_equal(
+        ellipkinc(Float64(4.0), Float64(0.5)), 4.6195206162571072, rtol=1e-13
+    )
+    assert_almost_equal(
+        ellipeinc(Float64(0.8), Float64(0.5)), 0.76080124296320162, rtol=1e-13
+    )
+    assert_almost_equal(
+        ellipeinc(Float64(4.0), Float64(0.5)), 3.5119277404827929, rtol=1e-13
+    )
+
+    # Dual derivatives:
+    # dK/dm = (E(m) - (1-m)*K(m)) / (2*m*(1-m)), dE/dm = (E(m) - K(m)) / (2*m)
+    var m0 = Float64(0.4)
+    var km0 = ellipk(m0)
+    var em0 = ellipe(m0)
+    assert_almost_equal(
+        ellipk(variable(m0)).deriv,
+        (em0 - (1.0 - m0) * km0) / (2.0 * m0 * (1.0 - m0)),
+        rtol=1e-12,
+        msg="d/dm K(m)",
+    )
+    assert_almost_equal(
+        ellipe(variable(m0)).deriv,
+        (em0 - km0) / (2.0 * m0),
+        rtol=1e-12,
+        msg="d/dm E(m)",
+    )
+    # d/dphi F(phi, m) = 1 / sqrt(1 - m*sin^2(phi))
+    var phi0 = Float64(0.8)
+    var s_phi = sin(phi0)
+    assert_almost_equal(
+        ellipkinc(variable(phi0), Dual[Float64].constant(m0)).deriv,
+        1.0 / sqrt(1.0 - m0 * s_phi * s_phi),
+        rtol=1e-12,
+        msg="d/dphi F(phi, m)",
+    )
+    assert_almost_equal(
+        ellipeinc(variable(phi0), Dual[Float64].constant(m0)).deriv,
+        sqrt(1.0 - m0 * s_phi * s_phi),
+        rtol=1e-12,
+        msg="d/dphi E(phi, m)",
+    )
+
+    # SIMD f64x4
+    var vm = SIMD[f64, 4](-2.0, 0.0, 0.3, 0.85)
+    _assert_simd_matches_scalar(
+        ellipk(vm),
+        SIMD[f64, 4](
+            ellipk(vm[0]), ellipk(vm[1]), ellipk(vm[2]), ellipk(vm[3])
+        ),
+        msg="ellipk f64x4",
+    )
+    _assert_simd_matches_scalar(
+        ellipe(vm),
+        SIMD[f64, 4](
+            ellipe(vm[0]), ellipe(vm[1]), ellipe(vm[2]), ellipe(vm[3])
+        ),
+        msg="ellipe f64x4",
+    )
+
+
+def test_orthogonal_polynomials() raises:
+    # Exact values against 50-digit mpmath / scipy oracles
+    assert_almost_equal(
+        eval_chebyt(5, Float64(0.4)), 0.88383999999999996, rtol=1e-13
+    )
+    assert_almost_equal(
+        eval_chebyu(5, Float64(0.4)), 0.67967999999999984, rtol=1e-13
+    )
+    assert_almost_equal(eval_hermite(4, Float64(1.5)), -15.0, rtol=1e-13)
+    assert_almost_equal(eval_hermitenorm(4, Float64(1.5)), -5.4375, rtol=1e-13)
+    assert_almost_equal(eval_laguerre(4, Float64(1.5)), -0.2890625, rtol=1e-13)
+    assert_almost_equal(
+        eval_genlaguerre(4, Float64(2.5), Float64(1.5)), -0.09375, rtol=1e-13
+    )
+    assert_almost_equal(
+        eval_jacobi(4, Float64(1.5), Float64(2.5), Float64(0.3)),
+        0.28153125000000007,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_gegenbauer(4, Float64(1.5), Float64(0.3)),
+        -0.16856249999999987,
+        rtol=1e-13,
+    )
+
+    # Exact identities: T_n(cos t) = cos(n*t), P_n^(0,0)(x) = P_n(x),
+    # C_n^(0.5)(x) = P_n(x), L_n^(0)(x) = L_n(x)
+    var theta = Float64(0.7)
+    assert_almost_equal(
+        eval_chebyt(6, cos(theta)), cos(6.0 * theta), rtol=1e-13
+    )
+    assert_almost_equal(
+        eval_jacobi(5, Float64(0.0), Float64(0.0), Float64(0.3)),
+        legendre(5, Float64(0.3)),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_gegenbauer(5, Float64(0.5), Float64(0.3)),
+        legendre(5, Float64(0.3)),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_genlaguerre(5, Float64(0.0), Float64(1.2)),
+        eval_laguerre(5, Float64(1.2)),
+        rtol=1e-13,
+    )
+
+    # Negative degree -> NaN
+    assert_true(isnan(eval_chebyt(-1, Float64(0.5))))
+    assert_true(isnan(eval_chebyu(-1, Float64(0.5))))
+    assert_true(isnan(eval_hermite(-1, Float64(0.5))))
+    assert_true(isnan(eval_hermitenorm(-1, Float64(0.5))))
+    assert_true(isnan(eval_laguerre(-1, Float64(0.5))))
+    assert_true(isnan(eval_genlaguerre(-1, Float64(1.0), Float64(0.5))))
+    assert_true(
+        isnan(eval_jacobi(-1, Float64(1.0), Float64(1.0), Float64(0.5)))
+    )
+    assert_true(isnan(eval_gegenbauer(-1, Float64(1.0), Float64(0.5))))
+
+    # Dual derivatives:
+    # d/dx T_n(x) = n * U_{n-1}(x), d/dx H_n(x) = 2*n * H_{n-1}(x),
+    # d/dx He_n(x) = n * He_{n-1}(x), d/dx L_n(x) = -L_{n-1}^(1)(x)
+    var x0 = Float64(0.6)
+    assert_almost_equal(
+        eval_chebyt(5, variable(x0)).deriv,
+        5.0 * eval_chebyu(4, x0),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_hermite(4, variable(x0)).deriv,
+        8.0 * eval_hermite(3, x0),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_hermitenorm(4, variable(x0)).deriv,
+        4.0 * eval_hermitenorm(3, x0),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        eval_laguerre(4, variable(x0)).deriv,
+        -eval_genlaguerre(3, Float64(1.0), x0),
+        rtol=1e-13,
+    )
+
+    # SIMD f64x4
+    var vx = SIMD[f64, 4](-0.8, -0.1, 0.4, 0.9)
+    _assert_simd_matches_scalar(
+        eval_chebyt(5, vx),
+        SIMD[f64, 4](
+            eval_chebyt(5, vx[0]),
+            eval_chebyt(5, vx[1]),
+            eval_chebyt(5, vx[2]),
+            eval_chebyt(5, vx[3]),
+        ),
+        msg="eval_chebyt f64x4",
+    )
+    _assert_simd_matches_scalar(
+        eval_jacobi(4, SIMD[f64, 4](1.5), SIMD[f64, 4](2.5), vx),
+        SIMD[f64, 4](
+            eval_jacobi(4, Float64(1.5), Float64(2.5), vx[0]),
+            eval_jacobi(4, Float64(1.5), Float64(2.5), vx[1]),
+            eval_jacobi(4, Float64(1.5), Float64(2.5), vx[2]),
+            eval_jacobi(4, Float64(1.5), Float64(2.5), vx[3]),
+        ),
+        msg="eval_jacobi f64x4",
+    )
+
+
+def test_lambertw_zeta_owens_t() raises:
+    # lambertw: k=0 and k=-1, defining equation w * exp(w) == x, domain checks
+    assert_almost_equal(lambertw(Float64(1.0)), 0.56714329040978384, rtol=1e-14)
+    assert_almost_equal(
+        lambertw(Float64(-0.2), 0), -0.25917110181907377, rtol=1e-14
+    )
+    assert_almost_equal(
+        lambertw(Float64(-0.2), -1), -2.5426413577735265, rtol=1e-14
+    )
+    var w0 = lambertw(Float64(5.0))
+    assert_almost_equal(w0 * exp(w0), 5.0, rtol=1e-14)
+    var wm1 = lambertw(Float64(-0.05), -1)
+    assert_almost_equal(wm1 * exp(wm1), -0.05, rtol=1e-13)
+    assert_true(lambertw(Float64(0.0), -1) == neg_inf[f64]())
+    assert_true(isnan(lambertw(Float64(-0.5), 0)))
+    assert_true(isnan(lambertw(Float64(0.5), -1)))
+    assert_true(isnan(lambertw(Float64(1.0), 1)))
+
+    # Dual derivative: W'(x) = W(x) / (x * (1 + W(x)))
+    var xw = Float64(2.0)
+    var dw = lambertw(variable(xw))
+    assert_almost_equal(
+        dw.deriv, dw.value / (xw * (1.0 + dw.value)), rtol=1e-13
+    )
+
+    # zeta (1-arg and 2-arg) and zetac
+    assert_almost_equal(zeta(Float64(2.0)), pi * pi / 6.0, rtol=1e-13)
+    assert_almost_equal(zeta(Float64(0.0)), -0.5, rtol=1e-13)
+    assert_almost_equal(zeta(Float64(-1.0)), -1.0 / 12.0, rtol=1e-13)
+    assert_almost_equal(zeta(Float64(-2.0)), 0.0, atol=1e-14)
+    assert_true(zeta(Float64(1.0)) == inf[f64]())
+    assert_almost_equal(
+        zeta(Float64(2.0), Float64(1.5)), 0.93480220054467933, rtol=1e-13
+    )
+    assert_true(zeta(Float64(1.0), Float64(1.5)) == inf[f64]())
+    assert_true(isnan(zeta(Float64(0.5), Float64(1.5))))
+    assert_true(isnan(zeta(Float64(2.0), Float64(0.0))))
+    assert_almost_equal(
+        zetac(Float64(20.0)), 9.5396203387279621e-07, rtol=1e-13
+    )
+    assert_true(zetac(Float64(1.0)) == inf[f64]())
+
+    # owens_t: values across |a| <= 1 and |a| > 1, symmetries, Dual derivative
+    assert_almost_equal(
+        owens_t(Float64(1.0), Float64(0.5)), 0.04306469112078537, rtol=1e-13
+    )
+    assert_almost_equal(
+        owens_t(Float64(1.0), Float64(2.5)), 0.079156380206954868, rtol=1e-13
+    )
+    assert_almost_equal(owens_t(Float64(0.0), Float64(1.0)), 0.125, rtol=1e-14)
+    # Even in h, odd in a
+    assert_almost_equal(
+        owens_t(Float64(-1.0), Float64(0.5)),
+        owens_t(Float64(1.0), Float64(0.5)),
+        rtol=1e-14,
+    )
+    assert_almost_equal(
+        owens_t(Float64(1.0), Float64(-2.5)),
+        -owens_t(Float64(1.0), Float64(2.5)),
+        rtol=1e-14,
+    )
+    # d/da T(h, a) = exp(-0.5*h^2*(1+a^2)) / (2*pi*(1+a^2))
+    var h0 = Float64(1.2)
+    var a0 = Float64(0.7)
+    var dt = owens_t(Dual[Float64].constant(h0), variable(a0))
+    var expected_dt = exp(-0.5 * h0 * h0 * (1.0 + a0 * a0)) / (
+        2.0 * pi * (1.0 + a0 * a0)
+    )
+    assert_almost_equal(dt.deriv, expected_dt, rtol=1e-13)
+
+    # SIMD f64x4
+    var vw = SIMD[f64, 4](-0.35, 0.0, 1.0, 10.0)
+    _assert_simd_matches_scalar(
+        lambertw(vw),
+        SIMD[f64, 4](
+            lambertw(vw[0]), lambertw(vw[1]), lambertw(vw[2]), lambertw(vw[3])
+        ),
+        msg="lambertw f64x4",
+    )
+    var vz = SIMD[f64, 4](-2.5, 0.5, 2.0, 10.0)
+    _assert_simd_matches_scalar(
+        zeta(vz),
+        SIMD[f64, 4](zeta(vz[0]), zeta(vz[1]), zeta(vz[2]), zeta(vz[3])),
+        msg="zeta f64x4",
+    )
+
+
+def test_faddeeva_dawsn_hypergeom_struve() raises:
+    # wofz: upper & lower half-planes, real-axis relation to exp(-x^2) and dawsn
+    var w_uhp = wofz(Complex[f64](1.0, 1.0))
+    assert_almost_equal(w_uhp.re, 0.30474420525691259, rtol=1e-12)
+    assert_almost_equal(w_uhp.im, 0.20821893820283163, rtol=1e-12)
+    var w_lhp = wofz(Complex[f64](1.0, -1.0))
+    assert_almost_equal(w_lhp.re, -1.1370378783511974, rtol=1e-12)
+    assert_almost_equal(w_lhp.im, 2.0268137918541949, rtol=1e-12)
+    var xr = Float64(1.5)
+    var w_real = wofz(Complex[f64](xr, 0.0))
+    assert_almost_equal(w_real.re, exp(-(xr * xr)), rtol=1e-13)
+    assert_almost_equal(w_real.im, (2.0 / sqrt(pi)) * dawsn(xr), rtol=1e-13)
+
+    # dawsn: values, odd symmetry, Dual derivative F'(x) = 1 - 2x*F(x)
+    assert_almost_equal(dawsn(Float64(1.0)), 0.5380795069127684, rtol=1e-13)
+    assert_almost_equal(dawsn(Float64(5.0)), 0.10213407442427686, rtol=1e-12)
+    assert_almost_equal(dawsn(Float64(-1.0)), -dawsn(Float64(1.0)), rtol=1e-14)
+    var dd = dawsn(variable(xr))
+    assert_almost_equal(dd.deriv, 1.0 - 2.0 * xr * dd.value, rtol=1e-12)
+
+    # hyp1f1: 1F1(a, a, x) = exp(x), negative x Kummer transform, pole, Dual deriv
+    assert_almost_equal(
+        hyp1f1(Float64(2.5), Float64(2.5), Float64(1.8)), exp(1.8), rtol=1e-13
+    )
+    assert_almost_equal(
+        hyp1f1(Float64(1.5), Float64(2.5), Float64(2.0)),
+        3.7684516545940805,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        hyp1f1(Float64(1.5), Float64(2.5), Float64(-3.0)),
+        0.22727824593178744,
+        rtol=1e-13,
+    )
+    assert_true(isnan(hyp1f1(Float64(1.0), Float64(0.0), Float64(1.0))))
+    # d/dx 1F1(a; b; x) = (a/b) * 1F1(a+1; b+1; x)
+    var d1f1 = hyp1f1(
+        Dual[Float64].constant(1.5),
+        Dual[Float64].constant(2.5),
+        variable(Float64(1.2)),
+    )
+    assert_almost_equal(
+        d1f1.deriv,
+        (1.5 / 2.5) * hyp1f1(Float64(2.5), Float64(3.5), Float64(1.2)),
+        rtol=1e-12,
+    )
+
+    # hyp2f1: elementary identity 2F1(1, 1; 2; -x) = ln(1+x)/x, Pfaff (x < -0.5),
+    # 0.5 < x < 1 with non-integer and integer c-a-b, Dual deriv
+    assert_almost_equal(
+        hyp2f1(Float64(1.0), Float64(1.0), Float64(2.0), Float64(-0.4)),
+        log(1.4) / 0.4,
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        hyp2f1(Float64(0.5), Float64(1.5), Float64(2.5), Float64(-2.0)),
+        0.69116536356909264,
+        rtol=1e-12,
+    )
+    assert_almost_equal(
+        hyp2f1(Float64(0.5), Float64(1.5), Float64(2.5), Float64(0.75)),
+        1.4183991523122905,
+        rtol=1e-12,
+    )
+    assert_almost_equal(
+        hyp2f1(Float64(1.0), Float64(2.0), Float64(3.0), Float64(0.75)),
+        2.2623799506485001,
+        rtol=1e-10,
+    )
+    assert_true(
+        isnan(hyp2f1(Float64(1.0), Float64(1.0), Float64(2.0), Float64(1.0)))
+    )
+    # d/dx 2F1(a, b; c; x) = (a*b/c) * 2F1(a+1, b+1; c+1; x)
+    var d2f1 = hyp2f1(
+        Dual[Float64].constant(0.5),
+        Dual[Float64].constant(1.5),
+        Dual[Float64].constant(2.5),
+        variable(Float64(0.3)),
+    )
+    assert_almost_equal(
+        d2f1.deriv,
+        (0.5 * 1.5 / 2.5)
+        * hyp2f1(Float64(1.5), Float64(2.5), Float64(3.5), Float64(0.3)),
+        rtol=1e-12,
+    )
+
+    # struve & modstruve: series, asymptotic, negative half-integer orders, Dual deriv
+    assert_almost_equal(
+        struve(Float64(1.5), Float64(2.0)), 0.45066109396293091, rtol=1e-12
+    )
+    assert_almost_equal(
+        struve(Float64(1.5), Float64(25.0)), 2.0158878387315546, rtol=1e-10
+    )
+    assert_almost_equal(
+        modstruve(Float64(1.5), Float64(2.0)), 0.70284626122635829, rtol=1e-12
+    )
+    assert_almost_equal(
+        modstruve(Float64(1.5), Float64(25.0)), 5515353356.4242792, rtol=1e-9
+    )
+    # H_{-3/2}(x) == Y_{-3/2}(x), L_{-3/2}(x) == I_{3/2}(x)
+    assert_almost_equal(
+        struve(Float64(-1.5), Float64(2.0)),
+        bessel_yv(Float64(-1.5), Float64(2.0)),
+        rtol=1e-11,
+    )
+    assert_almost_equal(
+        modstruve(Float64(-1.5), Float64(2.0)),
+        bessel_iv(Float64(1.5), Float64(2.0)),
+        rtol=1e-11,
+    )
+    # d/dx H_0(x) = 2/pi - H_1(x)
+    var dh0 = struve(Dual[Float64].constant(0.0), variable(Float64(2.0)))
+    assert_almost_equal(
+        dh0.deriv, 2.0 / pi - struve(Float64(1.0), Float64(2.0)), rtol=1e-11
+    )
+
+
+def test_real_order_bessel_v() raises:
+    # Exact half-integer identities:
+    # J_{1/2}(x) = sqrt(2/(pi*x))*sin(x), K_{1/2}(x) = sqrt(pi/(2*x))*exp(-x)
+    var x = Float64(3.0)
+    assert_almost_equal(
+        bessel_jv(Float64(0.5), x), sqrt(2.0 / (pi * x)) * sin(x), rtol=1e-13
+    )
+    assert_almost_equal(
+        bessel_yv(Float64(0.5), x), -sqrt(2.0 / (pi * x)) * cos(x), rtol=1e-13
+    )
+    assert_almost_equal(
+        bessel_kv(Float64(0.5), x), sqrt(pi / (2.0 * x)) * exp(-x), rtol=1e-12
+    )
+    assert_almost_equal(
+        bessel_kve(Float64(0.5), x), sqrt(pi / (2.0 * x)), rtol=1e-12
+    )
+
+    # Oracle values at v = 2.5, x = 3.0
+    assert_almost_equal(
+        bessel_jv(Float64(2.5), x), 0.41271003220971597, rtol=1e-12
+    )
+    assert_almost_equal(
+        bessel_yv(Float64(2.5), x), -0.3690407300737979, rtol=1e-11
+    )
+    assert_almost_equal(
+        bessel_iv(Float64(2.5), x), 1.5153394466819652, rtol=1e-12
+    )
+    assert_almost_equal(
+        bessel_kv(Float64(2.5), x), 0.084060631974117381, rtol=1e-11
+    )
+
+    # Negative orders and integer orders matching bessel_jn/yn/in/kn
+    assert_almost_equal(
+        bessel_jv(Float64(-2.0), x), bessel_jv(Float64(2.0), x), rtol=1e-13
+    )
+    assert_almost_equal(
+        bessel_jv(Float64(-3.0), x), -bessel_jv(Float64(3.0), x), rtol=1e-13
+    )
+    assert_almost_equal(
+        bessel_jv(Float64(-3.0), x), -bessel_jn(3, x), rtol=1e-6
+    )
+    assert_almost_equal(bessel_yv(Float64(2.0), x), bessel_yn(2, x), rtol=1e-8)
+    assert_almost_equal(bessel_iv(Float64(-2.0), x), bessel_in(2, x), rtol=1e-8)
+    assert_almost_equal(bessel_kv(Float64(-2.0), x), bessel_kn(2, x), rtol=1e-7)
+
+    # Large-x scaled ive / kve stay finite at x = 1000
+    assert_almost_equal(
+        bessel_ive(Float64(2.5), Float64(1000.0)),
+        1.0 / sqrt(2000.0 * pi),
+        rtol=1e-2,
+    )
+    assert_almost_equal(
+        bessel_kve(Float64(2.5), Float64(1000.0)),
+        sqrt(pi / 2000.0),
+        rtol=1e-2,
+    )
+
+    # Dual derivatives: d/dx J_v(x) = J_{v-1}(x) - (v/x)*J_v(x),
+    # d/dx K_v(x) = -K_{v-1}(x) - (v/x)*K_v(x)
+    var djv = bessel_jv(Dual[Float64].constant(1.5), variable(x))
+    assert_almost_equal(
+        djv.deriv,
+        bessel_jv(Float64(0.5), x) - (1.5 / x) * bessel_jv(Float64(1.5), x),
+        rtol=1e-12,
+    )
+    var dkv = bessel_kv(Dual[Float64].constant(1.5), variable(x))
+    assert_almost_equal(
+        dkv.deriv,
+        -bessel_kv(Float64(0.5), x) - (1.5 / x) * bessel_kv(Float64(1.5), x),
+        rtol=1e-10,
+    )
+
+    # SIMD f64x4 crossing series & Hankel asymptotic regimes
+    var vv = SIMD[f64, 4](0.5, 1.5, 2.5, -1.5)
+    var vx = SIMD[f64, 4](1.0, 5.0, 20.0, 25.0)
+    _assert_simd_matches_scalar(
+        bessel_jv(vv, vx),
+        SIMD[f64, 4](
+            bessel_jv(vv[0], vx[0]),
+            bessel_jv(vv[1], vx[1]),
+            bessel_jv(vv[2], vx[2]),
+            bessel_jv(vv[3], vx[3]),
+        ),
+        msg="bessel_jv f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_kve(vv, vx),
+        SIMD[f64, 4](
+            bessel_kve(vv[0], vx[0]),
+            bessel_kve(vv[1], vx[1]),
+            bessel_kve(vv[2], vx[2]),
+            bessel_kve(vv[3], vx[3]),
+        ),
+        msg="bessel_kve f64x4",
     )
 
 
