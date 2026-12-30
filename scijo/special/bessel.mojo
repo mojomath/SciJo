@@ -93,8 +93,10 @@ def _bessel_y_asymptotic[nu: Float64, mu: Float64, T: Numeric](x: T) -> T:
     return norm * (even_sum * phase.sin() + odd_sum * phase.cos())
 
 
-def _bessel_i_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
-    """Asymptotic expansion for `I_nu(x)` at large `x >= 15`."""
+def _bessel_ie_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
+    """Asymptotic expansion for `exp(-x) * I_nu(x)` at large `x >= 15`
+    (DLMF 10.40.1), cancelling the `exp(x)` growth factor directly.
+    """
     var inv_8x = T.one() / (T.constant(8.0) * x)
     var term = T.one()
     var series_sum = term
@@ -105,11 +107,18 @@ def _bessel_i_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
             series_sum = series_sum + term
         else:
             series_sum = series_sum - term
-    return x.exp() / (T.constant(_TWO_PI) * x).sqrt() * series_sum
+    return series_sum / (T.constant(_TWO_PI) * x).sqrt()
 
 
-def _bessel_k_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
-    """Asymptotic expansion for `K_nu(x)` at large `x >= 8`."""
+def _bessel_i_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
+    """Asymptotic expansion for `I_nu(x)` at large `x >= 15`."""
+    return x.exp() * _bessel_ie_asymptotic[mu](x)
+
+
+def _bessel_ke_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
+    """Asymptotic expansion for `exp(x) * K_nu(x)` at large `x >= 8`
+    (DLMF 10.40.2), cancelling the `exp(-x)` decay factor directly.
+    """
     var inv_8x = T.one() / (T.constant(8.0) * x)
     var term = T.one()
     var series_sum = term
@@ -117,7 +126,12 @@ def _bessel_k_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
         comptime coeff = (mu - Float64((2 * k - 1) * (2 * k - 1))) / Float64(k)
         term = term * (T.constant(coeff) * inv_8x)
         series_sum = series_sum + term
-    return (T.constant(_HALF_PI) / x).sqrt() * (-x).exp() * series_sum
+    return (T.constant(_HALF_PI) / x).sqrt() * series_sum
+
+
+def _bessel_k_asymptotic[mu: Float64, T: Numeric](x: T) -> T:
+    """Asymptotic expansion for `K_nu(x)` at large `x >= 8`."""
+    return (-x).exp() * _bessel_ke_asymptotic[mu](x)
 
 
 # ===----------------------------------------------------------------------=== #
@@ -395,6 +409,54 @@ def bessel_i1[T: Numeric](x: T) -> T:
     return sign_x * magnitude
 
 
+def _k0_power_series[T: Numeric](series_x: T) -> T:
+    """Convergent power series for `K0(x)` on `0 < x < 8`."""
+    var one = T.one()
+    var half_x = series_x * T.constant(0.5)
+    var half_x_sq = half_x * half_x
+    var term = one
+    var i0_sum = one
+    var harmonic_weighted_sum = T.constant(0.0)
+    var harmonic = T.constant(0.0)
+    var step = one
+    for _ in range(1, _K_SERIES_TERMS):
+        term = term * (half_x_sq / (step * step))
+        i0_sum = i0_sum + term
+        harmonic = harmonic + one / step
+        harmonic_weighted_sum = harmonic_weighted_sum + term * harmonic
+        step = step + one
+    var log_term = half_x.log() + T.constant(_EULER_GAMMA)
+    return (-log_term) * i0_sum + harmonic_weighted_sum
+
+
+def _k1_power_series[T: Numeric](series_x: T) -> T:
+    """Convergent power series for `K1(x)` on `0 < x < 8`."""
+    var one = T.one()
+    var half_x = series_x * T.constant(0.5)
+    var half_x_sq = half_x * half_x
+    var term = half_x
+    var i1_sum = term
+    var harmonic = one
+    var harmonic_weighted_sum = term
+    var step = one
+    for _ in range(1, _K_SERIES_TERMS):
+        var next_step = step + one
+        term = term * (half_x_sq / (step * next_step))
+        i1_sum = i1_sum + term
+        var next_harmonic = harmonic + one / next_step
+        harmonic_weighted_sum = harmonic_weighted_sum + term * (
+            harmonic + next_harmonic
+        )
+        harmonic = next_harmonic
+        step = next_step
+    var log_term = half_x.log() + T.constant(_EULER_GAMMA)
+    return (
+        log_term * i1_sum
+        + one / series_x
+        - T.constant(0.5) * harmonic_weighted_sum
+    )
+
+
 def bessel_k0[T: Numeric](x: T) -> T:
     """The order-0 modified Bessel function of the second kind, `K0(x)`.
 
@@ -414,27 +476,10 @@ def bessel_k0[T: Numeric](x: T) -> T:
     # Guard each branch's input into its own well-conditioned domain.
     var series_x = select(use_asymptotic, one, x)
     var asymptotic_x = select(use_asymptotic, x, threshold)
-
-    var half_x = series_x * T.constant(0.5)
-    var half_x_sq = half_x * half_x
-    var term = one
-    var i0_sum = one
-    var harmonic_weighted_sum = T.constant(0.0)
-    var harmonic = T.constant(0.0)
-    var step = one
-    for _ in range(1, _K_SERIES_TERMS):
-        term = term * (half_x_sq / (step * step))
-        i0_sum = i0_sum + term
-        harmonic = harmonic + one / step
-        harmonic_weighted_sum = harmonic_weighted_sum + term * harmonic
-        step = step + one
-    var log_term = half_x.log() + T.constant(_EULER_GAMMA)
-    var series_val = (-log_term) * i0_sum + harmonic_weighted_sum
-
     return select(
         use_asymptotic,
         _bessel_k_asymptotic[0.0](asymptotic_x),
-        series_val,
+        _k0_power_series(series_x),
     )
 
 
@@ -457,33 +502,131 @@ def bessel_k1[T: Numeric](x: T) -> T:
     # Guard each branch's input into its own well-conditioned domain.
     var series_x = select(use_asymptotic, one, x)
     var asymptotic_x = select(use_asymptotic, x, threshold)
-
-    var half_x = series_x * T.constant(0.5)
-    var half_x_sq = half_x * half_x
-    var term = half_x
-    var i1_sum = term
-    var harmonic = one
-    var harmonic_weighted_sum = term
-    var step = one
-    for _ in range(1, _K_SERIES_TERMS):
-        var next_step = step + one
-        term = term * (half_x_sq / (step * next_step))
-        i1_sum = i1_sum + term
-        var next_harmonic = harmonic + one / next_step
-        harmonic_weighted_sum = harmonic_weighted_sum + term * (
-            harmonic + next_harmonic
-        )
-        harmonic = next_harmonic
-        step = next_step
-    var log_term = half_x.log() + T.constant(_EULER_GAMMA)
-    var series_val = (
-        log_term * i1_sum
-        + one / series_x
-        - T.constant(0.5) * harmonic_weighted_sum
-    )
-
     return select(
         use_asymptotic,
         _bessel_k_asymptotic[4.0](asymptotic_x),
-        series_val,
+        _k1_power_series(series_x),
+    )
+
+
+# ===----------------------------------------------------------------------=== #
+# Exponentially scaled modified Bessel functions: I0e, I1e, K0e, K1e
+# ===----------------------------------------------------------------------=== #
+
+
+def bessel_i0e[T: Numeric](x: T) -> T:
+    """Exponentially scaled order-0 modified Bessel function of the first kind,
+    `exp(-|x|) * I0(x)`.
+
+    Cancels the `exp(|x|)` growth factor directly in the asymptotic branch
+    (`|x| >= 15`) so it stays finite and accurate for arbitrarily large `|x|`.
+
+    Parameters:
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
+
+    Args:
+        x: The point at which to evaluate `exp(-|x|) * I0(x)`.
+
+    Returns:
+        `exp(-|x|) * I0(x)`.
+    """
+    var abs_x = x.abs()
+    var threshold = T.constant(_JYI_ASYM_THRESHOLD)
+    # 1 where |x| >= 15 (use scaled asymptotic), 0 where |x| < 15 (use series).
+    var use_asymptotic = mask_ge(abs_x, threshold)
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    return select(
+        use_asymptotic,
+        _bessel_ie_asymptotic[0.0](asymptotic_x),
+        (-series_x).exp() * _i0_power_series(series_x),
+    )
+
+
+def bessel_i1e[T: Numeric](x: T) -> T:
+    """Exponentially scaled order-1 modified Bessel function of the first kind,
+    `exp(-|x|) * I1(x)`.
+
+    Cancels the `exp(|x|)` growth factor directly in the asymptotic branch
+    (`|x| >= 15`) so it stays finite and accurate for arbitrarily large `|x|`.
+
+    Parameters:
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
+
+    Args:
+        x: The point at which to evaluate `exp(-|x|) * I1(x)`.
+
+    Returns:
+        `exp(-|x|) * I1(x)`.
+    """
+    var abs_x = x.abs()
+    var sign_x = T.one().copysign(x)
+    var threshold = T.constant(_JYI_ASYM_THRESHOLD)
+    # 1 where |x| >= 15 (use scaled asymptotic), 0 where |x| < 15 (use series).
+    var use_asymptotic = mask_ge(abs_x, threshold)
+    var series_x = select(use_asymptotic, T.one(), abs_x)
+    var asymptotic_x = select(use_asymptotic, abs_x, threshold)
+    var magnitude = select(
+        use_asymptotic,
+        _bessel_ie_asymptotic[4.0](asymptotic_x),
+        (-series_x).exp() * _i1_power_series(series_x),
+    )
+    return sign_x * magnitude
+
+
+def bessel_k0e[T: Numeric](x: T) -> T:
+    """Exponentially scaled order-0 modified Bessel function of the second kind,
+    `exp(x) * K0(x)`.
+
+    Cancels the `exp(-x)` decay factor directly in the asymptotic branch
+    (`x >= 8`) so it stays finite and accurate for arbitrarily large `x`.
+
+    Parameters:
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
+
+    Args:
+        x: The point at which to evaluate `exp(x) * K0(x)`. Must be positive.
+
+    Returns:
+        `exp(x) * K0(x)`. Diverges as `x -> 0`.
+    """
+    var one = T.one()
+    var threshold = T.constant(_K_ASYM_THRESHOLD)
+    # 1 where x >= 8 (use scaled asymptotic), 0 where x < 8 (use series).
+    var use_asymptotic = mask_ge(x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
+    return select(
+        use_asymptotic,
+        _bessel_ke_asymptotic[0.0](asymptotic_x),
+        series_x.exp() * _k0_power_series(series_x),
+    )
+
+
+def bessel_k1e[T: Numeric](x: T) -> T:
+    """Exponentially scaled order-1 modified Bessel function of the second kind,
+    `exp(x) * K1(x)`.
+
+    Cancels the `exp(-x)` decay factor directly in the asymptotic branch
+    (`x >= 8`) so it stays finite and accurate for arbitrarily large `x`.
+
+    Parameters:
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
+
+    Args:
+        x: The point at which to evaluate `exp(x) * K1(x)`. Must be positive.
+
+    Returns:
+        `exp(x) * K1(x)`. Diverges as `x -> 0`.
+    """
+    var one = T.one()
+    var threshold = T.constant(_K_ASYM_THRESHOLD)
+    # 1 where x >= 8 (use scaled asymptotic), 0 where x < 8 (use series).
+    var use_asymptotic = mask_ge(x, threshold)
+    var series_x = select(use_asymptotic, one, x)
+    var asymptotic_x = select(use_asymptotic, x, threshold)
+    return select(
+        use_asymptotic,
+        _bessel_ke_asymptotic[4.0](asymptotic_x),
+        series_x.exp() * _k1_power_series(series_x),
     )

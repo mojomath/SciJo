@@ -6,7 +6,7 @@
 =========================================
 `digamma(x) = d/dx[ln(Gamma(x))]`, via the recurrence
 `psi(x) = psi(x+1) - 1/x` to shift into the asymptotic-series region
-(`x >= 6`), with the reflection formula
+(`x >= 10`), with the reflection formula
 `psi(1-x) - psi(x) = pi*cot(pi*x)` for `x <= 0`.
 
 References
@@ -66,16 +66,16 @@ def digamma[T: Numeric](x: T) -> T:
     var shifted = select(is_positive, x, one - x)
     var shift_correction = zero
 
-    # Fixed 6-step upward recurrence: any shifted > 0 reaches >= 6 in <= 6 steps.
-    var shift_threshold = T.constant(6.0)
-    comptime for _ in range(6):
-        # 1 while shifted < 6, 0 once shifted >= 6.
+    # Fixed 10-step upward recurrence: any shifted > 0 reaches >= 10 in <= 10 steps.
+    var shift_threshold = T.constant(10.0)
+    comptime for _ in range(10):
+        # 1 while shifted < 10, 0 once shifted >= 10.
         var needs_shift = one - mask_ge(shifted, shift_threshold)
         shift_correction = shift_correction - needs_shift / shifted
         shifted = shifted + needs_shift
 
     # Asymptotic series (A&S 6.3.18) in powers of 1/shifted, Bernoulli-number
-    # coefficients B2=1/6, B4=-1/30, B6=1/42, B8=-1/30.
+    # coefficients B2=1/6, B4=-1/30, B6=1/42, B8=-1/30, B10=5/66, B12=-691/2730.
     var inv_shifted = one / shifted
     var inv_shifted_sq = inv_shifted * inv_shifted
     var positive_result = (
@@ -91,7 +91,15 @@ def digamma[T: Numeric](x: T) -> T:
                 - inv_shifted_sq
                 * (
                     T.constant(1.0 / 252.0)
-                    - inv_shifted_sq * T.constant(1.0 / 240.0)
+                    - inv_shifted_sq
+                    * (
+                        T.constant(1.0 / 240.0)
+                        - inv_shifted_sq
+                        * (
+                            T.constant(1.0 / 132.0)
+                            - inv_shifted_sq * T.constant(691.0 / 32760.0)
+                        )
+                    )
                 )
             )
         )

@@ -21,27 +21,55 @@ from scijo.special import (
     airy_bi,
     beta,
     beta_inc,
+    betaincc,
+    betaincinv,
     bessel_i0,
+    bessel_i0e,
     bessel_i1,
+    bessel_i1e,
     bessel_in,
     bessel_j0,
     bessel_j1,
     bessel_jn,
     bessel_k0,
+    bessel_k0e,
     bessel_k1,
+    bessel_k1e,
     bessel_kn,
     bessel_y0,
     bessel_y1,
     bessel_yn,
+    comb,
     digamma,
+    entr,
     erf,
     erfc,
+    erfcinv,
+    erfinv,
+    expit,
+    factorial,
     gamma,
     gamma_inc,
     gamma_incc,
+    gammainccinv,
+    gammaincinv,
+    gammasgn,
+    kl_div,
     legendre,
     lngamma,
+    log_expit,
+    log_ndtr,
+    logit,
+    ndtr,
+    ndtri,
+    perm,
+    poch,
     polygamma,
+    rel_entr,
+    spherical_jn,
+    spherical_yn,
+    xlog1py,
+    xlogy,
 )
 from scijo.types import Dual, Numeric
 
@@ -116,6 +144,61 @@ def _special_airy_legendre[T: Numeric](x: T) -> T:
     var x_bi = x * T.constant(0.5)  # keeps Bi finite in f32
     var x_leg = x * T.constant(0.05)  # in [-0.7, 0.5]
     return airy_ai(x) + airy_bi(x_bi) + legendre(4, x_leg)
+
+
+# ===----------------------------------------------------------------------=== #
+# Group 4: Error/Normal inverses, incomplete gamma/beta inverses, combinatorics,
+#          information theory / ML primitives, scaled & spherical Bessel
+# ===----------------------------------------------------------------------=== #
+
+
+def _special_pr_a_prob_info[T: Numeric](x: T) -> T:
+    """Exercises erfinv, erfcinv, ndtr, log_ndtr, ndtri, gammaincinv,
+    gammainccinv, betaincc, betaincinv, and info/ML primitives on p in (0.05, 0.95).
+    """
+    var two = T.constant(2.0)
+    var three = T.constant(3.0)
+    var y = two * x - T.one()  # in (-0.9, 0.9)
+    var z = T.constant(10.0) * y  # in (-9.0, 9.0)
+    return (
+        erfinv(y)
+        + erfcinv(x)
+        + ndtr(z)
+        + log_ndtr(z - T.constant(5.0))
+        + ndtri(x)
+        + gammaincinv(two, x)
+        + gammainccinv(two, x)
+        + betaincc(two, three, x)
+        + betaincinv(two, three, x)
+        + xlogy(x, x + T.one())
+        + xlog1py(x, x)
+        + entr(x)
+        + rel_entr(x, T.constant(0.5))
+        + kl_div(x, T.constant(0.5))
+        + expit(z)
+        + logit(x)
+        + log_expit(z)
+    )
+
+
+def _special_pr_a_comb_bessel[T: Numeric](x: T) -> T:
+    """Exercises gammasgn, factorial, comb, perm, poch, scaled Bessel
+    (I0e, I1e, K0e, K1e), and spherical Bessel (j_n, y_n) on x in (0.5, 19.1).
+    """
+    var x_small = x * T.constant(0.2)  # in (0.1, 3.82)
+    return (
+        gammasgn(x_small - T.constant(2.25))
+        + factorial(x_small)
+        + comb(x_small + T.constant(2.0), T.constant(1.5))
+        + perm(x_small + T.constant(2.0), T.constant(1.5))
+        + poch(x_small, T.constant(2.0))
+        + bessel_i0e(x)
+        + bessel_i1e(x)
+        + bessel_k0e(x)
+        + bessel_k1e(x)
+        + spherical_jn(3, x)
+        + spherical_yn(3, x)
+    )
 
 
 # ===----------------------------------------------------------------------=== #
@@ -299,9 +382,33 @@ def test_gpu_special_airy_legendre() raises:
     _run_and_verify[_special_airy_legendre](ctx, xs, 2e-3, 2e-3, "airy_leg")
 
 
+def test_gpu_special_pr_a() raises:
+    comptime if not has_accelerator():
+        print("Skipping GPU special PR A test: no accelerator available.")
+        return
+
+    var ctx = DeviceContext()
+
+    var ps = List[Float32](capacity=N)
+    for i in range(N):
+        # Spans 0.05 to 0.918 inside (0, 1)
+        ps.append(Float32(0.05) + Float32(i) * Float32(0.028))
+    _run_and_verify[_special_pr_a_prob_info](
+        ctx, ps, 2e-3, 1e-3, "pr_a_prob_info"
+    )
+
+    var xs = List[Float32](capacity=N)
+    for i in range(N):
+        xs.append(Float32(0.5) + Float32(i) * Float32(0.6))
+    _run_and_verify[_special_pr_a_comb_bessel](
+        ctx, xs, 2e-3, 1e-3, "pr_a_comb_bessel"
+    )
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_gpu_special_gamma_erf_psi_inc]()
     suite.test[test_gpu_special_bessel]()
     suite.test[test_gpu_special_airy_legendre]()
+    suite.test[test_gpu_special_pr_a]()
     suite^.run()

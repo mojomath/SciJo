@@ -212,3 +212,52 @@ def lngamma[T: Numeric](x: T) -> T:
     # Additive +Inf injection at non-positive integers (0/1=0 off poles, 1/0=+Inf on poles).
     result = result + is_pole / (one - is_pole)
     return result
+
+
+def gammasgn[T: Numeric](x: T) -> T:
+    """The sign of the gamma function, `sgn(Gamma(x))`.
+
+    Returns `+1` for `x > 0` (and `+0.0`), `-1` for `-0.0`, `(-1)^floor(x)`
+    for non-integer `x < 0` (matching the sign of `Gamma(x)` across poles),
+    and `NaN` at negative integers (`-1, -2, ...`), matching
+    `scipy.special.gammasgn`.
+
+    Parameters:
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
+
+    Args:
+        x: The point at which to evaluate `sgn(Gamma(x))`.
+
+    Returns:
+        `+1`, `-1`, or `NaN` at negative integers.
+
+    Examples:
+        ```mojo
+        from scijo.special import gammasgn
+
+        var s = gammasgn(Float64(-0.5))  # -1.0
+        ```
+    """
+    var zero = T.constant(0.0)
+    var one = T.one()
+    var two = T.constant(2.0)
+
+    var is_zero = mask_ge(zero, x.abs())  # 1 at +0.0 or -0.0
+    var is_strictly_neg = mask_ge(zero, x) * (one - is_zero)  # 1 for x < 0
+    var floor_x = x.floor()
+    var is_integer = mask_ge(zero, (x - floor_x).abs())
+    var is_neg_int = is_strictly_neg * is_integer
+
+    # For non-integer x < 0, Gamma(x) has sign (-1)^floor(x):
+    # (-1, 0) -> floor=-1 -> -1; (-2, -1) -> floor=-2 -> +1; etc.
+    var half_floor = floor_x * T.constant(0.5)
+    var is_even_floor = mask_ge(zero, (half_floor - half_floor.floor()).abs())
+    var neg_sign = two * is_even_floor - one
+
+    # For x >= 0 (including +-0.0), copysign(1, x) yields +1 for x >= +0.0 and -1 for -0.0.
+    var nonneg_sign = one.copysign(x)
+    var result = select(is_strictly_neg, neg_sign, nonneg_sign)
+    # Additive NaN injection at negative integers and NaN propagation
+    # (copysign alone strips NaN payload; 0 * exp(-|x|) is 0 for finite/+-Inf
+    # and NaN for NaN, with zero Dual derivative).
+    return result + zero / (one - is_neg_int) + zero * (-x.abs()).exp()

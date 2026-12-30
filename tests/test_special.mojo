@@ -6,6 +6,11 @@ from std.testing import assert_almost_equal, assert_true, TestSuite
 from std.utils.numerics import inf, nan, neg_inf
 
 # ===----------------------------------------------------------------------=== #
+# Third-party
+# ===----------------------------------------------------------------------=== #
+import numojo as nm
+
+# ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo import f32, f64
@@ -14,30 +19,59 @@ from scijo.special import (
     airy_bi,
     beta,
     beta_inc,
+    betaincc,
+    betaincinv,
     bessel_i0,
+    bessel_i0e,
     bessel_i1,
+    bessel_i1e,
     bessel_in,
     bessel_j0,
     bessel_j1,
     bessel_jn,
     bessel_k0,
+    bessel_k0e,
     bessel_k1,
+    bessel_k1e,
     bessel_kn,
     bessel_y0,
     bessel_y1,
     bessel_yn,
+    comb,
     digamma,
+    entr,
     erf,
     erfc,
+    erfcinv,
+    erfinv,
+    expit,
+    factorial,
     gamma,
     gamma_inc,
     gamma_incc,
+    gammainccinv,
+    gammaincinv,
+    gammasgn,
+    kl_div,
     legendre,
     lnbeta,
     lngamma,
+    log_expit,
+    log_ndtr,
+    logit,
+    logsumexp,
+    ndtr,
+    ndtri,
+    perm,
+    poch,
     polygamma,
+    rel_entr,
+    spherical_jn,
+    spherical_yn,
+    xlog1py,
+    xlogy,
 )
-from scijo.types import Dual, Numeric, variable
+from scijo.types import Dual, Numeric, deriv, variable
 
 
 # ===----------------------------------------------------------------------=== #
@@ -1175,6 +1209,333 @@ def test_nan_propagation() raises:
     assert_true(isnan(airy_ai(qnan)))
     assert_true(isnan(airy_bi(qnan)))
     assert_true(isnan(legendre(3, qnan)))
+    assert_true(isnan(erfinv(qnan)))
+    assert_true(isnan(erfcinv(qnan)))
+    assert_true(isnan(ndtr(qnan)))
+    assert_true(isnan(log_ndtr(qnan)))
+    assert_true(isnan(ndtri(qnan)))
+    assert_true(isnan(gammaincinv(Float64(2.0), qnan)))
+    assert_true(isnan(gammainccinv(Float64(2.0), qnan)))
+    assert_true(isnan(betaincc(Float64(2.0), Float64(3.0), qnan)))
+    assert_true(isnan(betaincinv(Float64(2.0), Float64(3.0), qnan)))
+    assert_true(isnan(gammasgn(qnan)))
+    assert_true(isnan(factorial(qnan)))
+    assert_true(isnan(comb(Float64(5.0), qnan)))
+    assert_true(isnan(perm(Float64(5.0), qnan)))
+    assert_true(isnan(poch(qnan, Float64(2.0))))
+    assert_true(isnan(xlogy(Float64(0.0), qnan)))
+    assert_true(isnan(xlog1py(Float64(0.0), qnan)))
+    assert_true(isnan(entr(qnan)))
+    assert_true(isnan(rel_entr(qnan, Float64(1.0))))
+    assert_true(isnan(kl_div(Float64(1.0), qnan)))
+    assert_true(isnan(expit(qnan)))
+    assert_true(isnan(logit(qnan)))
+    assert_true(isnan(log_expit(qnan)))
+    assert_true(isnan(bessel_i0e(qnan)))
+    assert_true(isnan(bessel_i1e(qnan)))
+    assert_true(isnan(bessel_k0e(qnan)))
+    assert_true(isnan(bessel_k1e(qnan)))
+    assert_true(isnan(spherical_jn(2, qnan)))
+    assert_true(isnan(spherical_yn(2, qnan)))
+
+
+def test_erfinv_erfcinv_and_ndtr_suite() raises:
+    # erfinv round-trip and boundaries
+    assert_almost_equal(erfinv(Float64(0.0)), 0.0, atol=1e-15)
+    assert_almost_equal(erfinv(Float64(0.5)), 0.4769362762044699, rtol=1e-13)
+    assert_almost_equal(erfinv(Float64(-0.5)), -0.4769362762044699, rtol=1e-13)
+    assert_true(erfinv(Float64(1.0)) == inf[f64]())
+    assert_true(erfinv(Float64(-1.0)) == neg_inf[f64]())
+    assert_true(isnan(erfinv(Float64(1.5))))
+    assert_true(isnan(erfinv(Float64(-1.5))))
+
+    # erfcinv deep tail down to 1e-300 and boundaries
+    assert_almost_equal(erfcinv(Float64(1.0)), 0.0, atol=1e-15)
+    assert_almost_equal(erfcinv(Float64(0.5)), 0.4769362762044699, rtol=1e-13)
+    assert_almost_equal(erfcinv(Float64(1.5)), -0.4769362762044699, rtol=1e-13)
+    var x_tail = erfcinv(Float64(1e-300))
+    assert_almost_equal(x_tail, 26.209469960516124, rtol=1e-13)
+    assert_true(erfcinv(Float64(0.0)) == inf[f64]())
+    assert_true(erfcinv(Float64(2.0)) == neg_inf[f64]())
+    assert_true(isnan(erfcinv(Float64(-0.1))))
+    assert_true(isnan(erfcinv(Float64(2.1))))
+
+    # ndtr, log_ndtr, ndtri
+    assert_almost_equal(ndtr(Float64(0.0)), 0.5, rtol=1e-14)
+    assert_almost_equal(ndtr(Float64(1.959963984540054)), 0.975, rtol=1e-13)
+    assert_almost_equal(ndtri(Float64(0.5)), 0.0, atol=1e-15)
+    assert_almost_equal(ndtri(Float64(0.975)), 1.959963984540054, rtol=1e-13)
+    assert_almost_equal(ndtri(Float64(0.025)), -1.959963984540054, rtol=1e-13)
+    assert_true(ndtri(Float64(0.0)) == neg_inf[f64]())
+    assert_true(ndtri(Float64(1.0)) == inf[f64]())
+    assert_true(isnan(ndtri(Float64(-0.1))))
+    assert_true(isnan(ndtri(Float64(1.1))))
+
+    # log_ndtr across all 3 regimes including deep left tail
+    assert_almost_equal(log_ndtr(Float64(0.0)), -log(2.0), rtol=1e-14)
+    assert_almost_equal(
+        log_ndtr(Float64(-100.0)), -5005.524208694205, rtol=1e-13
+    )
+    assert_almost_equal(
+        log_ndtr(Float64(8.0)), -6.220960574271785e-16, rtol=1e-11
+    )
+
+    # Dual derivatives: d/dy erfinv(y) = sqrt(pi)/2 * exp(erfinv(y)^2),
+    # including y == 0 (where sqrt(radicand) must not produce 0/0 NaN),
+    # d/dx ndtr(x) = phi(x), d/dp ndtri(p) = 1 / phi(ndtri(p))
+    assert_almost_equal(deriv[erfinv](Float64(0.0)), 0.5 * sqrt(pi), rtol=1e-13)
+    assert_almost_equal(
+        deriv[erfcinv](Float64(1.0)), -0.5 * sqrt(pi), rtol=1e-13
+    )
+    assert_almost_equal(deriv[ndtri](Float64(0.5)), sqrt(2.0 * pi), rtol=1e-13)
+    var y0 = Float64(0.6)
+    var x0 = erfinv(y0)
+    assert_almost_equal(
+        deriv[erfinv](y0), 0.5 * sqrt(pi) * exp(x0 * x0), rtol=1e-13
+    )
+    var z0 = Float64(1.2)
+    var phi_z0 = exp(-0.5 * z0 * z0) / sqrt(2.0 * pi)
+    assert_almost_equal(deriv[ndtr](z0), phi_z0, rtol=1e-13)
+    assert_almost_equal(
+        deriv[log_ndtr](Float64(-15.0)),
+        exp(-0.5 * 225.0 - log_ndtr(Float64(-15.0))) / sqrt(2.0 * pi),
+        rtol=1e-12,
+    )
+    var p0 = Float64(0.85)
+    var q0 = ndtri(p0)
+    assert_almost_equal(
+        deriv[ndtri](p0), sqrt(2.0 * pi) * exp(0.5 * q0 * q0), rtol=1e-13
+    )
+
+    # SIMD multi-lane mixed regimes
+    var vy = SIMD[f64, 4](-0.9, -0.2, 0.3, 0.99)
+    _assert_simd_matches_scalar(
+        erfinv(vy),
+        SIMD[f64, 4](
+            erfinv(vy[0]), erfinv(vy[1]), erfinv(vy[2]), erfinv(vy[3])
+        ),
+        atol=1e-14,
+        rtol=1e-13,
+        msg="erfinv f64x4",
+    )
+    var vx = SIMD[f64, 4](-50.0, -5.0, 0.5, 5.0)
+    _assert_simd_matches_scalar(
+        log_ndtr(vx),
+        SIMD[f64, 4](
+            log_ndtr(vx[0]),
+            log_ndtr(vx[1]),
+            log_ndtr(vx[2]),
+            log_ndtr(vx[3]),
+        ),
+        atol=1e-14,
+        rtol=1e-13,
+        msg="log_ndtr f64x4",
+    )
+
+
+def test_gamma_beta_inverses_and_complement() raises:
+    # gammaincinv / gammainccinv round-trip and boundaries
+    var x1 = gammaincinv(Float64(2.5), Float64(0.3))
+    assert_almost_equal(gamma_inc(Float64(2.5), x1), 0.3, rtol=1e-12)
+    var x2 = gammainccinv(Float64(2.5), Float64(1e-8))
+    assert_almost_equal(gamma_incc(Float64(2.5), x2), 1e-8, rtol=1e-11)
+    assert_almost_equal(
+        gammaincinv(Float64(2.0), Float64(0.0)), 0.0, atol=1e-15
+    )
+    assert_true(gammaincinv(Float64(2.0), Float64(1.0)) == inf[f64]())
+    assert_true(isnan(gammaincinv(Float64(2.0), Float64(-0.1))))
+    assert_true(gammainccinv(Float64(2.0), Float64(0.0)) == inf[f64]())
+    assert_almost_equal(
+        gammainccinv(Float64(2.0), Float64(1.0)), 0.0, atol=1e-15
+    )
+
+    # betaincc & betaincinv round-trip and boundaries
+    assert_almost_equal(
+        beta_inc(Float64(2.0), Float64(3.0), Float64(0.4))
+        + betaincc(Float64(2.0), Float64(3.0), Float64(0.4)),
+        1.0,
+        rtol=1e-14,
+    )
+    var xb = betaincinv(Float64(2.0), Float64(5.0), Float64(0.7))
+    assert_almost_equal(
+        beta_inc(Float64(2.0), Float64(5.0), xb), 0.7, rtol=1e-12
+    )
+    assert_almost_equal(
+        betaincinv(Float64(2.0), Float64(3.0), Float64(0.0)), 0.0, atol=1e-15
+    )
+    assert_almost_equal(
+        betaincinv(Float64(2.0), Float64(3.0), Float64(1.0)), 1.0, atol=1e-15
+    )
+    assert_true(isnan(betaincinv(Float64(2.0), Float64(3.0), Float64(1.2))))
+
+    # Dual derivatives via inverse function theorem: dx/dy = 1 / P'(a, x)
+    var dg = gammaincinv(Dual[Float64].constant(2.5), variable(Float64(0.4)))
+    var expected_dg_deriv = 1.0 / exp(
+        1.5 * log(dg.value) - dg.value - lngamma(Float64(2.5))
+    )
+    assert_almost_equal(dg.deriv, expected_dg_deriv, rtol=1e-11)
+
+    var db = betaincinv(
+        Dual[Float64].constant(2.0),
+        Dual[Float64].constant(3.0),
+        variable(Float64(0.4)),
+    )
+    var expected_db_deriv = 1.0 / exp(
+        log(db.value)
+        + 2.0 * log(1.0 - db.value)
+        - lnbeta(Float64(2.0), Float64(3.0))
+    )
+    assert_almost_equal(db.deriv, expected_db_deriv, rtol=1e-11)
+
+
+def test_combinatorics_and_gammasgn() raises:
+    assert_almost_equal(gammasgn(Float64(2.5)), 1.0, atol=1e-15)
+    assert_almost_equal(gammasgn(Float64(0.0)), 1.0, atol=1e-15)
+    assert_almost_equal(gammasgn(Float64(-0.0)), -1.0, atol=1e-15)
+    assert_almost_equal(gammasgn(Float64(-0.5)), -1.0, atol=1e-15)
+    assert_almost_equal(gammasgn(Float64(-1.5)), 1.0, atol=1e-15)
+    assert_almost_equal(gammasgn(Float64(-2.5)), -1.0, atol=1e-15)
+    assert_true(isnan(gammasgn(Float64(-1.0))))
+    assert_true(isnan(gammasgn(Float64(-3.0))))
+
+    assert_almost_equal(factorial(Float64(5.0)), 120.0, rtol=1e-13)
+    assert_almost_equal(comb(Float64(5.0), Float64(2.0)), 10.0, rtol=1e-13)
+    assert_almost_equal(comb(Float64(5.0), Float64(-1.0)), 0.0, atol=1e-15)
+    assert_almost_equal(comb(Float64(5.0), Float64(6.0)), 0.0, atol=1e-15)
+    assert_true(isnan(comb(Float64(-1.0), Float64(0.0))))
+
+    assert_almost_equal(perm(Float64(5.0), Float64(2.0)), 20.0, rtol=1e-13)
+    assert_almost_equal(perm(Float64(5.0), Float64(-1.0)), 0.0, atol=1e-15)
+    assert_almost_equal(perm(Float64(5.0), Float64(6.0)), 0.0, atol=1e-15)
+    assert_true(isnan(perm(Float64(-1.0), Float64(0.0))))
+
+    assert_almost_equal(poch(Float64(2.0), Float64(3.0)), 24.0, rtol=1e-13)
+    assert_almost_equal(poch(Float64(-2.0), Float64(0.0)), 1.0, atol=1e-15)
+    assert_almost_equal(poch(Float64(-2.0), Float64(1.0)), -2.0, rtol=1e-13)
+    assert_almost_equal(poch(Float64(-2.0), Float64(2.0)), 2.0, rtol=1e-13)
+    assert_almost_equal(poch(Float64(-2.0), Float64(3.0)), 0.0, atol=1e-15)
+    assert_almost_equal(poch(Float64(-2.5), Float64(2.0)), 3.75, rtol=1e-13)
+    assert_true(poch(Float64(-2.5), Float64(1.5)) == inf[f64]())
+
+
+def test_info_and_ml_primitives() raises:
+    assert_almost_equal(xlogy(Float64(0.0), Float64(0.0)), 0.0, atol=1e-15)
+    assert_almost_equal(
+        xlogy(Float64(2.0), Float64(3.0)), 2.0 * log(3.0), rtol=1e-14
+    )
+    assert_almost_equal(xlog1py(Float64(0.0), Float64(-1.0)), 0.0, atol=1e-15)
+    assert_almost_equal(
+        xlog1py(Float64(2.0), Float64(1e-12)), 2e-12, rtol=1e-12
+    )
+
+    assert_almost_equal(entr(Float64(0.0)), 0.0, atol=1e-15)
+    assert_almost_equal(entr(Float64(0.5)), 0.5 * log(2.0), rtol=1e-14)
+    assert_true(entr(Float64(-1.0)) == neg_inf[f64]())
+
+    assert_almost_equal(rel_entr(Float64(0.0), Float64(0.0)), 0.0, atol=1e-15)
+    assert_almost_equal(rel_entr(Float64(0.0), Float64(2.0)), 0.0, atol=1e-15)
+    assert_true(rel_entr(Float64(0.0), Float64(-1.0)) == inf[f64]())
+    assert_true(rel_entr(Float64(1.0), Float64(0.0)) == inf[f64]())
+    assert_almost_equal(
+        rel_entr(Float64(2.0), Float64(3.0)), 2.0 * log(2.0 / 3.0), rtol=1e-14
+    )
+
+    assert_almost_equal(kl_div(Float64(0.0), Float64(1.5)), 1.5, atol=1e-15)
+    assert_true(kl_div(Float64(1.0), Float64(0.0)) == inf[f64]())
+
+    # expit / logit / log_expit overflow safety and derivatives
+    assert_almost_equal(expit(Float64(0.0)), 0.5, rtol=1e-15)
+    assert_almost_equal(expit(Float64(1000.0)), 1.0, rtol=1e-15)
+    assert_almost_equal(expit(Float64(-1000.0)), 0.0, atol=1e-15)
+    assert_almost_equal(logit(Float64(0.5)), 0.0, atol=1e-15)
+    assert_true(logit(Float64(0.0)) == neg_inf[f64]())
+    assert_true(logit(Float64(1.0)) == inf[f64]())
+    assert_true(isnan(logit(Float64(-0.1))))
+    assert_true(isnan(logit(Float64(1.1))))
+    assert_almost_equal(log_expit(Float64(-1000.0)), -1000.0, rtol=1e-15)
+    assert_almost_equal(log_expit(Float64(1000.0)), 0.0, atol=1e-15)
+
+    var s = expit(Float64(1.5))
+    assert_almost_equal(deriv[expit](Float64(1.5)), s * (1.0 - s), rtol=1e-14)
+    assert_almost_equal(
+        deriv[log_expit](Float64(-2.0)), expit(Float64(2.0)), rtol=1e-14
+    )
+    assert_almost_equal(
+        deriv[logit](Float64(0.25)), 1.0 / (0.25 * 0.75), rtol=1e-14
+    )
+
+    # logsumexp
+    var a = nm.array[DType.float64]("[1000.0, 1001.0, 1002.0]")
+    assert_almost_equal(
+        logsumexp(a), 1002.0 + log(exp(-2.0) + exp(-1.0) + 1.0), rtol=1e-14
+    )
+    var empty = nm.zeros[DType.float64](nm.Shape(0))
+    assert_true(logsumexp(empty) == neg_inf[f64]())
+
+
+def test_scaled_and_spherical_bessel() raises:
+    # Exponentially scaled Bessel stays finite at x = 1000
+    var i0e_big = bessel_i0e(Float64(1000.0))
+    var i1e_big = bessel_i1e(Float64(1000.0))
+    var k0e_big = bessel_k0e(Float64(1000.0))
+    var k1e_big = bessel_k1e(Float64(1000.0))
+    assert_almost_equal(i0e_big, 1.0 / sqrt(2000.0 * pi), rtol=1e-3)
+    assert_almost_equal(i1e_big, 1.0 / sqrt(2000.0 * pi), rtol=1e-3)
+    assert_almost_equal(k0e_big, sqrt(pi / 2000.0), rtol=1e-3)
+    assert_almost_equal(k1e_big, sqrt(pi / 2000.0), rtol=1e-3)
+    # Odd symmetry of i1e, even symmetry of i0e
+    assert_almost_equal(
+        bessel_i0e(Float64(-5.0)), bessel_i0e(Float64(5.0)), rtol=1e-14
+    )
+    assert_almost_equal(
+        bessel_i1e(Float64(-5.0)), -bessel_i1e(Float64(5.0)), rtol=1e-14
+    )
+
+    # Spherical Bessel j_n, y_n values, zeros of j_0 (x = pi), and Dual derivatives
+    assert_almost_equal(spherical_jn(0, Float64(0.0)), 1.0, atol=1e-15)
+    assert_almost_equal(spherical_jn(1, Float64(0.0)), 0.0, atol=1e-15)
+    assert_almost_equal(spherical_jn(3, Float64(0.0)), 0.0, atol=1e-15)
+    # At x = pi, j_0(pi) == 0; Miller's normalization must still succeed for n = 5
+    assert_almost_equal(
+        spherical_jn(5, Float64(pi)), 0.01993541338329357, rtol=1e-12
+    )
+    assert_true(isnan(spherical_jn(-1, Float64(1.0))))
+    assert_true(isnan(spherical_yn(-1, Float64(1.0))))
+
+    # Derivative identity: d/dx j_0(x) = -j_1(x), d/dx y_0(x) = -y_1(x)
+    var x_s = Float64(2.5)
+    assert_almost_equal(
+        spherical_jn(0, variable(x_s)).deriv,
+        -spherical_jn(1, x_s),
+        rtol=1e-13,
+    )
+    assert_almost_equal(
+        spherical_yn(0, variable(x_s)).deriv,
+        -spherical_yn(1, x_s),
+        rtol=1e-13,
+    )
+    # Derivative at x = 0 via Taylor branch: j_0'(0) = 0, j_1'(0) = 1/3
+    assert_almost_equal(
+        spherical_jn(0, variable(Float64(0.0))).deriv, 0.0, atol=1e-15
+    )
+    assert_almost_equal(
+        spherical_jn(1, variable(Float64(0.0))).deriv, 1.0 / 3.0, rtol=1e-14
+    )
+
+    # SIMD multi-lane spherical_jn crossing Taylor/direct and Miller/forward
+    var vs = SIMD[f64, 4](0.0, 0.01, 2.0, 8.0)
+    _assert_simd_matches_scalar(
+        spherical_jn(3, vs),
+        SIMD[f64, 4](
+            spherical_jn(3, vs[0]),
+            spherical_jn(3, vs[1]),
+            spherical_jn(3, vs[2]),
+            spherical_jn(3, vs[3]),
+        ),
+        atol=1e-13,
+        rtol=1e-12,
+        msg="spherical_jn(3) f64x4",
+    )
 
 
 def main() raises:
