@@ -8,18 +8,18 @@
 (the standard well-conditioned form, convergent for
 `x < (a+1)/(a+b+2)`; swapped to its complement `1 - I_{1-x}(b, a)` above
 that threshold, where the same continued fraction converges quickly
-instead). The convergence tolerance and denominator floor use the
-primal precision. Domain: `a > 0`, `b > 0`, `0 <= x <= 1`.
+instead). Domain: `a > 0`, `b > 0`, `0 <= x <= 1`.
 """
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.special._continued_fraction import _convergence_parameters
+from scijo.special._continued_fraction import _clamp_small_denominator
 from scijo.special.gamma import lngamma
 from scijo.types import (
-    NumericComparable,
-    Primal,
+    Numeric,
+    blend,
+    ge_indicator,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -28,53 +28,48 @@ from scijo.types import (
 comptime _BETA_INC_MAXIT: Int = 200
 
 
-def _beta_inc_cf[T: NumericComparable](a: T, b: T, x: T) -> T:
+def _beta_inc_continued_fraction[T: Numeric](a: T, b: T, x: T) -> T:
     """Lentz's continued fraction for `I_x(a, b) / (x^a*(1-x)^b/(a*B(a,b)))`,
-    valid for `x < (a+1)/(a+b+2)`."""
-    var eps: Float64
-    var fpmin: Float64
-    eps, fpmin = _convergence_parameters[T]()
-    var qab = a + b
-    var qap = a + 1.0
-    var qam = a - 1.0
-    var c = T.constant(1.0)
-    var d = 1.0 - qab * x / qap
-    if d.abs() < fpmin:
-        d = T.constant(fpmin)
-    d = 1.0 / d
-    var h = d
-    for m in range(1, _BETA_INC_MAXIT):
-        var fm = Float64(m)
-        var m2 = 2.0 * fm
-        var aa = fm * (b - fm) * x / ((qam + m2) * (a + m2))
-        d = 1.0 + aa * d
-        if d.abs() < fpmin:
-            d = T.constant(fpmin)
-        c = 1.0 + aa / c
-        if c.abs() < fpmin:
-            c = T.constant(fpmin)
-        d = 1.0 / d
-        h = h * (d * c)
-        aa = -(a + fm) * (qab + fm) * x / ((a + m2) * (qap + m2))
-        d = 1.0 + aa * d
-        if d.abs() < fpmin:
-            d = T.constant(fpmin)
-        c = 1.0 + aa / c
-        if c.abs() < fpmin:
-            c = T.constant(fpmin)
-        d = 1.0 / d
-        var del_ = d * c
-        h = h * del_
-        if (del_ - 1.0).abs() < eps:
-            break
-    return h
+    valid for `0 < x < (a+1)/(a+b+2)`.
+    """
+    var one = T.one()
+    var sum_ab = a + b
+    var a_plus_1 = a + one
+    var a_minus_1 = a - one
+    var lentz_c = one
+    var lentz_d = one / _clamp_small_denominator(one - sum_ab * x / a_plus_1)
+    var cf_estimate = lentz_d
+    var step = one
+    for _ in range(1, _BETA_INC_MAXIT):
+        var two_step = step + step
+        # Even Lentz step
+        var even_coeff = (
+            step * (b - step) * x / ((a_minus_1 + two_step) * (a + two_step))
+        )
+        lentz_d = _clamp_small_denominator(one + even_coeff * lentz_d)
+        lentz_c = _clamp_small_denominator(one + even_coeff / lentz_c)
+        lentz_d = one / lentz_d
+        cf_estimate = cf_estimate * (lentz_d * lentz_c)
+        # Odd Lentz step
+        var odd_coeff = (
+            -(a + step)
+            * (sum_ab + step)
+            * x
+            / ((a + two_step) * (a_plus_1 + two_step))
+        )
+        lentz_d = _clamp_small_denominator(one + odd_coeff * lentz_d)
+        lentz_c = _clamp_small_denominator(one + odd_coeff / lentz_c)
+        lentz_d = one / lentz_d
+        cf_estimate = cf_estimate * (lentz_d * lentz_c)
+        step = step + one
+    return cf_estimate
 
 
-def beta_inc[T: NumericComparable](a: T, b: T, x: T) -> T:
+def beta_inc[T: Numeric](a: T, b: T, x: T) -> T:
     """The regularized incomplete beta function, `I_x(a, b)`.
 
     Parameters:
-        T: A `NumericComparable` conformer (`Primal`, `Dual`, ...).
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
 
     Args:
         a: The first shape parameter. Must be positive.
@@ -87,44 +82,44 @@ def beta_inc[T: NumericComparable](a: T, b: T, x: T) -> T:
     Examples:
         ```mojo
         from scijo.special import beta_inc
-        from scijo.prelude import *
 
-        var y = beta_inc(Scalar[f64](2.0), Scalar[f64](3.0), Scalar[f64](0.4))
+        var y = beta_inc(Float64(2.0), Float64(3.0), Float64(0.4))
         ```
     """
-    if x <= 0.0:
-        return T.constant(0.0)
+    var zero = T.constant(0.0)
     var one = T.one()
-    if x > one or x == one:
-        return one
-    var bt = (
+
+    # Boundary masks: 1 at x <= 0, 1 at x >= 1 (mutually exclusive).
+    var is_le_zero = ge_indicator(zero, x)
+    var is_ge_one = ge_indicator(x, one)
+    var is_boundary = is_le_zero + is_ge_one
+
+    # Guard x strictly inside (0, 1) so log(x) and log(1 - x) never hit -Inf
+    # on boundary lanes; NaN inputs still propagate through blend.
+    var interior_x = blend(is_boundary, T.constant(0.5), x)
+
+    var prefactor = (
         lngamma(a + b)
         - lngamma(a)
         - lngamma(b)
-        + a * x.log()
-        + b * (1.0 - x).log()
+        + a * interior_x.log()
+        + b * (one - interior_x).log()
     ).exp()
-    if x < (a + 1.0) / (a + b + 2.0):
-        return bt * _beta_inc_cf(a, b, x) / a
-    return 1.0 - bt * _beta_inc_cf(b, a, 1.0 - x) / b
 
+    # 1 where x >= (a+1)/(a+b+2): swap to complement I_x(a,b) = 1 - I_{1-x}(b,a)
+    # so the continued fraction is evaluated only once in its convergent regime.
+    var use_symmetry = ge_indicator(
+        interior_x, (a + one) / (a + b + T.constant(2.0))
+    )
+    var eff_a = blend(use_symmetry, b, a)
+    var eff_b = blend(use_symmetry, a, b)
+    var eff_x = blend(use_symmetry, one - interior_x, interior_x)
 
-def beta_inc[
-    dtype: DType
-](a: Scalar[dtype], b: Scalar[dtype], x: Scalar[dtype]) -> Scalar[
-    dtype
-] where dtype.is_floating_point():
-    """The regularized incomplete beta function, on plain `Scalar`s.
-
-    Parameters:
-        dtype: The floating-point data type.
-
-    Args:
-        a: The first shape parameter. Must be positive.
-        b: The second shape parameter. Must be positive.
-        x: The point at which to evaluate `I_x`. Must be in `[0, 1]`.
-
-    Returns:
-        `I_x(a, b)`, in `[0, 1]`.
-    """
-    return beta_inc(Primal[dtype](a), Primal[dtype](b), Primal[dtype](x)).v[0]
+    var cf_value = (
+        prefactor * _beta_inc_continued_fraction(eff_a, eff_b, eff_x) / eff_a
+    )
+    # Invert back to I_x(a, b) on lanes that used the symmetry relation.
+    var interior_result = blend(use_symmetry, one - cf_value, cf_value)
+    # Apply exact boundary values 0.0 (for x <= 0) and 1.0 (for x >= 1).
+    var result = blend(is_le_zero, zero, interior_result)
+    return blend(is_ge_one, one, result)

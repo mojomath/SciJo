@@ -37,7 +37,7 @@ from scijo.special import (
     lngamma,
     polygamma,
 )
-from scijo.types import Dual, NumericComparable, Primal, variable
+from scijo.types import Dual, Numeric, Primal, variable
 
 
 # ===----------------------------------------------------------------------=== #
@@ -341,43 +341,43 @@ def test_bessel_n_recurrence_identity() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def erf_fn[T: NumericComparable](x: T) -> T:
+def erf_fn[T: Numeric](x: T) -> T:
     return erf(x)
 
 
-def gamma_fn[T: NumericComparable](x: T) -> T:
+def gamma_fn[T: Numeric](x: T) -> T:
     return gamma(x)
 
 
-def digamma_fn[T: NumericComparable](x: T) -> T:
+def digamma_fn[T: Numeric](x: T) -> T:
     return digamma(x)
 
 
-def bessel_j0_fn[T: NumericComparable](x: T) -> T:
+def bessel_j0_fn[T: Numeric](x: T) -> T:
     return bessel_j0(x)
 
 
-def bessel_j1_fn[T: NumericComparable](x: T) -> T:
+def bessel_j1_fn[T: Numeric](x: T) -> T:
     return bessel_j1(x)
 
 
-def bessel_y0_fn[T: NumericComparable](x: T) -> T:
+def bessel_y0_fn[T: Numeric](x: T) -> T:
     return bessel_y0(x)
 
 
-def bessel_i1_fn[T: NumericComparable](x: T) -> T:
+def bessel_i1_fn[T: Numeric](x: T) -> T:
     return bessel_i1(x)
 
 
-def bessel_k1_fn[T: NumericComparable](x: T) -> T:
+def bessel_k1_fn[T: Numeric](x: T) -> T:
     return bessel_k1(x)
 
 
-def gamma_inc_fn[T: NumericComparable](a: T, x: T) -> T:
+def gamma_inc_fn[T: Numeric](a: T, x: T) -> T:
     return gamma_inc(a, x)
 
 
-def beta_inc_fn[T: NumericComparable](a: T, b: T, x: T) -> T:
+def beta_inc_fn[T: Numeric](a: T, b: T, x: T) -> T:
     return beta_inc(a, b, x)
 
 
@@ -460,7 +460,7 @@ def test_polygamma_matches_oracle_and_digamma() raises:
     )
 
 
-def polygamma1_fn[T: NumericComparable](x: T) -> T:
+def polygamma1_fn[T: Numeric](x: T) -> T:
     return polygamma(1, x)
 
 
@@ -604,7 +604,7 @@ def test_dual_beta_inc_derivative() raises:
     )
 
 
-def bessel_j3_fn[T: NumericComparable](x: T) -> T:
+def bessel_j3_fn[T: Numeric](x: T) -> T:
     return bessel_jn(3, x)
 
 
@@ -632,7 +632,7 @@ def test_legendre_matches_oracle_and_order01() raises:
     assert_almost_equal(legendre(1, Scalar[f64](0.5)), 0.5, msg="P1(x) == x")
 
 
-def legendre3_fn[T: NumericComparable](x: T) -> T:
+def legendre3_fn[T: Numeric](x: T) -> T:
     return legendre(3, x)
 
 
@@ -686,7 +686,7 @@ def test_airy_matches_oracle_across_both_thresholds() raises:
     )
 
 
-def airy_ai_fn[T: NumericComparable](x: T) -> T:
+def airy_ai_fn[T: Numeric](x: T) -> T:
     return airy_ai(x)
 
 
@@ -699,6 +699,486 @@ def test_dual_airy_ai_derivative() raises:
     var result = airy_ai_fn(x)
     assert_almost_equal(result.value.v, airy_ai(Scalar[f64](x0)), msg="Ai(-5)")
     assert_almost_equal(result.deriv.v, 0.3271928185544436, msg="Ai'(-5)")
+
+
+# ===----------------------------------------------------------------------=== #
+# Level 3: Multi-lane SIMD[f64, 4] and SIMD[f32, 4] with mixed regimes,
+# direct Dual[Float64] / Dual[Float32] / Dual[SIMD[f32, 4]] (no Primal),
+# and NaN propagation.
+# ===----------------------------------------------------------------------=== #
+
+
+def _assert_simd_matches_scalar[
+    dtype: DType
+](
+    got: SIMD[dtype, 4],
+    expected: SIMD[dtype, 4],
+    atol: Float64 = 1e-12,
+    rtol: Float64 = 1e-12,
+    msg: String = "",
+) raises:
+    comptime for i in range(4):
+        assert_almost_equal(
+            Float64(got[i]),
+            Float64(expected[i]),
+            atol=atol,
+            rtol=rtol,
+            msg=msg + " lane " + String(i),
+        )
+
+
+def test_simd_f64_mixed_regimes() raises:
+    # Gamma / lngamma / digamma / erf / erfc with mixed negative, small,
+    # medium, and large regimes in one SIMD[f64, 4] vector.
+    var x_all = SIMD[f64, 4](-2.5, 0.25, 2.5, 10.5)
+    var exp_gamma = SIMD[f64, 4](
+        gamma(x_all[0]), gamma(x_all[1]), gamma(x_all[2]), gamma(x_all[3])
+    )
+    _assert_simd_matches_scalar(gamma(x_all), exp_gamma, msg="gamma f64x4")
+
+    var exp_lgamma = SIMD[f64, 4](
+        lngamma(x_all[0]),
+        lngamma(x_all[1]),
+        lngamma(x_all[2]),
+        lngamma(x_all[3]),
+    )
+    _assert_simd_matches_scalar(lngamma(x_all), exp_lgamma, msg="lngamma f64x4")
+
+    var exp_digamma = SIMD[f64, 4](
+        digamma(x_all[0]),
+        digamma(x_all[1]),
+        digamma(x_all[2]),
+        digamma(x_all[3]),
+    )
+    _assert_simd_matches_scalar(
+        digamma(x_all), exp_digamma, msg="digamma f64x4"
+    )
+
+    var x_erf = SIMD[f64, 4](-3.5, -0.5, 0.75, 4.5)
+    var exp_erf = SIMD[f64, 4](
+        erf(x_erf[0]), erf(x_erf[1]), erf(x_erf[2]), erf(x_erf[3])
+    )
+    var exp_erfc = SIMD[f64, 4](
+        erfc(x_erf[0]), erfc(x_erf[1]), erfc(x_erf[2]), erfc(x_erf[3])
+    )
+    _assert_simd_matches_scalar(erf(x_erf), exp_erf, msg="erf f64x4")
+    _assert_simd_matches_scalar(erfc(x_erf), exp_erfc, msg="erfc f64x4")
+
+    # Polygamma (m=1) and beta on mixed positive regimes (below and above shift=15).
+    var x_pos = SIMD[f64, 4](0.4, 2.5, 10.0, 20.0)
+    var exp_pg1 = SIMD[f64, 4](
+        polygamma(1, x_pos[0]),
+        polygamma(1, x_pos[1]),
+        polygamma(1, x_pos[2]),
+        polygamma(1, x_pos[3]),
+    )
+    _assert_simd_matches_scalar(
+        polygamma(1, x_pos), exp_pg1, msg="polygamma f64x4"
+    )
+
+    var b_vec = SIMD[f64, 4](1.5, 3.0, 0.7, 5.0)
+    var exp_beta = SIMD[f64, 4](
+        beta(x_pos[0], b_vec[0]),
+        beta(x_pos[1], b_vec[1]),
+        beta(x_pos[2], b_vec[2]),
+        beta(x_pos[3], b_vec[3]),
+    )
+    _assert_simd_matches_scalar(beta(x_pos, b_vec), exp_beta, msg="beta f64x4")
+
+    # Incomplete gamma: x = 0, x < a+1 (series), x >= a+1 (CF), large x.
+    var a_gi = SIMD[f64, 4](2.0, 2.5, 2.0, 0.5)
+    var x_gi = SIMD[f64, 4](0.0, 1.0, 4.0, 12.0)
+    var exp_gi = SIMD[f64, 4](
+        gamma_inc(a_gi[0], x_gi[0]),
+        gamma_inc(a_gi[1], x_gi[1]),
+        gamma_inc(a_gi[2], x_gi[2]),
+        gamma_inc(a_gi[3], x_gi[3]),
+    )
+    var exp_gic = SIMD[f64, 4](
+        gamma_incc(a_gi[0], x_gi[0]),
+        gamma_incc(a_gi[1], x_gi[1]),
+        gamma_incc(a_gi[2], x_gi[2]),
+        gamma_incc(a_gi[3], x_gi[3]),
+    )
+    _assert_simd_matches_scalar(
+        gamma_inc(a_gi, x_gi), exp_gi, msg="gamma_inc f64x4"
+    )
+    _assert_simd_matches_scalar(
+        gamma_incc(a_gi, x_gi), exp_gic, msg="gamma_incc f64x4"
+    )
+
+    # Incomplete beta: x = 0, x < thresh, x >= thresh (symmetry), x = 1.
+    var a_bi = SIMD[f64, 4](2.0, 2.0, 2.5, 3.0)
+    var b_bi = SIMD[f64, 4](3.0, 3.0, 1.5, 2.0)
+    var x_bi = SIMD[f64, 4](0.0, 0.2, 0.8, 1.0)
+    var exp_bi = SIMD[f64, 4](
+        beta_inc(a_bi[0], b_bi[0], x_bi[0]),
+        beta_inc(a_bi[1], b_bi[1], x_bi[1]),
+        beta_inc(a_bi[2], b_bi[2], x_bi[2]),
+        beta_inc(a_bi[3], b_bi[3], x_bi[3]),
+    )
+    _assert_simd_matches_scalar(
+        beta_inc(a_bi, b_bi, x_bi), exp_bi, msg="beta_inc f64x4"
+    )
+
+    # Bessel J0/J1/I0/I1: negative, small, medium, asymptotic (>= 15).
+    var x_ji = SIMD[f64, 4](-20.0, -1.5, 2.0, 22.0)
+    _assert_simd_matches_scalar(
+        bessel_j0(x_ji),
+        SIMD[f64, 4](
+            bessel_j0(x_ji[0]),
+            bessel_j0(x_ji[1]),
+            bessel_j0(x_ji[2]),
+            bessel_j0(x_ji[3]),
+        ),
+        msg="J0 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_j1(x_ji),
+        SIMD[f64, 4](
+            bessel_j1(x_ji[0]),
+            bessel_j1(x_ji[1]),
+            bessel_j1(x_ji[2]),
+            bessel_j1(x_ji[3]),
+        ),
+        msg="J1 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_i0(x_ji),
+        SIMD[f64, 4](
+            bessel_i0(x_ji[0]),
+            bessel_i0(x_ji[1]),
+            bessel_i0(x_ji[2]),
+            bessel_i0(x_ji[3]),
+        ),
+        rtol=1e-11,
+        msg="I0 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_i1(x_ji),
+        SIMD[f64, 4](
+            bessel_i1(x_ji[0]),
+            bessel_i1(x_ji[1]),
+            bessel_i1(x_ji[2]),
+            bessel_i1(x_ji[3]),
+        ),
+        rtol=1e-11,
+        msg="I1 f64x4",
+    )
+
+    # Bessel Y0/Y1/K0/K1: small, medium, past K threshold (8), past Y threshold (15).
+    var x_yk = SIMD[f64, 4](0.5, 2.0, 10.0, 20.0)
+    _assert_simd_matches_scalar(
+        bessel_y0(x_yk),
+        SIMD[f64, 4](
+            bessel_y0(x_yk[0]),
+            bessel_y0(x_yk[1]),
+            bessel_y0(x_yk[2]),
+            bessel_y0(x_yk[3]),
+        ),
+        msg="Y0 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_y1(x_yk),
+        SIMD[f64, 4](
+            bessel_y1(x_yk[0]),
+            bessel_y1(x_yk[1]),
+            bessel_y1(x_yk[2]),
+            bessel_y1(x_yk[3]),
+        ),
+        msg="Y1 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_k0(x_yk),
+        SIMD[f64, 4](
+            bessel_k0(x_yk[0]),
+            bessel_k0(x_yk[1]),
+            bessel_k0(x_yk[2]),
+            bessel_k0(x_yk[3]),
+        ),
+        msg="K0 f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_k1(x_yk),
+        SIMD[f64, 4](
+            bessel_k1(x_yk[0]),
+            bessel_k1(x_yk[1]),
+            bessel_k1(x_yk[2]),
+            bessel_k1(x_yk[3]),
+        ),
+        msg="K1 f64x4",
+    )
+
+    # General-order Bessel: negative, zero, Miller (|x| <= n), forward (|x| > n).
+    var x_jn = SIMD[f64, 4](-5.0, 0.0, 1.5, 10.0)
+    _assert_simd_matches_scalar(
+        bessel_jn(3, x_jn),
+        SIMD[f64, 4](
+            bessel_jn(3, x_jn[0]),
+            bessel_jn(3, x_jn[1]),
+            bessel_jn(3, x_jn[2]),
+            bessel_jn(3, x_jn[3]),
+        ),
+        msg="Jn f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_in(3, x_jn),
+        SIMD[f64, 4](
+            bessel_in(3, x_jn[0]),
+            bessel_in(3, x_jn[1]),
+            bessel_in(3, x_jn[2]),
+            bessel_in(3, x_jn[3]),
+        ),
+        rtol=1e-11,
+        msg="In f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_yn(3, x_yk),
+        SIMD[f64, 4](
+            bessel_yn(3, x_yk[0]),
+            bessel_yn(3, x_yk[1]),
+            bessel_yn(3, x_yk[2]),
+            bessel_yn(3, x_yk[3]),
+        ),
+        msg="Yn f64x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_kn(3, x_yk),
+        SIMD[f64, 4](
+            bessel_kn(3, x_yk[0]),
+            bessel_kn(3, x_yk[1]),
+            bessel_kn(3, x_yk[2]),
+            bessel_kn(3, x_yk[3]),
+        ),
+        msg="Kn f64x4",
+    )
+
+    # Airy Ai/Bi: oscillatory (x < -9), series (-9 <= x < 6), exponential (x >= 6).
+    var x_airy = SIMD[f64, 4](-15.0, -3.0, 2.0, 8.0)
+    _assert_simd_matches_scalar(
+        airy_ai(x_airy),
+        SIMD[f64, 4](
+            airy_ai(x_airy[0]),
+            airy_ai(x_airy[1]),
+            airy_ai(x_airy[2]),
+            airy_ai(x_airy[3]),
+        ),
+        msg="Ai f64x4",
+    )
+    _assert_simd_matches_scalar(
+        airy_bi(x_airy),
+        SIMD[f64, 4](
+            airy_bi(x_airy[0]),
+            airy_bi(x_airy[1]),
+            airy_bi(x_airy[2]),
+            airy_bi(x_airy[3]),
+        ),
+        rtol=1e-11,
+        msg="Bi f64x4",
+    )
+
+    # Legendre.
+    var x_leg = SIMD[f64, 4](-0.8, -0.2, 0.3, 0.9)
+    _assert_simd_matches_scalar(
+        legendre(5, x_leg),
+        SIMD[f64, 4](
+            legendre(5, x_leg[0]),
+            legendre(5, x_leg[1]),
+            legendre(5, x_leg[2]),
+            legendre(5, x_leg[3]),
+        ),
+        msg="legendre f64x4",
+    )
+
+
+def test_simd_f32_mixed_regimes_and_poles() raises:
+    # Mixed valid + pole lanes in SIMD[f32, 4] for gamma/lngamma/digamma:
+    # verify poles do not poison neighboring valid lanes.
+    var x_poles = SIMD[f32, 4](-2.0, -0.5, 0.0, 5.0)
+    var g = gamma(x_poles)
+    assert_true(isnan(g[0]))
+    assert_almost_equal(Float64(g[1]), -2.0 * sqrt(pi), atol=1e-5, rtol=1e-5)
+    assert_true(g[2] == inf[f32]())
+    assert_almost_equal(Float64(g[3]), 24.0, atol=1e-4, rtol=1e-5)
+
+    var lg = lngamma(x_poles)
+    assert_true(lg[0] == inf[f32]())
+    assert_almost_equal(
+        Float64(lg[1]), log(2.0 * sqrt(pi)), atol=1e-5, rtol=1e-5
+    )
+    assert_true(lg[2] == inf[f32]())
+    assert_almost_equal(Float64(lg[3]), log(24.0), atol=1e-5, rtol=1e-5)
+
+    var dg = digamma(x_poles)
+    assert_true(isnan(dg[0]))
+    assert_almost_equal(
+        Float64(dg[1]),
+        Float64(digamma(Float32(-0.5))),
+        atol=1e-5,
+        rtol=1e-5,
+    )
+    assert_true(isnan(dg[2]))
+    assert_almost_equal(
+        Float64(dg[3]),
+        Float64(digamma(Float32(5.0))),
+        atol=1e-5,
+        rtol=1e-5,
+    )
+
+    # Mixed regimes in SIMD[f32, 4] for Airy, Bessel, incomplete gamma/beta.
+    var x_airy = SIMD[f32, 4](-14.0, -2.0, 1.5, 7.0)
+    _assert_simd_matches_scalar(
+        airy_ai(x_airy),
+        SIMD[f32, 4](
+            airy_ai(x_airy[0]),
+            airy_ai(x_airy[1]),
+            airy_ai(x_airy[2]),
+            airy_ai(x_airy[3]),
+        ),
+        atol=1e-5,
+        rtol=1e-5,
+        msg="Ai f32x4",
+    )
+    _assert_simd_matches_scalar(
+        airy_bi(x_airy),
+        SIMD[f32, 4](
+            airy_bi(x_airy[0]),
+            airy_bi(x_airy[1]),
+            airy_bi(x_airy[2]),
+            airy_bi(x_airy[3]),
+        ),
+        atol=1e-4,
+        rtol=1e-5,
+        msg="Bi f32x4",
+    )
+
+    var x_bess = SIMD[f32, 4](-18.0, 0.5, 4.0, 18.0)
+    _assert_simd_matches_scalar(
+        bessel_j0(x_bess),
+        SIMD[f32, 4](
+            bessel_j0(x_bess[0]),
+            bessel_j0(x_bess[1]),
+            bessel_j0(x_bess[2]),
+            bessel_j0(x_bess[3]),
+        ),
+        atol=1e-5,
+        rtol=1e-5,
+        msg="J0 f32x4",
+    )
+    _assert_simd_matches_scalar(
+        bessel_jn(3, x_bess),
+        SIMD[f32, 4](
+            bessel_jn(3, x_bess[0]),
+            bessel_jn(3, x_bess[1]),
+            bessel_jn(3, x_bess[2]),
+            bessel_jn(3, x_bess[3]),
+        ),
+        atol=1e-5,
+        rtol=1e-5,
+        msg="Jn f32x4",
+    )
+
+    var a_gi = SIMD[f32, 4](2.0, 2.0, 1.5, 0.5)
+    var x_gi = SIMD[f32, 4](0.0, 1.0, 4.0, 8.0)
+    _assert_simd_matches_scalar(
+        gamma_inc(a_gi, x_gi),
+        SIMD[f32, 4](
+            gamma_inc(a_gi[0], x_gi[0]),
+            gamma_inc(a_gi[1], x_gi[1]),
+            gamma_inc(a_gi[2], x_gi[2]),
+            gamma_inc(a_gi[3], x_gi[3]),
+        ),
+        atol=1e-5,
+        rtol=1e-5,
+        msg="gamma_inc f32x4",
+    )
+
+
+def test_direct_dual_without_primal() raises:
+    # Direct Dual[Float64] (no Primal wrapper).
+    var d64 = Dual[Float64].variable(2.5)
+    var g64 = gamma(d64)
+    assert_almost_equal(g64.value, gamma(Float64(2.5)))
+    assert_almost_equal(g64.deriv, gamma(Float64(2.5)) * digamma(Float64(2.5)))
+
+    # Direct Dual[Float32].
+    var d32 = Dual[Float32].variable(3.0)
+    var j32 = bessel_j0(d32)
+    assert_almost_equal(
+        Float64(j32.value), Float64(bessel_j0(Float32(3.0))), atol=1e-5
+    )
+    assert_almost_equal(
+        Float64(j32.deriv), Float64(-bessel_j1(Float32(3.0))), atol=1e-5
+    )
+
+    # Direct Dual[SIMD[f32, 4]] with mixed regimes in one vector.
+    var vx = SIMD[f32, 4](-2.0, 0.5, 3.0, 18.0)
+    var dv = Dual[SIMD[f32, 4]](vx, SIMD[f32, 4](1.0))
+
+    var dj0 = bessel_j0(dv)
+    var exp_j0_val = bessel_j0(vx)
+    var exp_j0_der = -bessel_j1(vx)
+    _assert_simd_matches_scalar(
+        dj0.value, exp_j0_val, atol=1e-5, rtol=1e-5, msg="Dual[f32x4] J0 val"
+    )
+    _assert_simd_matches_scalar(
+        dj0.deriv, exp_j0_der, atol=1e-5, rtol=1e-5, msg="Dual[f32x4] J0 deriv"
+    )
+
+    var vx_erf = SIMD[f32, 4](-2.5, -0.5, 0.5, 2.5)
+    var dv_erf = Dual[SIMD[f32, 4]](vx_erf, SIMD[f32, 4](1.0))
+    var derf = erf(dv_erf)
+    comptime for i in range(4):
+        var xi = Float64(vx_erf[i])
+        assert_almost_equal(
+            Float64(derf.deriv[i]),
+            (2.0 / sqrt(pi)) * exp(-(xi * xi)),
+            atol=1e-5,
+            rtol=1e-5,
+            msg="Dual[f32x4] erf deriv lane " + String(i),
+        )
+
+    var vx_pos = SIMD[f32, 4](0.5, 2.5, 8.0, 16.0)
+    var dv_pos = Dual[SIMD[f32, 4]](vx_pos, SIMD[f32, 4](1.0))
+    var dpsi = digamma(dv_pos)
+    var exp_pg1 = polygamma(1, vx_pos)
+    _assert_simd_matches_scalar(
+        dpsi.deriv,
+        exp_pg1,
+        atol=1e-4,
+        rtol=1e-4,
+        msg="Dual[f32x4] digamma deriv",
+    )
+
+
+def test_nan_propagation() raises:
+    var qnan = nan[f64]()
+    assert_true(isnan(gamma(qnan)))
+    assert_true(isnan(lngamma(qnan)))
+    assert_true(isnan(erf(qnan)))
+    assert_true(isnan(erfc(qnan)))
+    assert_true(isnan(digamma(qnan)))
+    assert_true(isnan(polygamma(1, qnan)))
+    assert_true(isnan(beta(qnan, Float64(2.0))))
+    assert_true(isnan(beta(Float64(2.0), qnan)))
+    assert_true(isnan(gamma_inc(Float64(2.0), qnan)))
+    assert_true(isnan(gamma_incc(Float64(2.0), qnan)))
+    assert_true(isnan(beta_inc(Float64(2.0), Float64(3.0), qnan)))
+    assert_true(isnan(bessel_j0(qnan)))
+    assert_true(isnan(bessel_j1(qnan)))
+    assert_true(isnan(bessel_y0(qnan)))
+    assert_true(isnan(bessel_y1(qnan)))
+    assert_true(isnan(bessel_i0(qnan)))
+    assert_true(isnan(bessel_i1(qnan)))
+    assert_true(isnan(bessel_k0(qnan)))
+    assert_true(isnan(bessel_k1(qnan)))
+    assert_true(isnan(bessel_jn(3, qnan)))
+    assert_true(isnan(bessel_yn(3, qnan)))
+    assert_true(isnan(bessel_in(3, qnan)))
+    assert_true(isnan(bessel_kn(3, qnan)))
+    assert_true(isnan(airy_ai(qnan)))
+    assert_true(isnan(airy_bi(qnan)))
+    assert_true(isnan(legendre(3, qnan)))
 
 
 def main() raises:

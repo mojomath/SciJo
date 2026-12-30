@@ -16,13 +16,18 @@ References
 """
 
 # ===----------------------------------------------------------------------=== #
-# SciJo
+# Stdlib
 # ===----------------------------------------------------------------------=== #
 from std.utils.numerics import nan
+
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
 from scijo.special.psi import digamma
 from scijo.types import (
-    NumericComparable,
-    Primal,
+    Numeric,
+    blend,
+    ge_indicator,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -37,70 +42,73 @@ comptime _B10: Float64 = 5.0 / 66.0
 comptime _B12: Float64 = -691.0 / 2730.0
 
 
-def _factorial(n: Int) -> Float64:
-    """`n!`, for the small non-negative `n` this module ever calls it
-    with."""
-    var result = 1.0
-    for i in range(2, n + 1):
-        result = result * Float64(i)
-    return result
-
-
-def _rising_product(start: Int, count: Int) -> Float64:
-    """`(start+1) * (start+2) * ... * (start+count)`, the empty product
-    (`count == 0`) being `1`."""
-    var result = 1.0
-    for j in range(1, count + 1):
-        result = result * Float64(start + j)
-    return result
-
-
-def _pow_int[T: NumericComparable](x: T, n: Int) -> T:
-    """`x^n`, for the small non-negative `n` this module ever calls it
-    with."""
+def _factorial_as[T: Numeric](n: Int) -> T:
+    """`n!` computed in `T` (avoids runtime Float64 ops on GPU)."""
     var result = T.one()
-    for _ in range(n):
+    var factor = T.constant(2.0)
+    var one = T.one()
+    for _ in range(2, n + 1):
+        result = result * factor
+        factor = factor + one
+    return result
+
+
+def _rising_product_as[start: Int, T: Numeric](count: Int) -> T:
+    """`(start+1) * (start+2) * ... * (start+count)` computed in `T`."""
+    var result = T.one()
+    var one = T.one()
+    comptime start_f64 = Float64(start)
+    var factor = T.constant(start_f64)
+    for _ in range(count):
+        factor = factor + one
+        result = result * factor
+    return result
+
+
+def _power_int[T: Numeric](x: T, exponent: Int) -> T:
+    """`x^exponent`, for the small non-negative integer exponents used here."""
+    var result = T.one()
+    for _ in range(exponent):
         result = result * x
     return result
 
 
-def _polygamma_asymptotic[T: NumericComparable](m: Int, x: T) -> T:
+def _polygamma_asymptotic[T: Numeric](m: Int, x: T) -> T:
     """`psi^(m)(x)` for large `x`, via A&S 6.4.10:
     `psi^(m)(x) ~ (-1)^(m+1) * [(m-1)!/x^m + m!/(2x^(m+1))
     + sum_k B_2k * (2k+m-1)!/(2k)! / x^(2k+m)]`.
     """
-    var sign = -1.0 if m % 2 == 0 else 1.0
-    var inv_xm = 1.0 / _pow_int(x, m)
-    var summ = _factorial(m - 1) * inv_xm + (_factorial(m) / 2.0) * (inv_xm / x)
+    var sign = -T.one() if m % 2 == 0 else T.one()
+    var inv_x_pow_m = T.one() / _power_int(x, m)
+    var series_sum = _factorial_as[T](m - 1) * inv_x_pow_m + (
+        _factorial_as[T](m) * T.constant(0.5)
+    ) * (inv_x_pow_m / x)
 
-    var inv_x2 = 1.0 / (x * x)
-    var running = inv_xm * inv_x2
-    for k in range(1, 7):
-        var bern: Float64
-        if k == 1:
-            bern = _B2
-        elif k == 2:
-            bern = _B4
-        elif k == 3:
-            bern = _B6
-        elif k == 4:
-            bern = _B8
-        elif k == 5:
-            bern = _B10
-        else:
-            bern = _B12
-        var coeff = bern * _rising_product(2 * k, m - 1)
-        summ = summ + coeff * running
-        running = running * inv_x2
-    return sign * summ
+    var inv_x_sq = T.one() / (x * x)
+    var term_power = inv_x_pow_m * inv_x_sq
+    comptime for k in range(1, 7):
+        comptime bernoulli: Float64 = (
+            _B2 if k
+            == 1 else (
+                _B4 if k
+                == 2 else (
+                    _B6 if k
+                    == 3 else (_B8 if k == 4 else (_B10 if k == 5 else _B12))
+                )
+            )
+        )
+        var coeff = T.constant(bernoulli) * _rising_product_as[2 * k, T](m - 1)
+        series_sum = series_sum + coeff * term_power
+        term_power = term_power * inv_x_sq
+    return sign * series_sum
 
 
-def polygamma[T: NumericComparable](m: Int, x: T) -> T:
+def polygamma[T: Numeric](m: Int, x: T) -> T:
     """The polygamma function, `psi^(m)(x)`, the `m`-th derivative of
     `digamma`.
 
     Parameters:
-        T: A `NumericComparable` conformer (`Primal`, `Dual`, ...).
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
 
     Args:
         m: The derivative order. `m == 0` is `digamma` itself.
@@ -113,41 +121,39 @@ def polygamma[T: NumericComparable](m: Int, x: T) -> T:
     Examples:
         ```mojo
         from scijo.special import polygamma
-        from scijo.prelude import *
 
-        var y = polygamma(1, Scalar[f64](1.0))  # pi^2/6 (trigamma(1))
+        var y = polygamma(1, Float64(1.0))  # pi^2/6 (trigamma(1))
         ```
     """
     if m == 0:
         return digamma(x)
-    # Outside the positive domain, adding 1 may never advance the recurrence.
-    if m < 0 or x <= 0.0:
+    if m < 0:
         return T.constant(nan[DType.float64]())
 
-    var sign = -1.0 if m % 2 == 0 else 1.0
-    var fact_m = _factorial(m)
-    var y = x
-    var correction = T.constant(0.0)
-    while y < _POLYGAMMA_SHIFT:
-        correction = correction + sign * fact_m / _pow_int(y, m + 1)
-        y = y + 1.0
-    return correction + _polygamma_asymptotic(m, y)
+    var zero = T.constant(0.0)
+    var one = T.one()
+    var shift_threshold = T.constant(_POLYGAMMA_SHIFT)
 
+    # 1 where x <= 0 (outside positive domain), 0 where x > 0.
+    var is_nonpositive = ge_indicator(zero, x)
+    # Replace invalid non-positive lanes with shift_threshold so the recurrence
+    # stays finite; NaN is injected additively at the end.
+    var shifted = blend(is_nonpositive, shift_threshold, x)
 
-def polygamma[
-    dtype: DType
-](m: Int, x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
-    """The polygamma function, on a plain `Scalar`.
+    var sign = -T.one() if m % 2 == 0 else T.one()
+    var signed_factorial = sign * _factorial_as[T](m)
+    var shift_correction = zero
 
-    Parameters:
-        dtype: The floating-point data type.
+    # Fixed 15-step upward recurrence: any shifted > 0 reaches >= 15 in <= 15 steps.
+    comptime for _ in range(15):
+        # 1 while shifted < 15, 0 once shifted >= 15.
+        var needs_shift = one - ge_indicator(shifted, shift_threshold)
+        shift_correction = (
+            shift_correction
+            + needs_shift * signed_factorial / _power_int(shifted, m + 1)
+        )
+        shifted = shifted + needs_shift
 
-    Args:
-        m: The derivative order. `m == 0` is `digamma` itself.
-        x: The point at which to evaluate `psi^(m)`. Must be positive.
-
-    Returns:
-        `psi^(m)(x)`. Negative orders and nonpositive inputs for positive
-        orders return NaN. Order zero follows `digamma`.
-    """
-    return polygamma(m, Primal[dtype](x)).v[0]
+    var result = shift_correction + _polygamma_asymptotic(m, shifted)
+    # Additive NaN injection on non-positive lanes (0/1=0 for x > 0, 0/0=NaN for x <= 0).
+    return result + zero / (one - is_nonpositive)

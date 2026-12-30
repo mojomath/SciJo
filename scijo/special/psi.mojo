@@ -18,14 +18,15 @@ References
 # Stdlib
 # ===----------------------------------------------------------------------=== #
 from std.math import pi
-from std.utils.numerics import nan
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.types import (
-    NumericComparable,
-    Primal,
+    Numeric,
+    blend,
+    ge_indicator,
+    guard_nonzero,
 )
 
 # ===----------------------------------------------------------------------=== #
@@ -33,11 +34,11 @@ from scijo.types import (
 # ===----------------------------------------------------------------------=== #
 
 
-def digamma[T: NumericComparable](x: T) -> T:
+def digamma[T: Numeric](x: T) -> T:
     """The digamma function, `psi(x) = d/dx[ln(Gamma(x))]`.
 
     Parameters:
-        T: A `NumericComparable` conformer (`Primal`, `Dual`, ...).
+        T: A `Numeric` conformer (`Float64`, `Float32`, `SIMD`, `Dual`, ...).
 
     Args:
         x: The point at which to evaluate `psi`.
@@ -48,51 +49,62 @@ def digamma[T: NumericComparable](x: T) -> T:
     Examples:
         ```mojo
         from scijo.special import digamma
-        from scijo.prelude import *
 
-        var y = digamma(Scalar[f64](1.0))  # -0.5772156649... (-gamma_EM)
+        var y = digamma(Float64(1.0))  # -0.5772156649... (-gamma_EM)
         ```
     """
-    if x <= 0.0:
-        if x == x.floor():
-            return T.constant(nan[DType.float64]())
-        return digamma(1.0 - x) - pi * (pi * x).cos() / (pi * x).sin()
+    var zero = T.constant(0.0)
+    var one = T.one()
 
-    var y = x
-    var result = T.constant(0.0)
-    while y < 6.0:
-        result = result - 1.0 / y
-        y = y + 1.0
+    # Branchless domain and pole masks (each in {0, 1}).
+    var is_nonpositive = ge_indicator(zero, x)  # 1 if x <= 0
+    var is_positive = one - is_nonpositive  # 1 if x > 0
+    var is_integer = ge_indicator(zero, (x - x.floor()).abs())  # 1 if x is int
+    var is_pole = is_nonpositive * is_integer  # 1 at 0, -1, -2, ...
 
-    # Asymptotic series (A&S 6.3.18) in powers of 1/y, Bernoulli-number
+    # Reflect x <= 0 to 1 - x >= 1 so shifted starts strictly positive.
+    var shifted = blend(is_positive, x, one - x)
+    var shift_correction = zero
+
+    # Fixed 6-step upward recurrence: any shifted > 0 reaches >= 6 in <= 6 steps.
+    var shift_threshold = T.constant(6.0)
+    comptime for _ in range(6):
+        # 1 while shifted < 6, 0 once shifted >= 6.
+        var needs_shift = one - ge_indicator(shifted, shift_threshold)
+        shift_correction = shift_correction - needs_shift / shifted
+        shifted = shifted + needs_shift
+
+    # Asymptotic series (A&S 6.3.18) in powers of 1/shifted, Bernoulli-number
     # coefficients B2=1/6, B4=-1/30, B6=1/42, B8=-1/30.
-    var inv = 1.0 / y
-    var inv2 = inv * inv
-    result = (
-        result
-        + y.log()
-        - 0.5 * inv
-        - inv2
+    var inv_shifted = one / shifted
+    var inv_shifted_sq = inv_shifted * inv_shifted
+    var positive_result = (
+        shift_correction
+        + shifted.log()
+        - T.constant(0.5) * inv_shifted
+        - inv_shifted_sq
         * (
-            1.0 / 12.0
-            - inv2 * (1.0 / 120.0 - inv2 * (1.0 / 252.0 - inv2 * (1.0 / 240.0)))
+            T.constant(1.0 / 12.0)
+            - inv_shifted_sq
+            * (
+                T.constant(1.0 / 120.0)
+                - inv_shifted_sq
+                * (
+                    T.constant(1.0 / 252.0)
+                    - inv_shifted_sq * T.constant(1.0 / 240.0)
+                )
+            )
         )
     )
-    return result
 
+    # Guard cot(pi*x) so positive lanes and poles evaluate safely at x = 0.5.
+    var skip_reflection = is_positive + is_pole
+    var reflection_arg = blend(skip_reflection, T.constant(0.5), x)
+    var pi_x = T.constant(pi) * reflection_arg
+    var cotangent_term = T.constant(pi) * pi_x.cos() / guard_nonzero(pi_x.sin())
+    var reflected_result = positive_result - cotangent_term
 
-def digamma[
-    dtype: DType
-](x: Scalar[dtype]) -> Scalar[dtype] where dtype.is_floating_point():
-    """The digamma function, on a plain `Scalar`.
-
-    Parameters:
-        dtype: The floating-point data type.
-
-    Args:
-        x: The point at which to evaluate `psi`.
-
-    Returns:
-        `psi(x)`. Returns `nan` at the poles (non-positive integers).
-    """
-    return digamma(Primal[dtype](x)).v[0]
+    # Select direct result for x > 0, reflected result for x <= 0.
+    var result = blend(is_positive, positive_result, reflected_result)
+    # Additive NaN injection at non-positive integers (0/1=0 off poles, 0/0=NaN on poles).
+    return result + zero / (one - is_pole)

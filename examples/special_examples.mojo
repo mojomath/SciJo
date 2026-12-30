@@ -1,8 +1,8 @@
 """
 A tour of `scijo.special`: regular users call `erf`/`gamma`/Bessel directly
-on a `Scalar`, no `Numeric` required. Power users who want an exact
-derivative call the exact same function on a `Dual` instead - there is no
-separate derivative formula anywhere in `scijo.special`; it falls out of
+on a `Float64`/`Float32`/`SIMD`, no wrapper required. Power users who want an
+exact derivative call the exact same function on a `Dual` instead - there is
+no separate derivative formula anywhere in `scijo.special`; it falls out of
 `Dual`'s own chain-rule arithmetic automatically (see
 `examples/differentiate_examples.mojo` for the finite-difference
 alternative to the same derivative, for comparison).
@@ -24,7 +24,7 @@ from scijo.special import (
     gamma_inc,
     legendre,
 )
-from scijo.types import NumericComparable, variable
+from scijo.types import Numeric, variable
 from scijo.prelude import *
 
 
@@ -45,14 +45,20 @@ def plain_scalar_calls() raises:
 
     print("gamma(5.0)       =", gamma(Scalar[f64](5.0)), " (expect 24.0 == 4!)")
     print("erf(1.0)         =", erf(Scalar[f64](1.0)), " (expect 0.8427...)")
-    print("bessel_j0(2.0)   =", bessel_j0(Scalar[f64](2.0)), " (expect 0.2239...)")
+    print(
+        "bessel_j0(2.0)   =", bessel_j0(Scalar[f64](2.0)), " (expect 0.2239...)"
+    )
     print(
         "gamma_inc(2, 1)  =",
         gamma_inc(Scalar[f64](2.0), Scalar[f64](1.0)),
         " (expect 0.2642...)",
     )
-    print("airy_ai(0.0)     =", airy_ai(Scalar[f64](0.0)), " (expect 0.3550...)")
-    print("legendre(2, 0.5) =", legendre(2, Scalar[f64](0.5)), " (expect -0.125)")
+    print(
+        "airy_ai(0.0)     =", airy_ai(Scalar[f64](0.0)), " (expect 0.3550...)"
+    )
+    print(
+        "legendre(2, 0.5) =", legendre(2, Scalar[f64](0.5)), " (expect -0.125)"
+    )
 
 
 # ===----------------------------------------------------------------------=== #
@@ -62,18 +68,25 @@ def plain_scalar_calls() raises:
 # ===----------------------------------------------------------------------=== #
 
 
-def j0_kernel[T: NumericComparable](x: T) -> T:
+def j0_kernel[T: Numeric](x: T) -> T:
     return bessel_j0(x)
 
 
 def exact_derivative_via_dual() raises:
     print()
     print("=" * 80)
-    print("LEVEL 2: the same bessel_j0, called through Dual for a free derivative")
+    print(
+        "LEVEL 2: the same bessel_j0, called through Dual for a free derivative"
+    )
     print("=" * 80)
 
     var x0 = 3.0
     var result = j0_kernel(variable(x0))
     print("J0(3.0)          =", result.value.v)
-    print("J0'(3.0)         =", result.deriv.v, " (expect -J1(3.0) =",
-        -bessel_j1(Scalar[f64](x0)), ")")
+    print(
+        "J0'(3.0)         =",
+        result.deriv.v,
+        " (expect -J1(3.0) =",
+        -bessel_j1(Scalar[f64](x0)),
+        ")",
+    )
