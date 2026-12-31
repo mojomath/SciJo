@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
+
+## [v0.5.1] - 2026-12-31
 ### Added
 - **`scijo.types`**:
   - `DoubleFloat[dtype, width]` (and `DoubleDouble` alias): extended-precision
@@ -16,6 +18,18 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   - `Gradient[N, Inner]` plus `seed_gradient`, `grad`, and `value_and_grad`:
     vector forward-mode AD computing `f(x)` and all `N` partial derivatives in
     a single pass, GPU-safe.
+
+### Fixed
+- **`scijo.types` raw-source import & LSP compatibility**: Made `variable`,
+  `variable2`, `deriv`, `value_and_deriv`, `deriv2`, `value_deriv_deriv2`,
+  `seed_gradient`, `grad`, and `value_and_grad` generic over `T: Numeric`
+  instead of hardcoding `Scalar[dtype]`. This resolves a Mojo 1.3.0 cross-file
+  `__extension SIMD(Numeric)` resolution error when importing `scijo` directly
+  from source (`-I .`) or type-checking `dual.mojo` in the LSP, and generalizes
+  all AD helpers to any `Numeric` type (`SIMD`, `Complex`, `DoubleFloat`,
+  `Interval`).
+- **`examples/special_examples.mojo`**: Removed stale `.v` attribute accesses
+  left over from before `Primal` was removed.
 
 ## [v0.5.0] - 2026-12-30
 ### Changed
