@@ -12,7 +12,7 @@ name = "SciJo"
 platforms = ["osx-arm64", "linux-64"]
 preview = ["pixi-build"]
 readme = "README.md"
-version = "0.5.0"
+version = "0.5.1"
 
 [tasks]
 format = "mojo format ./scijo && mojo format ./tests && mojo format ./benchmark"

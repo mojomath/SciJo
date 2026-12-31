@@ -1180,9 +1180,9 @@ def f[T: Numeric](x: T) -> T:
     return x * x + T.constant(2.0) * x
 
 def main() raises:
-    print(f(Float64(3.0)))         # 15.0, plain Float64 (no wrapper)
-    print(f(variable(3.0)).deriv)  # 8.0, exact derivative via Dual
-    print(deriv[f](3.0))           # 8.0, via functional AD wrapper
+    print(f(Float64(3.0)))                  # 15.0, plain Float64 (no wrapper)
+    print(f(variable(Float64(3.0))).deriv)  # 8.0, exact derivative via Dual
+    print(deriv[f](Float64(3.0)))           # 8.0, via functional AD wrapper
 ```
 
 ### Branchless GPU-safe helpers
@@ -1200,7 +1200,7 @@ provides five branchless selection helpers built on `Numeric`:
 - **`max_of(a, b)`** / **`min_of(a, b)`** — branchless elementwise maximum
   and minimum.
 
-### `Complex`, `Dual`, and functional AD wrappers
+### `Complex`, `Dual`, `Gradient`, `DoubleFloat`, and `Interval`
 
 - **`Complex[dtype, width]`** — `re + im*i`, with the usual complex
   arithmetic and transcendentals (`log`/`sqrt` use the principal branch,
@@ -1217,13 +1217,23 @@ provides five branchless selection helpers built on `Numeric`:
   derivative formula to write or maintain. Nesting `Dual[Dual[Float64]]`
   tracks a second derivative with the same chain rule applied twice, and
   `Dual[Complex[f64]]` differentiates a complex-valued kernel the same way.
-- **`variable(x)`** / **`variable2(x)`** — build a `Dual[Scalar[dtype]]` or
-  nested `Dual[Dual[Scalar[dtype]]]` seeded at `x` (derivative `1.0`), without
-  having to name the nested generic type by hand. Both wrap `Scalar[dtype]`
-  directly, so `.value` and `.deriv` are plain scalars.
-- **Functional AD wrappers** — for concise call-site differentiation of any
-  `def[T: Numeric](x: T) -> T` kernel without constructing `Dual` values by
-  hand:
+- **`Gradient[N, Inner: Numeric]`** — vector forward-mode AD storing
+  `(value, derivs)` where `derivs` is a stack-allocated `Array[Inner, N]`,
+  computing `f(x)` and all `N` partial derivatives in a single pass. Use
+  `seed_gradient(x)`, `grad[N, f](x)`, or `value_and_grad[N, f](x)`.
+- **`DoubleFloat[dtype, width]`** (`DoubleDouble`) — extended-precision
+  `(hi, lo)` pair arithmetic (~106-bit significand for `Float64`, ~48-bit
+  for `Float32`) with full `Numeric` conformance, branchless and GPU-safe.
+- **`Interval[dtype, width]`** — closed interval `[lo, hi]` arithmetic with
+  portable branchless outward ULP widening, monotonicity-aware
+  transcendentals, and GPU safety (`point`, `midpoint`, `diameter`, `radius`,
+  `contains`, `hull`).
+- **`variable(x)`** / **`variable2(x)`** — generic over `T: Numeric`, build a
+  `Dual[T]` or nested `Dual[Dual[T]]` seeded at `x` (derivative `T.one()`),
+  without having to name the nested generic type by hand.
+- **Functional AD wrappers** — generic over `T: Numeric`, for concise
+  call-site differentiation of any `def[U: Numeric](x: U) -> U` kernel without
+  constructing `Dual` values by hand:
   - `deriv[f](x)` — returns `f'(x)`.
   - `value_and_deriv[f](x)` — returns `(f(x), f'(x))`.
   - `deriv2[f](x)` — returns `f''(x)`.
@@ -1251,7 +1261,7 @@ def j0_kernel[T: Numeric](x: T) -> T:
     return bessel_j0(x)
 
 def main() raises:
-    var result = j0_kernel(variable(3.0))
+    var result = j0_kernel(variable(Float64(3.0)))
     print(result.value)   # J0(3.0)
     print(result.deriv)   # J0'(3.0) == -J1(3.0), exact
 ```

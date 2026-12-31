@@ -128,7 +128,10 @@ own exact derivatives:
 - **Branchless GPU-safe helpers**: `mask_ge`, `select`, `nonzero_or`, `max_of`, `min_of`
 - **`Complex`**: `re + im*i`, with complex arithmetic and transcendentals
 - **`Dual`**: forward-mode automatic differentiation — `(value, derivative)`, with nesting for higher-order derivatives
-- **`variable`** / **`variable2`**: build a seeded `Dual` or nested `Dual` without naming the nested generic type
+- **`Gradient`**: vector forward-mode AD — `(value, derivs)` for computing a full `N`-component gradient in a single pass, with `seed_gradient`, `grad`, and `value_and_grad`
+- **`DoubleFloat`** (`DoubleDouble`): extended-precision `(hi, lo)` pair arithmetic (~106-bit significand for `Float64`, ~48-bit for `Float32`), branchless and GPU-safe
+- **`Interval`**: closed interval `[lo, hi]` arithmetic with branchless outward ULP widening, monotonicity-aware transcendentals, and GPU safety
+- **`variable`** / **`variable2`**: build a seeded `Dual[T]` or nested `Dual[Dual[T]]` for any `T: Numeric` without naming the nested generic type
 - **Functional AD wrappers**: `deriv`, `value_and_deriv`, `deriv2`, `value_deriv_deriv2`
 
 ### Special Functions (`scijo.special`)
@@ -163,6 +166,7 @@ Basic 1-D signal-processing tools:
 | SciJo  | Mojo      | NuMojo  |
 |--------|-----------|---------|
 | Development | `==1.3.0` | v0.13.0 |
+| v0.5.1 | `==1.3.0` | v0.13.0 |
 | v0.5.0 | `==1.3.0` | v0.13.0 |
 | v0.4.0 | `>=1.2.0` | v0.12.0 |
 | v0.3.0 | `>=1.1.0` | v0.11.0 |
@@ -181,7 +185,7 @@ channels = [
 platforms = ["osx-arm64", "linux-64"]
 
 [dependencies]
-scijo = "==0.5.0"
+scijo = "==0.5.1"
 ```
 
 Then run:
@@ -189,10 +193,10 @@ Then run:
 pixi install
 ```
 
-SciJo v0.5.0 requires Mojo 1.3.0, MAX Core 26.8.0, and NuMojo 0.13.0 (installed automatically from Mojo Forge).
+SciJo v0.5.1 requires Mojo 1.3.0, MAX Core 26.8.0, and NuMojo 0.13.0 (installed automatically from Mojo Forge).
 
 ### Method 2: Git Installation with pixi-build-mojo
-Install the SciJo v0.5.0 release directly from GitHub.
+Install the SciJo v0.5.1 release directly from GitHub.
 
 Add to your `pixi.toml`:
 ```toml
@@ -206,7 +210,7 @@ platforms = ["osx-arm64", "linux-64"]
 preview = ["pixi-build"]
 
 [dependencies]
-scijo = { git = "https://github.com/mojomath/SciJo.git", tag = "v0.5.0" }
+scijo = { git = "https://github.com/mojomath/SciJo.git", tag = "v0.5.1" }
 ```
 
 Then run:
@@ -233,13 +237,13 @@ pixi run --environment default mojo run -I . my_program.mojo
 
 ## Quick Start
 
-These examples use the v0.5.0 API. Pass callbacks as the first argument,
+These examples use the v0.5.1 API. Pass callbacks as the first argument,
 for example `derivative[f64](f[f64], x)`. When migrating a solver call, name
 tolerances, limits, and settings that were passed positionally, as in
 `derivative[f64](f[f64], x, atol=1e-8)`. Pass method selectors by keyword
 inside brackets, as in `quad[f64, method="qags"](f[f64], a, b, limit=100)`.
-Unsupported method strings cause a compile-time error. For v0.5.0, see the
-[release examples](https://github.com/mojomath/SciJo/tree/v0.5.0/examples).
+Unsupported method strings cause a compile-time error. For v0.5.1, see the
+[release examples](https://github.com/mojomath/SciJo/tree/v0.5.1/examples).
 
 ### Numerical Differentiation
 ```mojo
@@ -465,9 +469,9 @@ def f[T: Numeric](x: T) -> T:
     return x * x + T.constant(2.0) * x
 
 def main() raises:
-    print(f(Float64(3.0)))           # f(3)  = 15.0 (direct SIMD conformance)
-    print(f(variable(3.0)).deriv)    # f'(3) = 2*3 + 2 = 8.0
-    print(deriv[f](3.0))             # f'(3) = 8.0 via functional AD wrapper
+    print(f(Float64(3.0)))                    # f(3)  = 15.0 (direct SIMD conformance)
+    print(f(variable(Float64(3.0))).deriv)    # f'(3) = 2*3 + 2 = 8.0
+    print(deriv[f](Float64(3.0)))             # f'(3) = 8.0 via functional AD wrapper
 ```
 
 ### Special Functions
@@ -484,7 +488,7 @@ def main() raises:
 
     # Call the same function on a `Dual` for an exact derivative, no
     # separate derivative formula needed:
-    var result = j0_kernel(variable(3.0))
+    var result = j0_kernel(variable(Float64(3.0)))
     print("J0(3.0):", result.value)
     print("J0'(3.0):", result.deriv, " (expect -J1(3.0) =", -bessel_j1(Scalar[f64](3.0)), ")")
 ```
