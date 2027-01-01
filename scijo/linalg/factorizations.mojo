@@ -25,13 +25,13 @@ from std.utils.numerics import inf
 # External
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from .svd import svd as _svd
 
 
@@ -100,7 +100,7 @@ def ldl[
         `perm` is a 1-D `int64` permutation array of length `n`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix or contains non-finite
+        ScijoError: If `A` is not a square 2-D matrix or contains non-finite
             entries in the triangle read.
     """
     comptime assert (
@@ -108,12 +108,8 @@ def ldl[
     ), "SciJo [ldl]: dtype must be floating-point"
 
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="A must be a square 2-dimensional matrix!",
-                location="ldl",
-            )
+        raise ScijoError.shape(
+            "A must be a square 2-dimensional matrix.", "ldl"
         )
 
     var n = A.shape[0]
@@ -135,7 +131,9 @@ def ldl[
             for j in range(i + 1):
                 var v = A.item(i, j)
                 if not isfinite(v):
-                    raise Error("SciJo [ldl]: matrix entries must be finite")
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", "ldl"
+                    )
                 W.store(i * n + j, val=v)
                 W.store(j * n + i, val=v)
     else:
@@ -143,7 +141,9 @@ def ldl[
             for j in range(i, n):
                 var v = A.item(i, j)
                 if not isfinite(v):
-                    raise Error("SciJo [ldl]: matrix entries must be finite")
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", "ldl"
+                    )
                 var ri = n - 1 - i
                 var rj = n - 1 - j
                 W.store(ri * n + rj, val=v)
@@ -320,7 +320,7 @@ def polar[
         the symmetric positive semi-definite factor `p`.
 
     Raises:
-        Error: If `A` is not 2-dimensional, `side` is not `"right"` or
+        ScijoError: If `A` is not 2-dimensional, `side` is not `"right"` or
             `"left"`, entries are non-finite, or the underlying SVD fails.
     """
     comptime assert (
@@ -328,15 +328,11 @@ def polar[
     ), "SciJo [polar]: dtype must be floating-point"
 
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location="polar",
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", "polar")
     if side != "right" and side != "left":
-        raise Error("SciJo [polar]: side must be 'right' or 'left'")
+        raise ScijoError.invalid_argument(
+            "side must be 'right' or 'left'", "polar"
+        )
 
     var m = A.shape[0]
     var n = A.shape[1]
@@ -448,7 +444,7 @@ def slogdet[
         A tuple `(sign, logabsdet)` of scalars of type `Scalar[dtype]`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix or contains non-finite
+        ScijoError: If `A` is not a square 2-D matrix or contains non-finite
             entries.
     """
     comptime assert (
@@ -456,12 +452,8 @@ def slogdet[
     ), "SciJo [slogdet]: dtype must be floating-point"
 
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="A must be a square 2-dimensional matrix!",
-                location="slogdet",
-            )
+        raise ScijoError.shape(
+            "A must be a square 2-dimensional matrix.", "slogdet"
         )
 
     var n = A.shape[0]
@@ -473,7 +465,9 @@ def slogdet[
         for j in range(n):
             var v = A.item(i, j)
             if not isfinite(v):
-                raise Error("SciJo [slogdet]: matrix entries must be finite")
+                raise ScijoError.domain(
+                    "matrix entries must be finite", "slogdet"
+                )
             U.store(i * n + j, val=v)
 
     var sign: Scalar[dtype] = 1.0

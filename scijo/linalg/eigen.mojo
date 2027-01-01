@@ -42,11 +42,14 @@ from numojo.core.complex import (
     ComplexSIMD,
 )
 from numojo.core.dtype import ComplexDType
-from numojo.core.error import NumojoError
 from numojo.core.layout import NDArrayShape
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
 
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from ._jacobi import _hypot
 
 
@@ -81,31 +84,21 @@ def eigh[
         A tuple `(w, v)`: eigenvalues ascending, eigenvectors as columns.
 
     Raises:
-        Error: If the shape or settings are invalid, an entry read from
+        ScijoError: If the shape or settings are invalid, an entry read from
             the matrix is nonfinite, or Jacobi fails to converge within
             the sweep budget.
     """
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location="eigh",
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", "eigh")
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The matrix is not square!",
-                location="eigh",
-            )
-        )
+        raise ScijoError.shape("The matrix is not square.", "eigh")
 
     if maxsweeps <= 0:
-        raise Error("SciJo [eigh]: maxsweeps must be positive")
+        raise ScijoError.invalid_argument("maxsweeps must be positive", "eigh")
     if not isfinite(tol) or tol <= 0:
-        raise Error("SciJo [eigh]: tol must be finite and positive")
+        raise ScijoError.invalid_argument(
+            "tol must be finite and positive", "eigh"
+        )
 
     var n = A.shape[0]
     var work = zeros[dtype](Shape(n, n))
@@ -114,7 +107,9 @@ def eigh[
             for j in range(i + 1):
                 var value = A.item(i, j)
                 if not isfinite(value):
-                    raise Error("SciJo [eigh]: matrix entries must be finite")
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", "eigh"
+                    )
                 work.store(i * n + j, val=value)
                 work.store(j * n + i, val=value)
     else:
@@ -122,7 +117,9 @@ def eigh[
             for j in range(i, n):
                 var value = A.item(i, j)
                 if not isfinite(value):
-                    raise Error("SciJo [eigh]: matrix entries must be finite")
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", "eigh"
+                    )
                 work.store(i * n + j, val=value)
                 work.store(j * n + i, val=value)
 
@@ -139,8 +136,8 @@ def eigh[
         if off_norm <= tol:
             break
         if sweeps == maxsweeps:
-            raise Error(
-                "SciJo [eigh]: Jacobi failed to converge within maxsweeps"
+            raise ScijoError.convergence(
+                "Jacobi failed to converge within maxsweeps", "eigh"
             )
         sweeps += 1
 
@@ -264,21 +261,9 @@ def eigvalsh[
 def _check_square[dtype: DType](A: NDArray[dtype], location: String) raises:
     """Raises unless `A` is a square 2-D matrix."""
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", location)
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The matrix is not square!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The matrix is not square.", location)
 
 
 def _csqrt[cdtype: ComplexDType](z: ComplexSIMD[cdtype]) -> ComplexSIMD[cdtype]:
@@ -485,7 +470,7 @@ def eigvals[
         The `n` eigenvalues, as a `ComplexNDArray` of shape `(n,)`.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional or not square.
+        ScijoError: If the array is not 2-dimensional or not square.
 
     Examples:
         ```mojo
@@ -631,7 +616,7 @@ def eig[
         length, such that `A @ v[:, i] == w[i] * v[:, i]`.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional or not square.
+        ScijoError: If the array is not 2-dimensional or not square.
 
     Examples:
         ```mojo

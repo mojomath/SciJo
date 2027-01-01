@@ -29,7 +29,7 @@ from scijo.differentiate.utility import (
     generate_central_finite_difference_table,
     generate_forward_finite_difference_table,
 )
-from scijo.errors import InvalidArgumentError
+from scijo.errors import ScijoError
 from scijo.solver import SolverInfo, SolverStatus
 
 # ===----------------------------------------------------------------------=== #
@@ -54,9 +54,7 @@ def derivative[
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
     max_iter: Optional[Int] = None,
-) raises InvalidArgumentError -> DerivativeResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> DerivativeResult[dtype] where dtype.is_floating_point():
     """Computes the first derivative of a scalar function.
 
     Parameters:
@@ -82,7 +80,7 @@ def derivative[
         estimated error, iteration count, and function evaluation count.
 
     Raises:
-        InvalidArgumentError: If the order, evaluation point, tolerances,
+        ScijoError: If the order, evaluation point, tolerances,
             iteration budget or step parameters are invalid.
 
     NOTES:
@@ -136,9 +134,7 @@ def derivative[
     initial_step: Scalar[dtype] = 0.5,
     step_factor: Scalar[dtype] = 2.0,
     max_iter: Optional[Int] = None,
-) raises InvalidArgumentError -> DerivativeResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> DerivativeResult[dtype] where dtype.is_floating_point():
     """Computes the first derivative of a scalar function (args-free overload).
 
     For functions that do not need `args`: `deriv_func` takes only `x`, so
@@ -169,7 +165,7 @@ def derivative[
         estimated error, iteration count, and function evaluation count.
 
     Raises:
-        InvalidArgumentError: If the order, evaluation point, tolerances,
+        ScijoError: If the order, evaluation point, tolerances,
             iteration budget or step parameters are invalid.
 
     Examples:
@@ -190,44 +186,46 @@ def derivative[
         1,
     ), "Unsupported derivative step_direction. Choose -1, 0 or 1."
     if not isfinite(x0):
-        raise InvalidArgumentError(
-            "derivative", "x0", String(x0), "a finite point"
+        raise ScijoError.domain(
+            "x0 expected a finite point, got " + String(x0), "derivative"
         )
     if not isfinite(atol) or atol < 0:
-        raise InvalidArgumentError(
-            "derivative", "atol", String(atol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "atol expected a finite nonnegative tolerance, got " + String(atol),
+            "derivative",
         )
     if not isfinite(rtol) or rtol < 0:
-        raise InvalidArgumentError(
-            "derivative", "rtol", String(rtol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "rtol expected a finite nonnegative tolerance, got " + String(rtol),
+            "derivative",
         )
     if maxiter and max_iter:
-        raise InvalidArgumentError(
-            "derivative", "maxiter", "maxiter and max_iter", "only one keyword"
+        raise ScijoError.invalid_argument(
+            "maxiter expected only one keyword, got maxiter and max_iter",
+            "derivative",
         )
     var iteration_budget = (
         maxiter.value() if maxiter else max_iter.value() if max_iter else 10
     )
     if iteration_budget <= 0:
-        raise InvalidArgumentError(
+        var arg_name = "max_iter" if max_iter else "maxiter"
+        raise ScijoError.invalid_argument(
+            arg_name
+            + " expected a positive iteration budget, got "
+            + String(iteration_budget),
             "derivative",
-            "max_iter" if max_iter else "maxiter",
-            String(iteration_budget),
-            "a positive iteration budget",
         )
     if not isfinite(initial_step) or initial_step <= 0:
-        raise InvalidArgumentError(
+        raise ScijoError.invalid_argument(
+            "initial_step expected a finite positive step, got "
+            + String(initial_step),
             "derivative",
-            "initial_step",
-            String(initial_step),
-            "a finite positive step",
         )
     if not isfinite(step_factor) or step_factor <= 1:
-        raise InvalidArgumentError(
+        raise ScijoError.invalid_argument(
+            "step_factor expected a finite factor greater than one, got "
+            + String(step_factor),
             "derivative",
-            "step_factor",
-            String(step_factor),
-            "a finite factor greater than one",
         )
 
     var coefficients = _coefficients[dtype, step_direction](order)
@@ -280,15 +278,15 @@ def derivative[
 
 def _coefficients[
     dtype: DType, direction: Int
-](order: Int) raises InvalidArgumentError -> List[Scalar[dtype]]:
+](order: Int) raises ScijoError -> List[Scalar[dtype]]:
     # Materialize only the requested row of the compile-time table.
     comptime if direction == 0:
         comptime table = generate_central_finite_difference_table[dtype]()
         comptime for i in range(2, 9, 2):
             if order == i:
                 return materialize[table.get(i).value()]()
-        raise InvalidArgumentError(
-            "derivative", "order", String(order), "2, 4, 6 or 8"
+        raise ScijoError.invalid_argument(
+            "order expected 2, 4, 6 or 8, got " + String(order), "derivative"
         )
     else:
         comptime table = generate_forward_finite_difference_table[
@@ -299,6 +297,7 @@ def _coefficients[
         comptime for i in range(1, 7):
             if order == i:
                 return materialize[table.get(i).value()]()
-        raise InvalidArgumentError(
-            "derivative", "order", String(order), "an integer from 1 to 6"
+        raise ScijoError.invalid_argument(
+            "order expected an integer from 1 to 6, got " + String(order),
+            "derivative",
         )

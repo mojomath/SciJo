@@ -39,7 +39,6 @@ from std.math import isfinite, sqrt
 # External
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import eye, zeros
 from numojo.routines.linalg.products import matmul
@@ -48,6 +47,7 @@ from numojo.routines.manipulation import transpose
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError, ScijoErrorKind
 from .schur import _standardize_2x2, schur
 from .solvers_ext import lu_factor, lu_solve
 
@@ -76,31 +76,17 @@ def _check_2d_square[
 ](A: NDArray[dtype], name: String, location: String) raises -> Int:
     """Validate that `A` is 2-D, square, and finite, returning its size."""
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=name + " must be a 2-dimensional array!",
-                location=location,
-            )
+        raise ScijoError.shape(
+            name + " must be a 2-dimensional array.", location
         )
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=name + " must be a square matrix!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape(name + " must be a square matrix.", location)
     var n = A.shape[0]
     for i in range(n):
         for j in range(n):
             if not isfinite(A.item(i, j)):
-                raise Error(
-                    "SciJo ["
-                    + location
-                    + "]: "
-                    + name
-                    + " entries must be finite"
+                raise ScijoError.domain(
+                    name + " entries must be finite", location
                 )
     return n
 
@@ -116,29 +102,20 @@ def _check_2d_shape[
 ) raises:
     """Validate that `M` is 2-D with shape `(rows, cols)` and finite."""
     if M.ndim != 2 or M.shape[0] != rows or M.shape[1] != cols:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    name
-                    + " must be a 2-D array with shape ("
-                    + String(rows)
-                    + ", "
-                    + String(cols)
-                    + ")!"
-                ),
-                location=location,
-            )
+        raise ScijoError.shape(
+            name
+            + " must be a 2-D array with shape ("
+            + String(rows)
+            + ", "
+            + String(cols)
+            + ").",
+            location,
         )
     for i in range(rows):
         for j in range(cols):
             if not isfinite(M.item(i, j)):
-                raise Error(
-                    "SciJo ["
-                    + location
-                    + "]: "
-                    + name
-                    + " entries must be finite"
+                raise ScijoError.domain(
+                    name + " entries must be finite", location
                 )
 
 
@@ -227,6 +204,7 @@ def _solve_small[
     sing_tol: Scalar[dtype],
     location: String,
     message: String,
+    kind: ScijoErrorKind = ScijoErrorKind.singular,
 ) raises:
     """Solve a small `dim x dim` dense system in place with partial pivoting."""
     for k in range(dim):
@@ -239,7 +217,7 @@ def _solve_small[
                 p = i
 
         if not isfinite(max_abs) or max_abs <= sing_tol:
-            raise Error("SciJo [" + location + "]: " + message)
+            raise ScijoError(kind, message, location)
 
         if p != k:
             for j in range(k, dim):
@@ -276,6 +254,7 @@ def _solve_tiny_sylvester_block[
     sing_tol: Scalar[dtype],
     location: String,
     message: String,
+    kind: ScijoErrorKind = ScijoErrorKind.singular,
 ) raises -> List[Scalar[dtype]]:
     """Solve `A_blk @ Y + Y @ B_blk = rhs` for `mb, nb in {1, 2}`."""
     var dim = mb * nb
@@ -291,7 +270,7 @@ def _solve_tiny_sylvester_block[
             for c in range(nb):
                 mat[row * dim + p * nb + c] += B_blk[c * nb + q]
 
-    _solve_small[dtype](mat, rhs_work, dim, sing_tol, location, message)
+    _solve_small[dtype](mat, rhs_work, dim, sing_tol, location, message, kind)
     return rhs_work^
 
 
@@ -362,6 +341,7 @@ def _swap_adjacent_schur_blocks[
         sing_tol,
         "solve_continuous_are",
         "Failed to reorder Schur form: adjacent blocks share an eigenvalue",
+        ScijoErrorKind.numerical,
     )
 
     # Form M = [[X], [I_{n2}]] of shape (nb, n2) and scale for QR stability.
@@ -509,7 +489,7 @@ def solve_sylvester[
         Solution matrix `X` of shape `(m, n)` satisfying `A @ X + X @ B = Q`.
 
     Raises:
-        Error: If inputs are not 2-D, have incompatible shapes, or contain
+        ScijoError: If inputs are not 2-D, have incompatible shapes, or contain
             nonfinite entries; if `schur` fails to converge; or if `A` and
             `-B` share an eigenvalue (singular Sylvester operator).
     """
@@ -543,9 +523,9 @@ def solve_sylvester[
 
     var scale = _frobenius_norm[dtype](R) + _frobenius_norm[dtype](S)
     if scale == 0:
-        raise Error(
-            "SciJo [solve_sylvester]: system is singular (A and -B share an"
-            " eigenvalue)"
+        raise ScijoError.singular(
+            "system is singular (A and -B share an eigenvalue)",
+            "solve_sylvester",
         )
     var sing_tol = Scalar[dtype](max(16, 4 * (m + n))) * _eps[dtype]() * scale
 
@@ -623,7 +603,7 @@ def solve_continuous_lyapunov[
         `A @ X + X @ A.T = Q`.
 
     Raises:
-        Error: If inputs are not 2-D, square, matching in shape, or finite;
+        ScijoError: If inputs are not 2-D, square, matching in shape, or finite;
             if `schur` fails to converge; or if `A` and `-A` share an
             eigenvalue (singular Lyapunov operator).
     """
@@ -647,9 +627,9 @@ def solve_continuous_lyapunov[
 
     var scale = Scalar[dtype](2) * _frobenius_norm[dtype](R)
     if scale == 0:
-        raise Error(
-            "SciJo [solve_continuous_lyapunov]: system is singular (A and -A"
-            " share an eigenvalue)"
+        raise ScijoError.singular(
+            "system is singular (A and -A share an eigenvalue)",
+            "solve_continuous_lyapunov",
         )
     var sing_tol = Scalar[dtype](max(16, 8 * n)) * _eps[dtype]() * scale
 
@@ -734,7 +714,7 @@ def solve_discrete_lyapunov[
         `A @ X @ A.T - X + Q = 0`.
 
     Raises:
-        Error: If inputs are not 2-D, square, matching in shape, or finite;
+        ScijoError: If inputs are not 2-D, square, matching in shape, or finite;
             if `schur` fails to converge; or if any pair of eigenvalues of
             `A` satisfies `lambda_i * lambda_j == 1`.
     """
@@ -859,21 +839,16 @@ def solve_continuous_are[
         Symmetric stabilizing solution matrix `X` of shape `(n, n)`.
 
     Raises:
-        Error: If inputs are not 2-D, have incompatible shapes, or contain
+        ScijoError: If inputs are not 2-D, have incompatible shapes, or contain
             nonfinite entries; if `R` is singular; if `schur` fails to
             converge; if `H` does not have exactly `n` eigenvalues with
             strictly negative real part; or if `U11` is singular.
     """
     var n = _check_2d_square[dtype](A, "A", "solve_continuous_are")
     if B.ndim != 2 or B.shape[0] != n:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    "B must be a 2-D array with leading dimension matching A!"
-                ),
-                location="solve_continuous_are",
-            )
+        raise ScijoError.shape(
+            "B must be a 2-D array with leading dimension matching A.",
+            "solve_continuous_are",
         )
     var m = B.shape[1]
     _check_2d_shape[dtype](B, n, m, "B", "solve_continuous_are")
@@ -883,8 +858,8 @@ def solve_continuous_are[
     if n == 0:
         return zeros[dtype](Shape(0, 0))
     if m == 0:
-        raise Error(
-            "SciJo [solve_continuous_are]: B must have at least 1 column"
+        raise ScijoError.shape(
+            "B must have at least 1 column", "solve_continuous_are"
         )
 
     var S = zeros[dtype](Shape(n, n))
@@ -930,9 +905,12 @@ def solve_continuous_are[
                 T.load(s0 * dim + s0) + T.load((s0 + 1) * dim + s0 + 1)
             )
         if abs(real_part) <= imag_tol:
-            raise Error(
-                "SciJo [solve_continuous_are]: Hamiltonian has an eigenvalue"
-                " on or too close to the imaginary axis"
+            raise ScijoError.numerical(
+                (
+                    "Hamiltonian has an eigenvalue on or too close to the"
+                    " imaginary axis"
+                ),
+                "solve_continuous_are",
             )
         if real_part < 0:
             is_neg.append(True)
@@ -941,11 +919,12 @@ def solve_continuous_are[
             is_neg.append(False)
 
     if neg_count != n:
-        raise Error(
-            "SciJo [solve_continuous_are]: expected exactly "
+        raise ScijoError.numerical(
+            "expected exactly "
             + String(n)
             + " eigenvalues with negative real part, found "
-            + String(neg_count)
+            + String(neg_count),
+            "solve_continuous_are",
         )
 
     # Bubble all negative-real-part blocks to the top-left n x n corner.
@@ -1022,21 +1001,16 @@ def solve_discrete_are[
         Symmetric solution matrix `X` of shape `(n, n)`.
 
     Raises:
-        Error: If inputs are not 2-D, have incompatible shapes, or contain
+        ScijoError: If inputs are not 2-D, have incompatible shapes, or contain
             nonfinite entries; if `R` or an iteration matrix
             `I + G_k @ H_k` is singular; if iterates become nonfinite; or
             if SDA fails to converge within 60 iterations.
     """
     var n = _check_2d_square[dtype](A, "A", "solve_discrete_are")
     if B.ndim != 2 or B.shape[0] != n:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    "B must be a 2-D array with leading dimension matching A!"
-                ),
-                location="solve_discrete_are",
-            )
+        raise ScijoError.shape(
+            "B must be a 2-D array with leading dimension matching A.",
+            "solve_discrete_are",
         )
     var m = B.shape[1]
     _check_2d_shape[dtype](B, n, m, "B", "solve_discrete_are")
@@ -1046,7 +1020,9 @@ def solve_discrete_are[
     if n == 0:
         return zeros[dtype](Shape(0, 0))
     if m == 0:
-        raise Error("SciJo [solve_discrete_are]: B must have at least 1 column")
+        raise ScijoError.shape(
+            "B must have at least 1 column", "solve_discrete_are"
+        )
 
     var lu_r = lu_factor[dtype](R)
     var r_inv_bt = lu_solve[dtype](lu_r, transpose(B))
@@ -1080,9 +1056,8 @@ def solve_discrete_are[
                     or not isfinite(G_next.load(i * n + j))
                     or not isfinite(H_next.load(i * n + j))
                 ):
-                    raise Error(
-                        "SciJo [solve_discrete_are]: SDA iterates became"
-                        " nonfinite"
+                    raise ScijoError.numerical(
+                        "SDA iterates became nonfinite", "solve_discrete_are"
                     )
 
         var diff_norm = _inf_norm[dtype](H_next - H_k)
@@ -1094,8 +1069,7 @@ def solve_discrete_are[
         G_k = G_next^
         H_k = H_next^
 
-    raise Error(
-        "SciJo [solve_discrete_are]: SDA failed to converge within "
-        + String(maxiter)
-        + " iterations"
+    raise ScijoError.convergence(
+        "SDA failed to converge within " + String(maxiter) + " iterations",
+        "solve_discrete_are",
     )

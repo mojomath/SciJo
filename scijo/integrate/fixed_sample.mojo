@@ -25,11 +25,12 @@ Examples
 # External
 # ===----------------------------------------------------------------------=== #
 import numojo as nm
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import (
     NDArray,
     NDArrayShape,
 )
+
+from scijo.errors import ScijoError
 
 # ===----------------------------------------------------------------------=== #
 # Trapezoid
@@ -61,8 +62,8 @@ def trapezoid[
         Returns 0.0 for arrays with fewer than 2 elements.
 
     Raises:
-        Error: If y is not 1-D.
-        Error: If y is empty.
+        ScijoError: If y is not 1-D.
+        ScijoError: If y is empty.
 
     Examples:
         ```mojo
@@ -76,12 +77,12 @@ def trapezoid[
     """
 
     if y.ndim != 1:
-        raise Error(
-            "SciJo [trapezoid]: Expected 1-D y, got ndim=" + String(y.ndim)
+        raise ScijoError.shape(
+            "Expected 1-D y, got ndim=" + String(y.ndim), "trapezoid"
         )
 
     if y.size == 0:
-        raise Error("SciJo [trapezoid]: Cannot integrate an empty array.")
+        raise ScijoError.shape("Cannot integrate an empty array.", "trapezoid")
 
     if y.size == 1:
         return Scalar[dtype](0.0)
@@ -122,8 +123,8 @@ def trapezoid[
         Returns 0.0 for arrays with fewer than 2 elements.
 
     Raises:
-        Error: If y or x are not 1-D, or if their sizes differ.
-        Error: If y is empty.
+        ScijoError: If y or x are not 1-D, or if their sizes differ.
+        ScijoError: If y is empty.
 
     Examples:
         ```mojo
@@ -137,56 +138,42 @@ def trapezoid[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
-                    " for y (e.g. shape (N,))."
-                ).format(y.ndim),
-                location="trapezoid(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
+                " for y (e.g. shape (N,))."
+            ).format(y.ndim),
+            "trapezoid(y, x)",
         )
 
     if y.size == 0:
-        raise Error(
-            NumojoError(
-                category="value",
-                message=(
-                    "Cannot integrate over an empty array. Provide a non-empty"
-                    " array for y."
-                ),
-                location="trapezoid(y, x)",
-            )
+        raise ScijoError.shape(
+            (
+                "Cannot integrate over an empty array. Provide a non-empty"
+                " array for y."
+            ),
+            "trapezoid(y, x)",
         )
 
     if y.size == 1:
         return Scalar[dtype](0.0)
 
     if x.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected x to be 1-D, received ndim={}. Provide a 1-D"
-                    " NDArray for x."
-                ).format(x.ndim),
-                location="trapezoid(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected x to be 1-D, received ndim={}. Provide a 1-D"
+                " NDArray for x."
+            ).format(x.ndim),
+            "trapezoid(y, x)",
         )
 
     if y.size != x.size:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    String(
-                        "Size mismatch: y.size={} != x.size={}. Ensure x and y"
-                        " have identical lengths."
-                    ).format(y.size, x.size)
-                ),
-                location="trapezoid(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Size mismatch: y.size={} != x.size={}. Ensure x and y"
+                " have identical lengths."
+            ).format(y.size, x.size),
+            "trapezoid(y, x)",
         )
 
     var integral: Scalar[dtype] = 0.0
@@ -230,7 +217,7 @@ def simpson[
         Definite integral approximated by Simpson's rule.
 
     Raises:
-        Error: If y is not 1-D.
+        ScijoError: If y is not 1-D.
 
     Examples:
         ```mojo
@@ -243,16 +230,13 @@ def simpson[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
-                    " for y (e.g. shape (N,)). Only 1-D arrays are supported"
-                    " currently."
-                ).format(y.ndim),
-                location="simpson(y, dx=1.0)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
+                " for y (e.g. shape (N,)). Only 1-D arrays are supported"
+                " currently."
+            ).format(y.ndim),
+            "simpson(y, dx=1.0)",
         )
     var integral: Scalar[dtype] = 0.0
     comptime multiplier: Scalar[dtype] = 1.0 / 6.0
@@ -305,7 +289,7 @@ def simpson[
         Definite integral approximated by Simpson's rule.
 
     Raises:
-        Error: If y or x are not 1-D, or if their sizes differ.
+        ScijoError: If y or x are not 1-D, or if their sizes differ.
 
     Examples:
         ```mojo
@@ -319,42 +303,31 @@ def simpson[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
-                    " for y (e.g. shape (N,)). Only 1-D arrays are supported"
-                    " currently."
-                ).format(y.ndim),
-                location="simpson(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
+                " for y (e.g. shape (N,)). Only 1-D arrays are supported"
+                " currently."
+            ).format(y.ndim),
+            "simpson(y, x)",
         )
 
     if x.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected x to be 1-D, received ndim={}. Provide a 1-D"
-                    " NDArray for x."
-                ).format(x.ndim),
-                location="simpson(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected x to be 1-D, received ndim={}. Provide a 1-D"
+                " NDArray for x."
+            ).format(x.ndim),
+            "simpson(y, x)",
         )
 
     if y.size != x.size:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    String(
-                        "Size mismatch: y.size={} != x.size={}. Ensure x and y"
-                        " have identical lengths."
-                    ).format(y.size, x.size)
-                ),
-                location="simpson(y, x)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Size mismatch: y.size={} != x.size={}. Ensure x and y"
+                " have identical lengths."
+            ).format(y.size, x.size),
+            "simpson(y, x)",
         )
 
     var integral: Scalar[dtype] = 0.0
@@ -427,8 +400,8 @@ def romb[
         Best Romberg estimate of the definite integral.
 
     Raises:
-        Error: If y is not 1-D.
-        Error: If y.size is not of the form ``2^k + 1`` for integer k ≥ 1.
+        ScijoError: If y is not 1-D.
+        ScijoError: If y.size is not of the form ``2^k + 1`` for integer k ≥ 1.
 
     Examples:
         ```mojo
@@ -441,30 +414,24 @@ def romb[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=String(
-                    "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
-                    " for y (e.g. shape (N,)). Only 1-D arrays are supported"
-                    " currently."
-                ).format(y.ndim),
-                location="romb(y, dx=1.0)",
-            )
+        raise ScijoError.shape(
+            String(
+                "Expected y to be 1-D, received ndim={}. Pass a 1-D NDArray"
+                " for y (e.g. shape (N,)). Only 1-D arrays are supported"
+                " currently."
+            ).format(y.ndim),
+            "romb(y, dx=1.0)",
         )
 
     var n = y.size
     var n_minus_1 = n - 1
     if n < 3 or (n_minus_1 & (n_minus_1 - 1)) != 0:
-        raise Error(
-            NumojoError(
-                category="value",
-                message=String(
-                    "y.size must be 2^k + 1 for integer k ≥ 1 (e.g. 3, 5, 9,"
-                    " 17, 33, …), got {}."
-                ).format(n),
-                location="romb(y, dx=1.0)",
-            )
+        raise ScijoError.invalid_argument(
+            String(
+                "y.size must be 2^k + 1 for integer k ≥ 1 (e.g. 3, 5, 9,"
+                " 17, 33, …), got {}."
+            ).format(n),
+            "romb(y, dx=1.0)",
         )
 
     var k: Int = 0
@@ -542,7 +509,7 @@ def cumulative_trapezoid[
         `initial` is None, or ``(n,)`` if `initial` is provided.
 
     Raises:
-        Error: If y is not 1-D or has fewer than 2 elements.
+        ScijoError: If y is not 1-D or has fewer than 2 elements.
 
     Examples:
         ```mojo
@@ -556,14 +523,14 @@ def cumulative_trapezoid[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: Expected 1-D array, got ndim="
-            + String(y.ndim)
+        raise ScijoError.shape(
+            "Expected 1-D array, got ndim=" + String(y.ndim),
+            "cumulative_trapezoid",
         )
     if y.size < 2:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: Need at least 2 elements, got "
-            + String(y.size)
+        raise ScijoError.shape(
+            "Need at least 2 elements, got " + String(y.size),
+            "cumulative_trapezoid",
         )
 
     var n = y.size
@@ -611,7 +578,7 @@ def cumulative_trapezoid[
         NDArray of cumulative integral values. Shape ``(n-1,)`` or ``(n,)``.
 
     Raises:
-        Error: If y or x are not 1-D, sizes differ, or fewer than 2 elements.
+        ScijoError: If y or x are not 1-D, sizes differ, or fewer than 2 elements.
 
     Examples:
         ```mojo
@@ -626,27 +593,28 @@ def cumulative_trapezoid[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: Expected 1-D y, got ndim="
-            + String(y.ndim)
+        raise ScijoError.shape(
+            "Expected 1-D y, got ndim=" + String(y.ndim),
+            "cumulative_trapezoid",
         )
     if x.ndim != 1:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: Expected 1-D x, got ndim="
-            + String(x.ndim)
+        raise ScijoError.shape(
+            "Expected 1-D x, got ndim=" + String(x.ndim),
+            "cumulative_trapezoid",
         )
     if y.size != x.size:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: y.size ("
+        raise ScijoError.shape(
+            "y.size ("
             + String(y.size)
             + ") != x.size ("
             + String(x.size)
-            + ")"
+            + ")",
+            "cumulative_trapezoid",
         )
     if y.size < 2:
-        raise Error(
-            "SciJo [cumulative_trapezoid]: Need at least 2 elements, got "
-            + String(y.size)
+        raise ScijoError.shape(
+            "Need at least 2 elements, got " + String(y.size),
+            "cumulative_trapezoid",
         )
 
     var n = y.size
@@ -705,7 +673,7 @@ def cumulative_simpson[
         NDArray of cumulative integral values. Shape ``(n-1,)`` or ``(n,)``.
 
     Raises:
-        Error: If y is not 1-D or has fewer than 3 elements.
+        ScijoError: If y is not 1-D or has fewer than 3 elements.
 
     Examples:
         ```mojo
@@ -718,14 +686,14 @@ def cumulative_simpson[
         ```
     """
     if y.ndim != 1:
-        raise Error(
-            "SciJo [cumulative_simpson]: Expected 1-D array, got ndim="
-            + String(y.ndim)
+        raise ScijoError.shape(
+            "Expected 1-D array, got ndim=" + String(y.ndim),
+            "cumulative_simpson",
         )
     if y.size < 3:
-        raise Error(
-            "SciJo [cumulative_simpson]: Need at least 3 elements, got "
-            + String(y.size)
+        raise ScijoError.shape(
+            "Need at least 3 elements, got " + String(y.size),
+            "cumulative_simpson",
         )
 
     var n = y.size

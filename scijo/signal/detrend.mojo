@@ -21,6 +21,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.solving import lstsq
 
 # ===----------------------------------------------------------------------=== #
@@ -53,8 +54,8 @@ def detrend[
         The detrended data, same shape as `data`.
 
     Raises:
-        Error: If data is not 1-D, or is empty.
-        Error: If type is not one of `"linear"`, `"constant"`.
+        ScijoError: If data is not 1-D, or is empty.
+        ScijoError: If type is not one of `"linear"`, `"constant"`.
 
     Examples:
         ```mojo
@@ -67,10 +68,10 @@ def detrend[
         ```
     """
     if data.ndim != 1:
-        raise Error("SciJo [detrend]: data must be a 1-D array")
+        raise ScijoError.shape("data must be a 1-D array", "detrend")
     var n = data.size
     if n == 0:
-        raise Error("SciJo [detrend]: data must be non-empty")
+        raise ScijoError.shape("data must be non-empty", "detrend")
 
     var result = NDArray[dtype](Shape(n))
 
@@ -98,8 +99,6 @@ def detrend[
             result.store(i, val=data.item(i) - fitted)
         return result^
     else:
-        raise Error(
-            "SciJo [detrend]: type must be 'linear' or 'constant', got '"
-            + type
-            + "'"
+        raise ScijoError.invalid_argument(
+            "type must be 'linear' or 'constant', got '" + type + "'", "detrend"
         )

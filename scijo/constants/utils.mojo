@@ -18,6 +18,7 @@ from std.builtin.value import materialize
 # ===----------------------------------------------------------------------=== #
 from scijo.constants.codata import physical_constants
 from scijo.constants.constants import c
+from scijo.errors import ScijoError
 
 comptime f64 = DType.float64
 """Alias for the 64-bit floating-point data type (f64)."""
@@ -37,12 +38,14 @@ def value(key: String) raises -> Scalar[DType.float64]:
         The numerical value of the constant.
 
     Raises:
-        Error: If the constant name is not found.
+        ScijoError: If the constant name is not found.
     """
     var physical_constants = materialize[physical_constants]()
     if key in physical_constants:
         return physical_constants[key].value
-    raise Error("Unknown physical constant: '" + key + "'")
+    raise ScijoError.invalid_argument(
+        "Unknown physical constant: '" + key + "'", "value"
+    )
 
 
 def unit(key: String) raises -> String:
@@ -55,12 +58,14 @@ def unit(key: String) raises -> String:
         The unit string of the constant.
 
     Raises:
-        Error: If the constant name is not found.
+        ScijoError: If the constant name is not found.
     """
     var physical_constants = materialize[physical_constants]()
     if key in physical_constants:
         return physical_constants[key].unit
-    raise Error("Unknown physical constant: '" + key + "'")
+    raise ScijoError.invalid_argument(
+        "Unknown physical constant: '" + key + "'", "unit"
+    )
 
 
 def precision(key: String) raises -> Scalar[DType.float64]:
@@ -73,7 +78,7 @@ def precision(key: String) raises -> Scalar[DType.float64]:
         The relative precision of the constant.
 
     Raises:
-        Error: If the constant name is not found.
+        ScijoError: If the constant name is not found.
     """
     var physical_constants = materialize[physical_constants]()
     if key in physical_constants:
@@ -82,7 +87,9 @@ def precision(key: String) raises -> Scalar[DType.float64]:
             return constant.uncertainty / constant.value
         else:
             return 0.0
-    raise Error("Unknown physical constant: '" + key + "'")
+    raise ScijoError.invalid_argument(
+        "Unknown physical constant: '" + key + "'", "precision"
+    )
 
 
 def find(substring: String = "") raises -> List[String]:
@@ -120,13 +127,15 @@ def get_constant_tuple(
         Tuple containing (value, unit, uncertainty).
 
     Raises:
-        Error: If the constant name is not found.
+        ScijoError: If the constant name is not found.
     """
     var physical_constants = materialize[physical_constants]()
     if key in physical_constants:
         var constant = physical_constants[key]
         return (constant.value, constant.unit, constant.uncertainty)
-    raise Error("Unknown physical constant: '" + key + "'")
+    raise ScijoError.invalid_argument(
+        "Unknown physical constant: '" + key + "'", "get_constant_tuple"
+    )
 
 
 def list_all_constants() raises -> List[String]:
@@ -166,7 +175,7 @@ def convert_temperature[
         The converted temperature value in the target scale.
 
     Raises:
-        Error: If old_scalar/new_scalar is not one of "Celsius",
+        ScijoError: If old_scalar/new_scalar is not one of "Celsius",
             "Fahrenheit", "Kelvin".
 
     Examples:
@@ -200,9 +209,12 @@ def convert_temperature[
     elif old_scalar == "Kelvin" and new_scalar == "Fahrenheit":
         return ((value - 273.15) * 9.0 / 5.0) + 32.0
     else:
-        raise Error(
-            "Invalid temperature scales provided. Supported scales are:"
-            " Celsius, Fahrenheit, Kelvin."
+        raise ScijoError.invalid_argument(
+            (
+                "Invalid temperature scales provided. Supported scales are:"
+                " Celsius, Fahrenheit, Kelvin."
+            ),
+            "convert_temperature",
         )
 
 

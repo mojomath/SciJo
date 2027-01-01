@@ -22,7 +22,7 @@ from std.utils import StaticTuple
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.errors import InvalidArgumentError
+from scijo.errors import ScijoError
 from scijo.integrate.utility import (
     gk15_gauss_weights,
     gk15_kronrod_weights,
@@ -544,7 +544,7 @@ def quad[
         estimate, and status fields.
 
     Raises:
-        InvalidArgumentError: If the limits or tolerances are invalid.
+        ScijoError: If the limits or tolerances are invalid.
 
     NOTES:
         Method `"qng"` performs non-adaptive Gauss-Kronrod-Patterson quadrature.
@@ -602,7 +602,7 @@ def quad[
         estimate, and status fields.
 
     Raises:
-        InvalidArgumentError: If the limits or tolerances are invalid.
+        ScijoError: If the limits or tolerances are invalid.
     """
 
     comptime assert (
@@ -615,20 +615,25 @@ def quad[
         method != "qng" or qag_rule == QAG_GK21
     ), "QNG uses a fixed rule cascade"
     if limit <= 0:
-        raise InvalidArgumentError(
-            "quad", "limit", String(limit), "a positive subinterval budget"
+        raise ScijoError.invalid_argument(
+            "limit expected a positive subinterval budget, got "
+            + String(limit),
+            "quad",
         )
     if not isfinite(a) or not isfinite(b):
-        raise InvalidArgumentError(
-            "quad", "bounds", String((a, b)), "finite integration bounds"
+        raise ScijoError.domain(
+            "bounds expected finite integration bounds, got " + String((a, b)),
+            "quad",
         )
     if not isfinite(atol) or atol < 0:
-        raise InvalidArgumentError(
-            "quad", "atol", String(atol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "atol expected a finite nonnegative tolerance, got " + String(atol),
+            "quad",
         )
     if not isfinite(rtol) or rtol < 0:
-        raise InvalidArgumentError(
-            "quad", "rtol", String(rtol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "rtol expected a finite nonnegative tolerance, got " + String(rtol),
+            "quad",
         )
 
     if a == b:

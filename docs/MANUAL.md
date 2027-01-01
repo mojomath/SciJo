@@ -223,12 +223,12 @@ or an unrepresentable step stops refinement with `non_finite` or
 even in an interrupted round. Each full round uses `order + 1` calls.
 `info.njev` is zero because the solver only calls the supplied function.
 
-Invalid runtime arguments raise `InvalidArgumentError` before any callback.
+Invalid runtime arguments raise `ScijoError` before any callback.
 Use a supported order, a finite `x0`, finite nonnegative tolerances,
 a positive `maxiter`, a finite positive `initial_step` and a finite
 `step_factor` greater than one. The default budget is 10 iterations.
 The legacy keyword `max_iter` still works. Supplying both spellings raises
-`InvalidArgumentError` before the first evaluation.
+`ScijoError` before the first evaluation.
 
 ### `jacobian` and `hessian`
 
@@ -393,8 +393,8 @@ def main() raises:
     var area_sim_x  = simpson(y, x)
 ```
 
-All three currently require **1-D input** - every routine raises (via
-`NumojoError`) if `y.ndim != 1`, there is no `axis` argument that does
+All three currently require **1-D input** - every routine raises a
+`ScijoError` (`ScijoErrorKind.shape`) if `y.ndim != 1`, there is no `axis` argument that does
 anything yet despite the parameter existing in the signature for
 SciPy-compatibility. `trapezoid` and `simpson` on an empty or single-point
 array return `0.0` rather than raising (for `trapezoid`); `romb` raises if
@@ -1357,13 +1357,26 @@ chi-squared, F, and beta distributions.
 
 ## Errors
 
-Scalar root solvers and `derivative` declare `raises InvalidArgumentError`. Unsupported
+SciJo uses a unified enum-based error system in `scijo.errors` (re-exported
+from `scijo`), mirroring NuMojo's `numojo.core.typed_error` design:
+
+- `ScijoErrorKind`: `invalid_argument`, `shape`, `domain`, `numerical`,
+  `convergence`, `singular`, and `index`.
+- `ScijoError`: carries `kind: ScijoErrorKind`, `message: String`, and
+  `location: Optional[String]`, with static constructors
+  (`ScijoError.invalid_argument(...)`, `ScijoError.shape(...)`,
+  `ScijoError.domain(...)`, `ScijoError.numerical(...)`,
+  `ScijoError.convergence(...)`, `ScijoError.singular(...)`,
+  `ScijoError.index(...)`).
+
+Scalar root solvers and `derivative` declare `raises ScijoError`. Unsupported
 methods and a Newton call without a derivative fail at compile time.
 Invalid runtime inputs raise before the first objective call, except that
-a sign check needs both endpoint evaluations. Inspect the structured error
-directly at the call site.
+a sign check needs both endpoint evaluations. Inspect `e.kind`, `e.message`,
+and `e.location` directly at the call site.
 
 ```mojo
+from scijo.errors import ScijoError, ScijoErrorKind
 from scijo.optimize import bisect
 
 def main() raises:
@@ -1373,32 +1386,15 @@ def main() raises:
     try:
         _ = bisect[DType.float64](f, (0.0, 2.0), maxiter=0)
     except e:
-        print(e.operation, e.argument, e.actual, e.expected)
+        if e.kind == ScijoErrorKind.invalid_argument:
+            print(e.message, e.location.or_else(""))
 ```
 
-Use `from scijo.errors import InvalidArgumentError` to preserve the type
-in a wrapper's `raises InvalidArgumentError` declaration. A generic
-`raises` wrapper exposes a Mojo `Error` with the formatted context.
+Use `from scijo.errors import ScijoError` to preserve the typed error in a
+wrapper's `raises ScijoError` declaration. Functions that also propagate
+NuMojo or user callback errors use a generic `raises` declaration and still
+raise `ScijoError` formatted as `<Kind>: <message> [at <location>]`.
 A valid solve that stalls or exhausts its budget returns a result instead.
-
-Other SciJo modules still use two common forms of runtime errors.
-
-Some functions raise a plain `Error` with a descriptive message.
-Others, including `trapezoid`, `simpson` and `romb`, build an `Error` from
-`NumojoError`, which carries a `category`, a `message` and a `location`:
-
-```mojo
-raise Error(
-    NumojoError(
-        category="shape",
-        message="Expected y to be 1-D, received ndim=2.",
-        location="trapezoid(y, dx=1.0)",
-    )
-)
-```
-
-These two forms expose a generic Mojo `Error`. Check each function's
-`Raises` section for the constraints it enforces.
 
 ---
 

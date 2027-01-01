@@ -28,6 +28,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.fft.fastfourier import fft, ifft
 from scijo.signal.utility import _trim_to_mode
 
@@ -68,8 +69,8 @@ def fftconvolve[
         The convolution of `a` and `b`, trimmed to `mode`.
 
     Raises:
-        Error: If a or b is not 1-D, or either is empty.
-        Error: If mode is not one of `"full"`, `"same"`, `"valid"`.
+        ScijoError: If a or b is not 1-D, or either is empty.
+        ScijoError: If mode is not one of `"full"`, `"same"`, `"valid"`.
 
     Examples:
         ```mojo
@@ -83,9 +84,9 @@ def fftconvolve[
         ```
     """
     if a.ndim != 1 or b.ndim != 1:
-        raise Error("SciJo [fftconvolve]: a and b must both be 1-D arrays")
+        raise ScijoError.shape("a and b must both be 1-D arrays", "fftconvolve")
     if a.size == 0 or b.size == 0:
-        raise Error("SciJo [fftconvolve]: a and b must both be non-empty")
+        raise ScijoError.shape("a and b must both be non-empty", "fftconvolve")
 
     var n_a = a.size
     var n_b = b.size

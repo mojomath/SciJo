@@ -15,6 +15,8 @@ full-length linear convolution to `mode="same"`/`"valid"` output.
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
 
+from scijo.errors import ScijoError
+
 # ===----------------------------------------------------------------------=== #
 # Mode trimming
 # ===----------------------------------------------------------------------=== #
@@ -46,7 +48,7 @@ def _trim_to_mode[
         The trimmed result for the requested mode.
 
     Raises:
-        Error: If mode is not one of `"full"`, `"same"`, `"valid"`.
+        ScijoError: If mode is not one of `"full"`, `"same"`, `"valid"`.
     """
     if mode == "full":
         return full.copy()
@@ -59,10 +61,9 @@ def _trim_to_mode[
         var lo = n_a if n_a < n_b else n_b
         target = hi - lo + 1
     else:
-        raise Error(
-            "SciJo [signal]: mode must be 'full', 'same', or 'valid', got '"
-            + mode
-            + "'"
+        raise ScijoError.invalid_argument(
+            "mode must be 'full', 'same', or 'valid', got '" + mode + "'",
+            "_trim_to_mode",
         )
 
     var current = full.size

@@ -6,6 +6,11 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
 ## [Unreleased]
 ### Added
+- **`scijo.errors`**:
+  - Unified enum-based `ScijoErrorKind` (`invalid_argument`, `shape`, `domain`,
+    `numerical`, `convergence`, `singular`, `index`) and `ScijoError` struct
+    with static constructors and optional source `location`, mirroring NuMojo's
+    `numojo.core.typed_error` design; re-exported from `scijo`.
 - **`scijo.linalg`**:
   - `hessenberg` (Householder reduction to upper Hessenberg form) and `schur`
     (real Schur decomposition via Francis implicit double-shift QR with

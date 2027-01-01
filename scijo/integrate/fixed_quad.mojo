@@ -28,6 +28,7 @@ from std.math import cos
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.integrate.utility import IntegralResult
 
 # ===----------------------------------------------------------------------=== #
@@ -58,10 +59,12 @@ def _gauss_legendre_nodes_weights[
         A tuple `(nodes, weights)`, each of length `n`.
 
     Raises:
-        Error: If n < 1.
+        ScijoError: If n < 1.
     """
     if n < 1:
-        raise Error("n must be >= 1, got " + String(n))
+        raise ScijoError.invalid_argument(
+            "n must be >= 1, got " + String(n), "_gauss_legendre_nodes_weights"
+        )
 
     var nodes = List[Scalar[dtype]](capacity=n)
     var weights = List[Scalar[dtype]](capacity=n)
@@ -145,7 +148,7 @@ def fixed_quad[
         The estimated integral value.
 
     Raises:
-        Error: If n < 1.
+        ScijoError: If n < 1.
     """
 
     def bound(x: Scalar[dtype]) {integrand_func, args} -> Scalar[dtype]:
@@ -188,7 +191,7 @@ def fixed_quad[
         The estimated integral value.
 
     Raises:
-        Error: If n < 1.
+        ScijoError: If n < 1.
     """
     var nw = _gauss_legendre_nodes_weights[dtype](n)
     ref nodes = nw[0]
@@ -259,7 +262,7 @@ def dblquad[
         `ier` is 0 on success.
 
     Raises:
-        Error: If n < 1.
+        ScijoError: If n < 1.
     """
 
     def bound(y: Scalar[dtype], x: Scalar[dtype]) {func, args} -> Scalar[dtype]:
@@ -405,7 +408,7 @@ def tplquad[
         `ier` is 0 on success.
 
     Raises:
-        Error: If n < 1.
+        ScijoError: If n < 1.
     """
 
     def bound(
@@ -595,7 +598,7 @@ def nquad[
         nested recursion and are left at 0; `ier` is 0 on success.
 
     Raises:
-        Error: If ranges is empty.
+        ScijoError: If ranges is empty.
     """
 
     def bound(x: List[Scalar[dtype]]) {func, args} -> Scalar[dtype]:
@@ -616,7 +619,9 @@ def nquad[
     """Integrates a function of the coordinate list over constant bounds."""
     var ndim = len(ranges)
     if ndim == 0:
-        raise Error("nquad requires at least one integration range")
+        raise ScijoError.shape(
+            "nquad requires at least one integration range", "nquad"
+        )
 
     var coords = List[Scalar[dtype]]()
     var integral = _nquad_rec[dtype](func, ranges, coords, 0, ndim, n)

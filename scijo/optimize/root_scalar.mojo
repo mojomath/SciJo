@@ -9,7 +9,7 @@ Newton's method.
 
 All methods require finite starting values, a positive iteration budget
 and finite, nonnegative tolerances with at least one positive tolerance.
-Invalid arguments raise `InvalidArgumentError` before evaluating the
+Invalid arguments raise `ScijoError` before evaluating the
 objective, except that checking a sign change requires both endpoint values.
 Unsupported methods and Newton calls without a derivative fail to compile.
 """
@@ -19,7 +19,7 @@ Unsupported methods and Newton calls without a derivative fail to compile.
 # ===----------------------------------------------------------------------=== #
 from std.math import isfinite
 
-from scijo.errors import InvalidArgumentError
+from scijo.errors import ScijoError
 from scijo.optimize.utility import RootResult, _validate_options
 from scijo.solver import SolverInfo, SolverStatus
 
@@ -28,10 +28,11 @@ def _validate_bracket[
     operation: String, dtype: DType
 ](
     bracket: Tuple[Scalar[dtype], Scalar[dtype]]
-) raises InvalidArgumentError where dtype.is_floating_point():
+) raises ScijoError where dtype.is_floating_point():
     if not isfinite(bracket[0]) or not isfinite(bracket[1]):
-        raise InvalidArgumentError(
-            operation, "bracket", String(bracket), "two finite endpoints"
+        raise ScijoError.domain(
+            "bracket expected two finite endpoints, got " + String(bracket),
+            operation,
         )
 
 
@@ -39,14 +40,13 @@ def _validate_signs[
     operation: String, dtype: DType
 ](
     fa: Scalar[dtype], fb: Scalar[dtype]
-) raises InvalidArgumentError where dtype.is_floating_point():
+) raises ScijoError where dtype.is_floating_point():
     # Exact endpoint roots have already returned. Multiplication can underflow.
     if (fa < 0) == (fb < 0):
-        raise InvalidArgumentError(
+        raise ScijoError.domain(
+            "bracket expected opposite signs for f(a) and f(b), got "
+            + String((fa, fb)),
             operation,
-            "bracket",
-            String((fa, fb)),
-            "opposite signs for f(a) and f(b)",
         )
 
 
@@ -65,9 +65,7 @@ def root_scalar[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root of a scalar function (bisect, Brent or secant overload).
 
     Parameters:
@@ -90,7 +88,7 @@ def root_scalar[
         RootResult[dtype] with root estimate and diagnostics.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     comptime assert (
         method != "newton"
@@ -104,12 +102,12 @@ def root_scalar[
 
     comptime if method == "secant":
         if not x0:
-            raise InvalidArgumentError(
-                "root_scalar", "x0", "None", "a first secant guess"
+            raise ScijoError.invalid_argument(
+                "x0 expected a first secant guess, got None", "root_scalar"
             )
         if not x1:
-            raise InvalidArgumentError(
-                "root_scalar", "x1", "None", "a second secant guess"
+            raise ScijoError.invalid_argument(
+                "x1 expected a second secant guess, got None", "root_scalar"
             )
         return secant[dtype](
             f,
@@ -122,11 +120,11 @@ def root_scalar[
         )
     else:
         if not bracket:
-            raise InvalidArgumentError(
+            raise ScijoError.invalid_argument(
+                "bracket expected a pair of endpoints for "
+                + method
+                + ", got None",
                 "root_scalar",
-                "bracket",
-                "None",
-                "a pair of endpoints for " + method,
             )
         comptime if method == "bisect":
             return bisect[dtype](
@@ -152,9 +150,7 @@ def root_scalar[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root of a scalar function (args-free bisect, Brent or secant overload).
 
     For functions that do not need `args`: `f` takes only `x`, so extra
@@ -182,7 +178,7 @@ def root_scalar[
         RootResult[dtype] with root estimate and diagnostics.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _with_args(
@@ -218,9 +214,7 @@ def root_scalar[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root of a scalar function (newton-enabled overload).
 
     Parameters:
@@ -245,7 +239,7 @@ def root_scalar[
         RootResult[dtype] with root estimate and diagnostics.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     comptime if method == "newton":
         return newton[dtype](
@@ -281,9 +275,7 @@ def root_scalar[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root of a scalar function (args-free newton-enabled overload).
 
     For functions that do not need `args`: `f` and `fprime` take only `x`,
@@ -313,7 +305,7 @@ def root_scalar[
         RootResult[dtype] with root estimate and diagnostics.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _f_with_args(
@@ -351,9 +343,7 @@ def newton[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using Newton-Raphson.
 
     Parameters:
@@ -374,15 +364,17 @@ def newton[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     _validate_options["newton"](atol, rtol, maxiter)
     if not x0:
-        raise InvalidArgumentError("newton", "x0", "None", "an initial guess")
+        raise ScijoError.invalid_argument(
+            "x0 expected an initial guess, got None", "newton"
+        )
     var x = x0.value()
     if not isfinite(x):
-        raise InvalidArgumentError(
-            "newton", "x0", String(x), "a finite initial guess"
+        raise ScijoError.domain(
+            "x0 expected a finite initial guess, got " + String(x), "newton"
         )
     var fx = f(x, args)
     var nfev = 1
@@ -452,9 +444,7 @@ def bisect[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using bisection.
 
     Parameters:
@@ -473,7 +463,7 @@ def bisect[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     _validate_options["bisect"](atol, rtol, maxiter)
     _validate_bracket["bisect"](bracket)
@@ -540,9 +530,7 @@ def bisect[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using bisection (args-free overload).
 
     For functions that do not need `args`: `f` takes only `x`, so extra
@@ -566,7 +554,7 @@ def bisect[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _with_args(
@@ -590,9 +578,7 @@ def brent[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using Brent's method.
 
     Parameters:
@@ -611,7 +597,7 @@ def brent[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     _validate_options["brent"](atol, rtol, maxiter)
     _validate_bracket["brent"](bracket)
@@ -741,9 +727,7 @@ def brent[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using Brent's method (args-free overload).
 
     For functions that do not need `args`: `f` takes only `x`, so extra
@@ -767,7 +751,7 @@ def brent[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _with_args(
@@ -792,9 +776,7 @@ def secant[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using the secant method.
 
     Parameters:
@@ -814,16 +796,16 @@ def secant[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
     _validate_options["secant"](atol, rtol, maxiter)
     if not isfinite(x0):
-        raise InvalidArgumentError(
-            "secant", "x0", String(x0), "a finite initial guess"
+        raise ScijoError.domain(
+            "x0 expected a finite initial guess, got " + String(x0), "secant"
         )
     if not isfinite(x1):
-        raise InvalidArgumentError(
-            "secant", "x1", String(x1), "a finite initial guess"
+        raise ScijoError.domain(
+            "x1 expected a finite initial guess, got " + String(x1), "secant"
         )
     var x_prev = x0
     var x_curr = x1
@@ -898,9 +880,7 @@ def secant[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using the secant method (args-free overload).
 
     For functions that do not need `args`: `f` takes only `x`, so extra
@@ -925,7 +905,7 @@ def secant[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _with_args(
@@ -950,9 +930,7 @@ def newton[
     atol: Scalar[dtype] = 1e-8,
     rtol: Scalar[dtype] = 1e-8,
     maxiter: Int = 100,
-) raises InvalidArgumentError -> RootResult[
-    dtype
-] where dtype.is_floating_point():
+) raises ScijoError -> RootResult[dtype] where dtype.is_floating_point():
     """Finds a root using Newton-Raphson (args-free overload).
 
     For functions that do not need `args`: `f` and `fprime` take only `x`,
@@ -978,7 +956,7 @@ def newton[
         RootResult[dtype] containing convergence and diagnostic fields.
 
     Raises:
-        InvalidArgumentError: If inputs violate the scalar solver requirements.
+        ScijoError: If inputs violate the scalar solver requirements.
     """
 
     def _f_with_args(

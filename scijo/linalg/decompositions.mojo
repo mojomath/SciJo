@@ -24,7 +24,6 @@ Examples
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.linalg.decompositions import (
     cholesky as _cholesky,
@@ -33,6 +32,11 @@ from numojo.routines.linalg.decompositions import (
     qr as _qr,
 )
 from numojo.routines.manipulation import transpose
+
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 
 
 def lu[
@@ -56,25 +60,13 @@ def lu[
         A tuple `(P, L, U)`.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional or not square.
+        ScijoError: If the array is not 2-dimensional or not square.
     """
 
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location="lu",
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", "lu")
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The matrix is not square!",
-                location="lu",
-            )
-        )
+        raise ScijoError.shape("The matrix is not square.", "lu")
 
     var pivoted = partial_pivoting(A.copy())
     var A_piv = pivoted[0].copy()
@@ -126,7 +118,7 @@ def cholesky[
         The Cholesky factor, lower- or upper-triangular per `lower`.
 
     Raises:
-        NumojoError: If the array is not 2-dimensional, not square, or not
+        ScijoError: If the array is not 2-dimensional, not square, or not
             positive-definite.
     """
     var L = _cholesky[dtype](A)

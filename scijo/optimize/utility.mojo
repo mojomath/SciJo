@@ -14,7 +14,7 @@ from std.math import isfinite
 
 from numojo.core.ndarray import NDArray
 
-from scijo.errors import InvalidArgumentError
+from scijo.errors import ScijoError
 from scijo.solver import SolverInfo
 
 
@@ -22,22 +22,27 @@ def _validate_options[
     operation: String, dtype: DType
 ](
     atol: Scalar[dtype], rtol: Scalar[dtype], maxiter: Int
-) raises InvalidArgumentError where dtype.is_floating_point():
+) raises ScijoError where dtype.is_floating_point():
     if not isfinite(atol) or atol < 0:
-        raise InvalidArgumentError(
-            operation, "atol", String(atol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "atol expected a finite nonnegative tolerance, got " + String(atol),
+            operation,
         )
     if not isfinite(rtol) or rtol < 0:
-        raise InvalidArgumentError(
-            operation, "rtol", String(rtol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "rtol expected a finite nonnegative tolerance, got " + String(rtol),
+            operation,
         )
     if atol == 0 and rtol == 0:
-        raise InvalidArgumentError(
-            operation, "atol, rtol", "0, 0", "at least one positive tolerance"
+        raise ScijoError.invalid_argument(
+            "atol, rtol expected at least one positive tolerance, got 0, 0",
+            operation,
         )
     if maxiter <= 0:
-        raise InvalidArgumentError(
-            operation, "maxiter", String(maxiter), "a positive iteration budget"
+        raise ScijoError.invalid_argument(
+            "maxiter expected a positive iteration budget, got "
+            + String(maxiter),
+            operation,
         )
 
 
@@ -61,14 +66,16 @@ def _validate_vector_options[
 ) raises where dtype.is_floating_point():
     _validate_options[operation](atol, rtol, maxiter)
     if x0.ndim != 1 or x0.size == 0 or not _all_finite(x0):
-        raise InvalidArgumentError(
-            operation, "x0", String(x0), "a nonempty finite vector"
+        raise ScijoError.invalid_argument(
+            "x0 expected a nonempty finite vector, got " + String(x0),
+            operation,
         )
     if fd_step:
         var step = fd_step.value()
         if not isfinite(step) or step <= 0:
-            raise InvalidArgumentError(
-                operation, "fd_step", String(step), "a finite positive step"
+            raise ScijoError.invalid_argument(
+                "fd_step expected a finite positive step, got " + String(step),
+                operation,
             )
 
 

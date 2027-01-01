@@ -67,4 +67,8 @@ from numojo.core.dtype import (
     u8,
     uint,
 )
-from numojo.core.error import NumojoError
+
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError, ScijoErrorKind

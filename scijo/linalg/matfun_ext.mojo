@@ -34,6 +34,7 @@ from numojo.routines.manipulation import transpose
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from ._jacobi import _hypot
 from .matrix_fns import expm
 from .norms import norm
@@ -66,8 +67,8 @@ def _solve_small[
                 pivot_row = row
 
         if pivot_abs == 0:
-            raise Error(
-                "SciJo [" + location + "]: singular block system encountered"
+            raise ScijoError.singular(
+                "singular block system encountered", location
             )
 
         if pivot_row != col:
@@ -121,9 +122,9 @@ def _solve_sylvester_1x1[
         return Scalar[dtype](0)
     var denom = u + v
     if denom == 0:
-        raise Error(
-            "SciJo [sqrtm]: singular Sylvester block; matrix has a defective"
-            " zero eigenvalue"
+        raise ScijoError.singular(
+            "singular Sylvester block; matrix has a defective zero eigenvalue",
+            "sqrtm",
         )
     return r / denom
 
@@ -239,9 +240,12 @@ def _sqrtm_quasitri[
     if n == 1:
         var t00 = T.load(0)
         if t00 < 0:
-            raise Error(
-                "SciJo [sqrtm]: matrix has a negative real eigenvalue; real"
-                " square root does not exist"
+            raise ScijoError.domain(
+                (
+                    "matrix has a negative real eigenvalue; real square root"
+                    " does not exist"
+                ),
+                "sqrtm",
             )
         var out = zeros[dtype](Shape(1, 1))
         out.store(0, val=sqrt(t00))
@@ -261,9 +265,12 @@ def _sqrtm_quasitri[
         if sz == 1:
             var lam = T.load(k * n + k)
             if lam < 0:
-                raise Error(
-                    "SciJo [sqrtm]: matrix has a negative real eigenvalue;"
-                    " real square root does not exist"
+                raise ScijoError.domain(
+                    (
+                        "matrix has a negative real eigenvalue; real square"
+                        " root does not exist"
+                    ),
+                    "sqrtm",
                 )
             U.store(k * n + k, val=sqrt(lam))
         else:
@@ -291,15 +298,21 @@ def _sqrtm_quasitri[
                 var lam1 = theta + root_disc
                 var lam2 = theta - root_disc
                 if lam1 < 0 or lam2 < 0:
-                    raise Error(
-                        "SciJo [sqrtm]: matrix has a negative real"
-                        " eigenvalue; real square root does not exist"
+                    raise ScijoError.domain(
+                        (
+                            "matrix has a negative real eigenvalue; real square"
+                            " root does not exist"
+                        ),
+                        "sqrtm",
                     )
                 if lam1 == 0 and lam2 == 0:
                     if a != 0 or b != 0 or c != 0 or d != 0:
-                        raise Error(
-                            "SciJo [sqrtm]: singular matrix with defective"
-                            " zero eigenvalue has no square root"
+                        raise ScijoError.singular(
+                            (
+                                "singular matrix with defective zero eigenvalue"
+                                " has no square root"
+                            ),
+                            "sqrtm",
                         )
                     continue
                 alpha = half * (sqrt(lam1) + sqrt(lam2))
@@ -361,18 +374,14 @@ def _check_positive_real_spectrum[
                 var theta = half * (a + d)
                 var root_disc = half * sqrt(disc)
                 if theta + root_disc <= 0 or theta - root_disc <= 0:
-                    raise Error(
-                        "SciJo ["
-                        + location
-                        + "]: matrix has a non-positive real eigenvalue"
+                    raise ScijoError.domain(
+                        "matrix has a non-positive real eigenvalue", location
                     )
             k += 2
         else:
             if T.load(k * n + k) <= 0:
-                raise Error(
-                    "SciJo ["
-                    + location
-                    + "]: matrix has a non-positive real eigenvalue"
+                raise ScijoError.domain(
+                    "matrix has a non-positive real eigenvalue", location
                 )
             k += 1
 
@@ -624,7 +633,7 @@ def sqrtm[
         The real principal matrix square root of `A`, of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix, contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix, contains nonfinite
             entries, has any negative real eigenvalue, or has a defective
             zero eigenvalue with no square root.
     """
@@ -637,9 +646,12 @@ def sqrtm[
     if n == 1:
         var a00 = work.load(0)
         if a00 < 0:
-            raise Error(
-                "SciJo [sqrtm]: matrix has a negative real eigenvalue; real"
-                " square root does not exist"
+            raise ScijoError.domain(
+                (
+                    "matrix has a negative real eigenvalue; real square root"
+                    " does not exist"
+                ),
+                "sqrtm",
             )
         var out = zeros[dtype](Shape(1, 1))
         out.store(0, val=sqrt(a00))
@@ -674,7 +686,7 @@ def logm[
         The real principal matrix logarithm of `A`, of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix, contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix, contains nonfinite
             entries, or has any non-positive real eigenvalue (`<= 0`).
     """
     var validated = _validate_real_square[dtype](A, "logm")
@@ -686,8 +698,8 @@ def logm[
     if n == 1:
         var a00 = work.load(0)
         if a00 <= 0:
-            raise Error(
-                "SciJo [logm]: matrix has a non-positive real eigenvalue"
+            raise ScijoError.domain(
+                "matrix has a non-positive real eigenvalue", "logm"
             )
         var out = zeros[dtype](Shape(1, 1))
         out.store(0, val=log(a00))
@@ -719,7 +731,7 @@ def cosm[
         The matrix cosine `cos(A)` of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix or contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix or contains nonfinite
             entries.
     """
     var validated = _validate_real_square[dtype](A, "cosm")
@@ -766,7 +778,7 @@ def sinm[
         The matrix sine `sin(A)` of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix or contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix or contains nonfinite
             entries.
     """
     var validated = _validate_real_square[dtype](A, "sinm")
@@ -822,14 +834,14 @@ def fractional_matrix_power[
         The fractional matrix power `A^t`, of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix, contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix, contains nonfinite
             entries, `t` is nonfinite, or `A` has an incompatible spectrum
             (negative real eigenvalue for `t == 0.5`, or non-positive real
             eigenvalue for general real `t`).
     """
     if not isfinite(t):
-        raise Error(
-            "SciJo [fractional_matrix_power]: exponent t must be finite"
+        raise ScijoError.invalid_argument(
+            "exponent t must be finite", "fractional_matrix_power"
         )
 
     var validated = _validate_real_square[dtype](A, "fractional_matrix_power")
@@ -848,9 +860,9 @@ def fractional_matrix_power[
     if n == 1:
         var a00 = work.load(0)
         if a00 <= 0:
-            raise Error(
-                "SciJo [fractional_matrix_power]: matrix has a non-positive"
-                " real eigenvalue"
+            raise ScijoError.domain(
+                "matrix has a non-positive real eigenvalue",
+                "fractional_matrix_power",
             )
         var out = zeros[dtype](Shape(1, 1))
         out.store(0, val=Scalar[dtype](Float64(a00) ** t))

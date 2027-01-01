@@ -20,6 +20,7 @@ from numojo.routines.creation import zeros
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.differentiate.jacob import jacobian
+from scijo.errors import ScijoError
 from scijo.linalg.norms import norm
 from scijo.linalg.solving import solve
 from scijo.optimize.utility import (
@@ -81,7 +82,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
+        ScijoError: If the initial guess, tolerances, budget or callback shapes are invalid.
     """
     comptime assert (
         method == "newton" or method == "broyden1"
@@ -145,7 +146,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
+        ScijoError: If the initial guess, tolerances, budget or callback shapes are invalid.
     """
     comptime assert (
         method == "newton"
@@ -195,7 +196,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
+        ScijoError: If the initial guess, tolerances, budget or callback shapes are invalid.
     """
 
     def _with_args(
@@ -254,7 +255,7 @@ def root[
         RootResultVector[dtype] with the root estimate and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget or callback shapes are invalid.
+        ScijoError: If the initial guess, tolerances, budget or callback shapes are invalid.
     """
 
     def _f_with_args(
@@ -279,8 +280,8 @@ def root[
 
 def _check_residual[dtype: DType](fx: NDArray[dtype], n: Int) raises:
     if fx.ndim != 1 or fx.size != n:
-        raise Error(
-            "SciJo [root]: f(x) must return a vector of length " + String(n)
+        raise ScijoError.shape(
+            "f(x) must return a vector of length " + String(n), "root"
         )
 
 
@@ -322,7 +323,9 @@ def _newton[
         njev += 1
         nfev += calls_per_jacobian
         if J.ndim != 2 or J.shape[0] != n or J.shape[1] != n:
-            raise Error("SciJo [root]: expected a square Jacobian matching x0")
+            raise ScijoError.shape(
+                "expected a square Jacobian matching x0", "root"
+            )
         if not _all_finite(J):
             message = "non-finite Jacobian"
             break

@@ -29,6 +29,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.fft.fastfourier import (
     irfft,
     rfft,
@@ -67,7 +68,7 @@ def _rfft_along_axis[
     var n = arr.shape[axis]
 
     if n == 0:
-        raise Error("SciJo [rfftn]: transformed axes must be non-empty")
+        raise ScijoError.shape("transformed axes must be non-empty", "rfftn")
     var out_len = n // 2 + 1
 
     var result = ComplexNDArray[cdtype](
@@ -115,7 +116,9 @@ def _irfft_along_axis[
     else:
         full_n = 2 * (m - 1)
     if full_n <= 0:
-        raise Error("SciJo [irfftn]: output length must be positive")
+        raise ScijoError.invalid_argument(
+            "output length must be positive", "irfftn"
+        )
 
     var result = NDArray[dtype](
         _shape_with_axis[cdtype](arr.shape, ndim, axis, full_n)
@@ -183,7 +186,7 @@ def rfftn[
         transformed axis has length `n // 2 + 1`.
 
     Raises:
-        Error: If `axes` is empty or a requested axis is out of bounds or
+        ScijoError: If `axes` is empty or a requested axis is out of bounds or
             has length zero.
 
     Examples:
@@ -199,7 +202,7 @@ def rfftn[
     """
     var axes_list = _resolve_axes(arr.ndim, axes)
     if len(axes_list) == 0:
-        raise Error("SciJo [rfftn]: axes must not be empty")
+        raise ScijoError.shape("axes must not be empty", "rfftn")
 
     var last_axis = axes_list[len(axes_list) - 1]
     var result = _rfft_along_axis[dtype, cdtype](arr, last_axis)
@@ -243,7 +246,7 @@ def irfftn[
         axis has the output length described above.
 
     Raises:
-        Error: If `axes` is empty, an axis is out of bounds, an earlier
+        ScijoError: If `axes` is empty, an axis is out of bounds, an earlier
             transformed axis is empty, or the output length is not positive.
             An empty final axis with explicit positive `s` gives all zeros.
 
@@ -260,7 +263,7 @@ def irfftn[
     """
     var axes_list = _resolve_axes(arr.ndim, axes)
     if len(axes_list) == 0:
-        raise Error("SciJo [irfftn]: axes must not be empty")
+        raise ScijoError.shape("axes must not be empty", "irfftn")
 
     var last_axis = axes_list[len(axes_list) - 1]
 
@@ -309,7 +312,7 @@ def rfft2[
         `axes` has length `n // 2 + 1`.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero.
+        ScijoError: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -353,7 +356,7 @@ def irfft2[
         has the output length described in `irfftn`.
 
     Raises:
-        Error: If an axis is out of bounds, the first transformed axis is
+        ScijoError: If an axis is out of bounds, the first transformed axis is
             empty, or the output length is not positive. An empty final axis
             with explicit positive `s` gives all zeros.
 

@@ -25,12 +25,12 @@ from std.math import sqrt
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.svd import svdvals as _svdvals
 
 
@@ -59,7 +59,7 @@ def norm[
         The computed norm, as a scalar.
 
     Raises:
-        NumojoError: If `x` is neither 1-D nor 2-D, or if `ord` is not a
+        ScijoError: If `x` is neither 1-D nor 2-D, or if `ord` is not a
             supported value for the rank of `x`.
     """
 
@@ -83,14 +83,11 @@ def norm[
                 total += x.item(i) * x.item(i)
             return sqrt(total)
         else:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message="Unsupported ord '"
-                    + ord
-                    + "' for a vector; use '1', '2', or 'inf'.",
-                    location="norm",
-                )
+            raise ScijoError.invalid_argument(
+                "Unsupported ord '"
+                + ord
+                + "' for a vector; use '1', '2', or 'inf'.",
+                "norm",
             )
     elif x.ndim == 2:
         var rows = x.shape[0]
@@ -129,20 +126,11 @@ def norm[
                     largest = v
             return largest
         else:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message="Unsupported ord '"
-                    + ord
-                    + "' for a matrix; use 'fro', '1', '2', or 'inf'.",
-                    location="norm",
-                )
+            raise ScijoError.invalid_argument(
+                "Unsupported ord '"
+                + ord
+                + "' for a matrix; use 'fro', '1', '2', or 'inf'.",
+                "norm",
             )
     else:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="norm only supports 1-D or 2-D arrays.",
-                location="norm",
-            )
-        )
+        raise ScijoError.shape("norm only supports 1-D or 2-D arrays.", "norm")

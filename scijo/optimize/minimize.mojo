@@ -30,6 +30,7 @@ from numojo.routines.creation import empty, zeros
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.norms import norm
 from scijo.optimize.minimize_options import (
     BFGSOptions,
@@ -97,7 +98,9 @@ def _resolve_options[
 
 def _validate_minimize_maxiter(maxiter: Int) raises:
     if maxiter <= 0:
-        raise Error("SciJo [minimize]: maxiter must be positive.")
+        raise ScijoError.invalid_argument(
+            "maxiter must be positive.", "minimize"
+        )
 
 
 def _validate_minimize_spread[
@@ -105,9 +108,13 @@ def _validate_minimize_spread[
 ](xatol: Scalar[dtype], fatol: Scalar[dtype], maxiter: Int) raises:
     _validate_minimize_maxiter(maxiter)
     if not isfinite(xatol) or xatol < 0:
-        raise Error("SciJo [minimize]: xatol must be finite and nonnegative.")
+        raise ScijoError.invalid_argument(
+            "xatol must be finite and nonnegative.", "minimize"
+        )
     if not isfinite(fatol) or fatol < 0:
-        raise Error("SciJo [minimize]: fatol must be finite and nonnegative.")
+        raise ScijoError.invalid_argument(
+            "fatol must be finite and nonnegative.", "minimize"
+        )
 
 
 def _validate_minimize_gradient[
@@ -115,9 +122,13 @@ def _validate_minimize_gradient[
 ](gtol: Scalar[dtype], fd_step: Scalar[dtype], maxiter: Int) raises:
     _validate_minimize_maxiter(maxiter)
     if not isfinite(gtol) or gtol < 0:
-        raise Error("SciJo [minimize]: gtol must be finite and nonnegative.")
+        raise ScijoError.invalid_argument(
+            "gtol must be finite and nonnegative.", "minimize"
+        )
     if not isfinite(fd_step) or fd_step <= 0:
-        raise Error("SciJo [minimize]: fd_step must be finite and positive.")
+        raise ScijoError.invalid_argument(
+            "fd_step must be finite and positive.", "minimize"
+        )
 
 
 def minimize[
@@ -192,7 +203,7 @@ def minimize[
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
 
     Raises:
-        Error: If `x0` is not a nonempty finite vector, bounds are invalid
+        ScijoError: If `x0` is not a nonempty finite vector, bounds are invalid
             or unsupported, or an iteration budget, step or tolerance is invalid.
 
     Examples:
@@ -228,16 +239,16 @@ def minimize[
     )
 
     if x0.ndim != 1 or x0.size == 0:
-        raise Error("SciJo [minimize]: x0 must be a nonempty vector.")
+        raise ScijoError.shape("x0 must be a nonempty vector.", "minimize")
     for i in range(x0.size):
         if not isfinite(x0.load(i)):
-            raise Error("SciJo [minimize]: x0 must contain finite values.")
+            raise ScijoError.domain(
+                "x0 must contain finite values.", "minimize"
+            )
     if bounds:
         comptime if selected_method != "Powell" and selected_method != "L-BFGS-B":
-            raise Error(
-                "SciJo [minimize]: "
-                + selected_method
-                + " does not support bounds."
+            raise ScijoError.invalid_argument(
+                selected_method + " does not support bounds.", "minimize"
             )
         else:
             ref box = bounds.value()
@@ -247,15 +258,15 @@ def minimize[
                 or box[0].size != x0.size
                 or box[1].size != x0.size
             ):
-                raise Error(
-                    "SciJo [minimize]: bounds must match the shape of x0."
+                raise ScijoError.shape(
+                    "bounds must match the shape of x0.", "minimize"
                 )
             for i in range(x0.size):
                 var lo = box[0].load(i)
                 var hi = box[1].load(i)
                 if not isfinite(lo) or not isfinite(hi) or lo > hi:
-                    raise Error(
-                        "SciJo [minimize]: bounds require finite lo <= hi."
+                    raise ScijoError.invalid_argument(
+                        "bounds require finite lo <= hi.", "minimize"
                     )
     comptime if selected_method == "Nelder-Mead":
         var settings = _resolve_options(options, NelderMeadOptions())
@@ -264,8 +275,8 @@ def minimize[
         var initial_step = Scalar[dtype](settings.initial_step)
         _validate_minimize_spread(xatol, fatol, settings.maxiter)
         if not isfinite(initial_step) or initial_step <= 0:
-            raise Error(
-                "SciJo [minimize]: initial_step must be finite and positive."
+            raise ScijoError.invalid_argument(
+                "initial_step must be finite and positive.", "minimize"
             )
         return _nelder_mead[dtype](
             f, x0, args, xatol, fatol, settings.maxiter, initial_step
@@ -342,7 +353,7 @@ def minimize[
         OptimizeResultVector[dtype] with the minimizer and diagnostics.
 
     Raises:
-        Error: If `x0` is not a nonempty finite vector, bounds are invalid
+        ScijoError: If `x0` is not a nonempty finite vector, bounds are invalid
             or unsupported, or an iteration budget, step or tolerance is invalid.
     """
 

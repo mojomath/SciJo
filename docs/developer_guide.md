@@ -169,7 +169,7 @@ Follow the [Mojo docstring style guide](https://docs.modular.com/mojo/manual/doc
 def derivative[
     dtype: DType,
     F: def(Scalar[dtype]) -> Scalar[dtype],
-](func: F, x0: Scalar[dtype], order: Int = 8) raises InvalidArgumentError -> DerivativeResult[dtype]:
+](func: F, x0: Scalar[dtype], order: Int = 8) raises ScijoError -> DerivativeResult[dtype]:
     """Computes the first derivative of a scalar function using finite differences.
 
     Provides a unified interface for computing first-order derivatives using
@@ -188,7 +188,7 @@ def derivative[
         DerivativeResult[dtype] containing the derivative and convergence information.
 
     Raises:
-        InvalidArgumentError: If the specified order is unsupported.
+        ScijoError: If the specified order is unsupported.
     """
 ```
 
@@ -229,27 +229,22 @@ Refer to Mojo style guide.
 
 ## Error Handling
 
-- Use descriptive, structured error messages that include context:
+- Use `ScijoError` (from `scijo.errors`) with the matching `ScijoErrorKind`
+  static constructor (`invalid_argument`, `shape`, `domain`, `numerical`,
+  `convergence`, `singular`, `index`) and pass the function name as `location`:
 
 ```mojo
-raise Error(
-    "SciJo Derivative (Central): Invalid accuracy order specified.\n"
-    "  Expected: order ∈ {2, 4, 6, 8}\n"
-    "  Got: order = " + String(order)
+from scijo.errors import ScijoError
+
+raise ScijoError.shape(
+    "Expected y to be 1-D, received ndim=" + String(y.ndim),
+    "trapezoid",
 )
 ```
 
-- For modules that use NuMojo's error types, use `NumojoError` with a `category` and `location`:
-
-```mojo
-raise Error(
-    NumojoError(
-        category="shape",
-        message="Expected y to be 1-D, received ndim=" + String(y.ndim),
-        location="trapezoid(y, dx=1.0)",
-    )
-)
-```
+- Declare `raises ScijoError` on functions that only raise `ScijoError`, and
+  untyped `raises` when calling NuMojo or user callbacks that may raise
+  generic `Error`.
 
 - Validate inputs early - check tolerances, step sizes, array shapes, etc. at the top of the function before doing any computation.
 

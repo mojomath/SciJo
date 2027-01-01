@@ -29,6 +29,8 @@ comptime _phi: Float64 = 1.618033988749895
 comptime _invphi: Float64 = 0.3819660112501051
 """Inverse of the golden ratio conjugate, used in optimization algorithms."""
 
+from scijo.errors import ScijoError
+
 # ===----------------------------------------------------------------------=== #
 # Scalar minimization
 # ===----------------------------------------------------------------------=== #
@@ -142,8 +144,8 @@ def _brent_minimize[
     var b: Scalar[dtype] = bracket[1]
 
     if a == b:
-        raise Error(
-            "SciJo [_brent_minimize]: Bracket endpoints must be distinct."
+        raise ScijoError.domain(
+            "Bracket endpoints must be distinct.", "_brent_minimize"
         )
 
     if a > b:
@@ -281,7 +283,7 @@ def _golden_minimize[
     var b: Scalar[dtype] = bounds[1]
 
     if a == b:
-        raise Error("SciJo [_golden_minimize]: Bounds must be distinct.")
+        raise ScijoError.domain("Bounds must be distinct.", "_golden_minimize")
 
     if a > b:
         var tmp = a
@@ -348,7 +350,7 @@ def _bounded_minimize[
     var b: Scalar[dtype] = bounds[1]
 
     if a == b:
-        raise Error("SciJo [_bounded_minimize]: Bounds must be distinct.")
+        raise ScijoError.domain("Bounds must be distinct.", "_bounded_minimize")
 
     if a > b:
         var tmp = a
@@ -482,7 +484,7 @@ def minimize_scalar[
         OptimizeResult[dtype] containing the optimization result.
 
     Raises:
-        Error: If neither bracket nor bounds is provided for the chosen
+        ScijoError: If neither bracket nor bounds is provided for the chosen
             method.
 
     Examples:
@@ -519,7 +521,10 @@ def minimize_scalar[
             return _brent_minimize[dtype](
                 f, args, bounds.value(), atol, maxiter
             )
-        raise Error("bracket or bounds must be provided for Brent method.")
+        raise ScijoError.invalid_argument(
+            "bracket or bounds must be provided for Brent method.",
+            "minimize_scalar",
+        )
 
     elif method == "Golden" or method == "golden":
         if bracket:
@@ -530,11 +535,17 @@ def minimize_scalar[
             return _golden_minimize[dtype](
                 f, args, bounds.value(), atol, maxiter
             )
-        raise Error("bracket or bounds must be provided for Golden method.")
+        raise ScijoError.invalid_argument(
+            "bracket or bounds must be provided for Golden method.",
+            "minimize_scalar",
+        )
 
     else:
         if not bounds:
-            raise Error("bounds must be provided for bounded method.")
+            raise ScijoError.invalid_argument(
+                "bounds must be provided for bounded method.",
+                "minimize_scalar",
+            )
         return _bounded_minimize[dtype](f, args, bounds.value(), atol, maxiter)
 
 
@@ -576,7 +587,7 @@ def minimize_scalar[
         OptimizeResult[dtype] containing the optimization result.
 
     Raises:
-        Error: If neither bracket nor bounds is provided for the chosen
+        ScijoError: If neither bracket nor bounds is provided for the chosen
             method.
 
     Examples:

@@ -22,7 +22,6 @@ Examples
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
-from numojo.core.error import NumojoError
 from numojo.core.indexing.item import Item
 from numojo.core.ndarray import NDArray
 from numojo.core.type_aliases import Shape
@@ -39,6 +38,7 @@ from numojo.routines.linalg.solving import (
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.svd import svd as _svd
 from ._validation import _validate_rcond
 
@@ -108,7 +108,7 @@ def pinv[
         The pseudo-inverse of `A`, of shape `(n, m)`.
     """
     if A.ndim != 2:
-        raise Error("SciJo [pinv]: expected a 2-D matrix")
+        raise ScijoError.shape("expected a 2-D matrix", "pinv")
     _validate_rcond("pinv", rcond)
     var m = A.shape[0]
     var n = A.shape[1]
@@ -186,38 +186,26 @@ def solve_triangular[
         The solution `x`, matching the shape of `b`.
 
     Raises:
-        NumojoError: If `A` is not 2-dimensional and square, if `b` is
+        ScijoError: If `A` is not 2-dimensional and square, if `b` is
             neither 1-D nor 2-D, or if `b`'s leading dimension does not
             match `A`, or if `A` has a zero diagonal element.
     """
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="A must be a square 2-dimensional matrix!",
-                location="solve_triangular",
-            )
+        raise ScijoError.shape(
+            "A must be a square 2-dimensional matrix.", "solve_triangular"
         )
 
     var m = A.shape[0]
     if (b.ndim != 1 and b.ndim != 2) or b.shape[0] != m:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    "b must be a 1-D or 2-D array with one row per row of A!"
-                ),
-                location="solve_triangular",
-            )
+        raise ScijoError.shape(
+            "b must be a 1-D or 2-D array with one row per row of A.",
+            "solve_triangular",
         )
     for i in range(m):
         if A.item(i, i) == 0:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message="A is singular because a diagonal element is zero!",
-                    location="solve_triangular",
-                )
+            raise ScijoError.singular(
+                "A is singular because a diagonal element is zero.",
+                "solve_triangular",
             )
     var b_was_1d = b.ndim == 1
     var B = b.reshape(Shape(m, 1)) if b_was_1d else b.copy()

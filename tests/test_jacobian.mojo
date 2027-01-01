@@ -18,7 +18,11 @@ def test_single_column_failure() raises:
         var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
-            String(e), "SciJo [jacobian]: column 1: negative second coordinate"
+            String(e),
+            (
+                "NumericalError: column 1: negative second coordinate [at"
+                " jacobian]"
+            ),
         )
         return
     raise Error("Expected the negative perturbation to fail")
@@ -41,7 +45,10 @@ def test_lowest_failing_column() raises:
         try:
             var _ = jacobian[sj.f64](f[sj.f64], x)
         except e:
-            assert_equal(String(e), "SciJo [jacobian]: column 1: lower column")
+            assert_equal(
+                String(e),
+                "NumericalError: column 1: lower column [at jacobian]",
+            )
             continue
         raise Error("Expected multiple failing columns")
 
@@ -55,7 +62,8 @@ def test_base_output_must_be_vector() raises:
         var _ = jacobian[sj.f64](f[sj.f64], x)
     except e:
         assert_equal(
-            String(e), "SciJo [jacobian]: expected a 1-D callback output"
+            String(e),
+            "ShapeError: expected a 1-D callback output [at jacobian]",
         )
         return
     raise Error("Expected a rank error at the base point")
@@ -74,8 +82,8 @@ def test_positive_perturbation_changes_length() raises:
         assert_equal(
             String(e),
             (
-                "SciJo [jacobian]: column 0: expected a vector of length 2 at x"
-                " + step"
+                "ShapeError: column 0: expected a vector of length 2 at x +"
+                " step [at jacobian]"
             ),
         )
         return
@@ -95,8 +103,8 @@ def test_negative_perturbation_changes_rank() raises:
         assert_equal(
             String(e),
             (
-                "SciJo [jacobian]: column 1: expected a vector of length 2 at x"
-                " - step"
+                "ShapeError: column 1: expected a vector of length 2 at x -"
+                " step [at jacobian]"
             ),
         )
         return
