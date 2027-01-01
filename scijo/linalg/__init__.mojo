@@ -42,6 +42,16 @@ Available Functions
 - `det`                — Determinant.
 - `trace`              — Sum of the diagonal elements.
 - `expm`               — Matrix exponential (scaling-and-squaring, Padé[6/6]).
+- `sqrtm`              — Real principal matrix square root (Schur / Björck–Hammarling).
+- `logm`               — Real principal matrix logarithm (Schur / inverse scaling-and-squaring).
+- `cosm`               — Matrix cosine (scaling + double-angle recurrence).
+- `sinm`               — Matrix sine (scaling + double-angle recurrence).
+- `fractional_matrix_power` — Real fractional matrix power `A^t`.
+- `solve_sylvester`    — Continuous-time Sylvester equation `A X + X B = Q`.
+- `solve_continuous_lyapunov` — Continuous-time Lyapunov equation `A X + X A^T = Q`.
+- `solve_discrete_lyapunov`   — Discrete-time Lyapunov equation `A X A^T - X + Q = 0`.
+- `solve_continuous_are`      — Continuous-time algebraic Riccati equation (CARE).
+- `solve_discrete_are`        — Discrete-time algebraic Riccati equation (DARE).
 - `block_diag`         — Block-diagonal matrix from a list of matrices.
 - `toeplitz`           — Toeplitz matrix from its first column/row.
 - `null_space`         — Orthonormal basis for the null space.
@@ -83,6 +93,13 @@ from numojo.routines.linalg.products import (
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from .control import (
+    solve_continuous_are,
+    solve_continuous_lyapunov,
+    solve_discrete_are,
+    solve_discrete_lyapunov,
+    solve_sylvester,
+)
 from .decompositions import (
     cholesky,
     lu,
@@ -98,6 +115,13 @@ from .factorizations import (
     ldl,
     polar,
     slogdet,
+)
+from .matfun_ext import (
+    cosm,
+    fractional_matrix_power,
+    logm,
+    sinm,
+    sqrtm,
 )
 from .matrix_fns import (
     block_diag,

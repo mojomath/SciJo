@@ -15,6 +15,14 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
   - `lu_factor`/`lu_solve`, `cho_factor`/`cho_solve`, `solve_banded`
     (SciPy-compatible banded solver with partial pivoting), and
     `eigh_generalized`/`eigvalsh_generalized` (`A v = lambda B v` for SPD `B`).
+  - Extended matrix functions: `sqrtm`, `logm`, `cosm`, `sinm`, and
+    `fractional_matrix_power` (Schur / Björck–Hammarling, inverse scaling and
+    squaring with Gauss-Legendre Padé quadrature, and double-angle recurrences).
+  - Control equations: `solve_sylvester` (Bartels–Stewart),
+    `solve_continuous_lyapunov`, `solve_discrete_lyapunov`,
+    `solve_continuous_are` (Laub's Schur method with block reordering), and
+    `solve_discrete_are` (Structure-preserving Doubling Algorithm, supporting
+    singular `A`).
 
 ## [v0.5.1] - 2026-12-31
 ### Added
