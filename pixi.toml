@@ -12,7 +12,7 @@ name = "SciJo"
 platforms = ["osx-arm64", "linux-64"]
 preview = ["pixi-build"]
 readme = "README.md"
-version = "0.5.1"
+version = "0.6.0"
 
 [tasks]
 format = "mojo format ./scijo && mojo format ./tests && mojo format ./benchmark"
@@ -26,6 +26,13 @@ numojo = "==0.13.0"
 [package]
 name = "scijo"
 version = { workspace = true }
+description = { workspace = true }
+license = { workspace = true }
+license-file = "LICENSE"
+readme = { workspace = true }
+homepage = "https://github.com/mojomath/SciJo"
+repository = "https://github.com/mojomath/SciJo"
+documentation = "https://github.com/mojomath/SciJo/blob/main/docs/MANUAL.md"
 
 [package.build]
 backend = { name = "pixi-build-mojo", version = ">=0.2.10.20261221", channels = [
