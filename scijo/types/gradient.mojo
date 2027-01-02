@@ -339,16 +339,14 @@ struct Gradient[N: Int, Inner: Numeric](
 @inline(.always)
 def seed_gradient[
     N: Int,
-    dtype: DType = DType.float64,
-](x: Array[Scalar[dtype], N]) -> Array[
-    Gradient[N, Scalar[dtype]], N
-] where dtype.is_floating_point():
+    T: Numeric,
+](x: Array[T, N]) -> Array[Gradient[N, T], N]:
     """Seeds an `N`-element input vector `x` as `N` independent `Gradient`
     variables with identity tangent matrix.
 
     Parameters:
         N: Number of independent variables.
-        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+        T: Any `Numeric` type (defaults to `Float64`).
 
     Args:
         x: Input point `[x_0, ..., x_{N-1}]`.
@@ -357,30 +355,26 @@ def seed_gradient[
         An `Array` where element `i` has value `x[i]` and tangent
         vector `e_i` (1 at index `i`, 0 elsewhere).
     """
-    var seeded = Array[Gradient[N, Scalar[dtype]], N](
-        fill=Gradient[N, Scalar[dtype]].constant(0.0)
-    )
+    var seeded = Array[Gradient[N, T], N](fill=Gradient[N, T].constant(0.0))
     comptime for i in range(N):
-        seeded[i] = Gradient[N, Scalar[dtype]].variable(i, x[i])
+        seeded[i] = Gradient[N, T].variable(i, x[i].copy())
     return seeded^
 
 
 @inline(.always)
 def grad[
     N: Int,
-    func: def[T: Numeric](Array[T, N]) thin -> T,
-    dtype: DType = DType.float64,
-](x: Array[Scalar[dtype], N]) -> Array[
-    Scalar[dtype], N
-] where dtype.is_floating_point():
+    func: def[U: Numeric](Array[U, N]) thin -> U,
+    T: Numeric,
+](x: Array[T, N]) -> Array[T, N]:
     """Computes the exact gradient `∇func(x)` in a single vector forward-mode
     AD pass.
 
     Parameters:
         N: Number of independent variables.
         func: A `Numeric`-generic function
-            `def[T: Numeric](Array[T, N]) -> T`.
-        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+            `def[U: Numeric](Array[U, N]) -> U`.
+        T: Any `Numeric` type (defaults to `Float64`).
 
     Args:
         x: The point at which to differentiate `func`.
@@ -394,18 +388,16 @@ def grad[
 @inline(.always)
 def value_and_grad[
     N: Int,
-    func: def[T: Numeric](Array[T, N]) thin -> T,
-    dtype: DType = DType.float64,
-](x: Array[Scalar[dtype], N]) -> Tuple[
-    Scalar[dtype], Array[Scalar[dtype], N]
-] where dtype.is_floating_point():
+    func: def[U: Numeric](Array[U, N]) thin -> U,
+    T: Numeric,
+](x: Array[T, N]) -> Tuple[T, Array[T, N]]:
     """Computes `(func(x), ∇func(x))` in a single vector forward-mode AD pass.
 
     Parameters:
         N: Number of independent variables.
         func: A `Numeric`-generic function
-            `def[T: Numeric](Array[T, N]) -> T`.
-        dtype: Floating-point scalar dtype (defaults to `DType.float64`).
+            `def[U: Numeric](Array[U, N]) -> U`.
+        T: Any `Numeric` type (defaults to `Float64`).
 
     Args:
         x: The point at which to evaluate and differentiate `func`.
@@ -414,4 +406,4 @@ def value_and_grad[
         A tuple `(func(x), [df/dx_0, ..., df/dx_{N-1}])`.
     """
     var res = func(seed_gradient(x))
-    return (res.value, res.derivs.copy())
+    return (res.value.copy(), res.derivs.copy())

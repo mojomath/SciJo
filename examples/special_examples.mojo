@@ -82,10 +82,10 @@ def exact_derivative_via_dual() raises:
 
     var x0 = 3.0
     var result = j0_kernel(variable(x0))
-    print("J0(3.0)          =", result.value.v)
+    print("J0(3.0)          =", result.value)
     print(
         "J0'(3.0)         =",
-        result.deriv.v,
+        result.deriv,
         " (expect -J1(3.0) =",
         -bessel_j1(Scalar[f64](x0)),
         ")",

@@ -44,6 +44,9 @@ not an enumeration of every signature.
     - [Eigenvalues and SVD](#eigenvalues-and-svd)
     - [Solving](#solving)
     - [Norms, determinant, trace](#norms-determinant-trace)
+  - [Sparse Arrays & Linear Algebra (`scijo.sparse`)](#sparse-arrays--linear-algebra-scijosparse)
+    - [Sparse formats and operators](#sparse-formats-and-operators)
+    - [Direct, Krylov, and eigen/SVD solvers (`scijo.sparse.linalg`)](#direct-krylov-and-eigensvd-solvers-scijosparselinalg)
   - [Optimization (`scijo.optimize`)](#optimization-scijooptimize)
     - [`root_scalar` and the individual solvers](#root_scalar-and-the-individual-solvers)
     - [`minimize_scalar`](#minimize_scalar)
@@ -60,6 +63,7 @@ not an enumeration of every signature.
     - [Bessel, spherical Bessel, and Struve functions](#bessel-spherical-bessel-and-struve-functions)
     - [Airy, Faddeeva, Dawson, and integral functions](#airy-faddeeva-dawson-and-integral-functions)
     - [Hypergeometric, Lambert W, zeta, Owen's T, and orthogonal polynomials](#hypergeometric-lambert-w-zeta-owens-t-and-orthogonal-polynomials)
+  - [GPU Acceleration (`scijo.types` & `scijo.special`)](#gpu-acceleration-scijotypes--scijospecial)
   - [Errors](#errors)
   - [Appendix: NuMojo is the array backend](#appendix-numojo-is-the-array-backend)
   - [Appendix: what is not here yet](#appendix-what-is-not-here-yet)
@@ -1355,6 +1359,61 @@ chi-squared, F, and beta distributions.
 
 ---
 
+## Sparse Arrays & Linear Algebra (`scijo.sparse`)
+
+`scijo.sparse` and `scijo.sparse.linalg` run on **CPU** via NuMojo arrays and
+mirror `scipy.sparse` and `scipy.sparse.linalg`.
+
+### Sparse formats and operators
+
+- **Storage formats**: `COOArray` (triplet assembly, duplicate summation on
+  conversion), `CSRArray` (row-major arithmetic, `A @ x`, Gustavson `A @ B`),
+  and `CSCArray` (column-major).
+- **Constructors**: `eye`, `identity`, `diags`, `block_diag`.
+- **Composable `LinearOperator`s**: `MatrixLinearOperator` (or
+  `aslinearoperator`), `DiagonalLinearOperator`, `IdentityLinearOperator`,
+  `FunctionLinearOperator` (matrix-free `matvec` / `rmatvec`), and lazy
+  compositions (`adjoint_operator`, `scaled_operator`, `sum_operator`,
+  `product_operator`).
+
+### Direct, Krylov, and eigen/SVD solvers (`scijo.sparse.linalg`)
+
+- **Direct**: `splu` (Gilbert-Peierls sparse LU with threshold partial pivoting)
+  and `spsolve(A, b)`.
+- **Iterative**: `cg`, `minres`, `bicgstab`, `gmres` (all accept any
+  `LinearOperator` and an optional preconditioner `M`), and `lsqr` for
+  rectangular/damped least squares.
+- **Eigenvalues & SVD**: `eigsh` (thick-restart Lanczos for symmetric operators;
+  `which` in `"LM"`, `"SM"`, `"LA"`, `"SA"`, `"BE"`) and `svds` (thick-restart
+  Golub-Kahan-Lanczos; `which` in `"LM"`, `"SM"`).
+
+See [Tutorial 2](tutorials/02_sparse_and_large_scale.md) and
+[`examples/tutorial_02_sparse.mojo`](../examples/tutorial_02_sparse.mojo).
+
+---
+
+## GPU Acceleration (`scijo.types` & `scijo.special`)
+
+GPU execution currently covers **`scijo.types`** (`SIMD`, `Complex`, `Dual`,
+`Gradient`, `DoubleFloat`, `Interval`) and all **98 branchless scalar
+functions in `scijo.special`** (verified on Apple Silicon Metal). Array-level
+modules (`linalg`, `sparse`, `integrate`, `optimize`, `fft`, `signal`,
+`interpolate`) currently run on CPU via NuMojo arrays.
+
+Because `scijo.special` functions use only `Numeric` operations and branchless
+selection (`select`, `mask_ge`) with zero heap allocations and zero `Float64`
+runtime ops when instantiated at `Float32`, any `[T: Numeric]` kernel can be
+launched on GPU threads via `max.gpu.host.DeviceContext` and
+`enqueue_function`—including `Dual[SIMD[DType.float32, 1]]` for exact
+on-device forward-mode derivatives. Guard GPU launches with
+`comptime if not has_accelerator():` for CPU portability.
+
+See [Tutorial 4](tutorials/04_gpu_acceleration.md),
+[`examples/tutorial_04_gpu.mojo`](../examples/tutorial_04_gpu.mojo), and
+[`tests/test_gpu_special.mojo`](../tests/test_gpu_special.mojo).
+
+---
+
 ## Errors
 
 SciJo uses a unified enum-based error system in `scijo.errors` (re-exported
@@ -1424,4 +1483,4 @@ The [README](../README.md) tracks the roadmap. Current limitations include
 - Analytic gradients for the BFGS and CG minimizers.
 - Higher-order Jacobians.
 - Rank-deficient least squares with `lstsq`.
-- Sparse matrices and complex-valued special functions.
+- Complex-valued special functions (beyond `wofz`).
