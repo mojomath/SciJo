@@ -19,7 +19,7 @@ Available Modules
 - `linalg`        - Matrix decompositions, linear system solvers, and norms.
 - `optimize`      - Optimization algorithms for minimization and root-finding.
 - `signal`        - Convolution/correlation, trend removal, and peak finding.
-- `sparse`        - COO/CSR/CSC sparse arrays, sparse products, and composable `LinearOperator`s.
+- `sparse`        - COO/CSR/CSC sparse arrays, sparse products, composable `LinearOperator`s, and `sparse.linalg` solvers.
 - `special`       - Gamma, error, beta, digamma, Bessel, and related special functions.
 - `types`         - `Numeric` trait (`SIMD`, `Complex`, `Dual`) and branchless/AD helpers.
 

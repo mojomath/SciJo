@@ -40,6 +40,12 @@ Available Functions
 - `add`, `sub`, `scale` — Elementwise arithmetic.
 - `norm`             — Frobenius, 1-, and infinity norms.
 
+Submodules
+----------
+- `scijo.sparse.linalg` — Krylov solvers (`cg`, `minres`, `bicgstab`,
+  `gmres`, `lsqr`), sparse LU (`splu`, `spsolve`), and partial
+  eigen/singular value solvers (`eigsh`, `svds`).
+
 Examples
 --------
     ```mojo

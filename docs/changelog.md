@@ -51,6 +51,23 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
     `SumLinearOperator`, and `ProductLinearOperator` with helpers
     `adjoint_operator`, `scaled_operator`, `sum_operator`, and
     `product_operator`. All sparse formats conform.
+- **`scijo.sparse.linalg`**:
+  - Krylov solvers over any `LinearOperator`, each with an optional
+    preconditioner `M`: `cg` (PCG), `minres` (Paige–Saunders, with `shift`),
+    `bicgstab` (right-preconditioned), and restarted `gmres` (right
+    preconditioning, MGS Arnoldi with DGKS reorthogonalization, Givens
+    rotations). They return `IterativeResult` (`x`, `info`, `iterations`,
+    `residual_norm`) using SciPy's `info` convention and stopping rule
+    `||r|| <= max(rtol * ||b||, atol)`.
+  - `lsqr` (Paige–Saunders 1982) for damped least squares on rectangular
+    operators, returning `LSQRResult` with SciPy's `istop` codes.
+  - `splu` / `SparseLU` (left-looking Gilbert–Peierls LU with threshold
+    partial pivoting, `solve(b, trans="N"|"T")` for 1-D and 2-D `b`) and
+    `spsolve` for CSR and CSC matrices.
+  - `eigsh` (thick-restart Lanczos, `which` in `LM`/`SM`/`LA`/`SA`/`BE`) and
+    `svds` (thick-restart Golub–Kahan–Lanczos bidiagonalization, `LM`/`SM`),
+    both with full reorthogonalization and reusing `scijo.linalg.eigh` /
+    `scijo.linalg.svd` for the projected problems.
 
 ## [v0.5.1] - 2026-12-31
 ### Added
