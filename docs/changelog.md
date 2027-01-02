@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
-## [Unreleased]
+## [v0.6.0] - 2027-01-02
 ### Added
 - **`scijo.errors`**:
   - Unified enum-based `ScijoErrorKind` (`invalid_argument`, `shape`, `domain`,
