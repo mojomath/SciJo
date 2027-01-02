@@ -9,6 +9,6 @@ def callback(
 
 
 def main() raises:
-    _ = solve_ivp[DType.float64, method="RK23"](
+    _ = solve_ivp[DType.float64, method="LSODA"](
         callback, (0.0, 1.0), fromstring[DType.float64]("[1]")
     )
