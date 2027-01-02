@@ -6,7 +6,7 @@ channels = [
     "conda-forge",
     "https://repo.prefix.dev/modular-community",
 ]
-description = "SciJo is a high-performance scientific computing library written in Mojo, inspired by SciPy."
+description = "High-performance scientific computing for Mojo, inspired by SciPy — with generic Numeric types, automatic differentiation, and GPU-safe special functions."
 license = "Apache-2.0"
 name = "SciJo"
 platforms = ["osx-arm64", "linux-64"]

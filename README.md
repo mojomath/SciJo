@@ -3,7 +3,7 @@
 <div align="center">
   <img src="./assets/scijo.png" alt="SciJo Logo" width="200" style="border-radius: 32px; display: block; border: 3px solid rgba(0, 0, 0, 0.15); box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25); background: #fff;"/>
   <p style="font-size: 1.15em; color: #666; margin: 16px 0 12px; line-height: 1.5;">
-    <em>High-performance scientific computing for Mojo, inspired by SciPy.</em>
+    <em>High-performance scientific computing for Mojo, inspired by SciPy with generic Numeric types, automatic differentiation, and GPU-safe special functions.</em>
   </p>
 
   [![Version](https://img.shields.io/badge/version-v0.6.0-blue)](https://github.com/mojomath/SciJo/releases/tag/v0.6.0)
@@ -14,6 +14,7 @@
 </div>
 
 <p align="center">
+  <strong><a href="docs/tutorials/01_getting_started.md">Tutorials »</a></strong> &nbsp;|&nbsp;
   <strong><a href="docs/MANUAL.md">Manual »</a></strong> &nbsp;|&nbsp;
   <strong><a href="docs/changelog.md">Changelog »</a></strong> &nbsp;|&nbsp;
   <strong><a href="examples/">Examples »</a></strong> &nbsp;|&nbsp;
@@ -24,7 +25,10 @@
 
 ## Overview
 
-**SciJo** brings SciPy-style numerical and scientific computing to pure Mojo, built on top of **[NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)** arrays. It combines familiar, SciPy-inspired interfaces with Mojo's compile-time dispatch, typed error handling (`ScijoError`), and GPU-safe generic numeric programming.
+**SciJo** brings SciPy-style numerical and scientific computing to pure Mojo, built on top of **[NuMojo](https://github.com/Mojo-Numerics-and-Algorithms-group/NuMojo)** arrays. It combines familiar, SciPy-inspired interfaces with Mojo's compile-time dispatch, typed error handling (`ScijoError`), and GPU-safe generic numeric programming:
+
+- **Scalar & AD Kernels on GPU**: `scijo.types` (`SIMD`, `Complex`, `Dual`, `Gradient`, `DoubleFloat`, `Interval`) and all 98 branchless scalar functions in `scijo.special` run inside MAX GPU kernels (verified on Apple Silicon Metal).
+- **Array Routines on CPU**: Array-level modules (`linalg`, `sparse`, `integrate`, `optimize`, `fft`, `signal`, `interpolate`) currently run on CPU via NuMojo arrays.
 
 ### Modules at a Glance
 
@@ -192,6 +196,35 @@ def main() raises:
     print("deriv    =", deriv[j0_kernel](Float64(3.0)))
 ```
 
+### GPU Execution (`scijo.special` + `scijo.types`)
+
+All 98 functions in `scijo.special` and all `scijo.types` (`Float32`, `Dual`, `Gradient`, `DoubleFloat`, `Interval`, `Complex`) run directly inside MAX GPU kernels. See [`examples/tutorial_04_gpu.mojo`](examples/tutorial_04_gpu.mojo) for a complete runnable host-to-device example:
+
+```mojo
+from layout import ImmTileTensor, MutTileTensor, TileTensor, row_major
+from max.gpu import global_idx
+from max.gpu.host import DeviceContext
+from std.sys import has_accelerator
+from scijo.special import bessel_j0
+from scijo.types import Dual, Numeric
+
+def j0_kernel[T: Numeric](x: T) -> T:
+    return bessel_j0(x)
+
+def gpu_dual_j0(
+    inp: ImmTileTensor[DType.float32, ..., ImmUnsafeUntrackedOrigin],
+    out_val: MutTileTensor[DType.float32, ..., MutUnsafeUntrackedOrigin],
+    out_der: MutTileTensor[DType.float32, ..., MutUnsafeUntrackedOrigin],
+    size: Int32,
+):
+    var tid = global_idx.x
+    if tid < Int(size):
+        var x = rebind[SIMD[DType.float32, 1]](inp[tid])
+        var res = j0_kernel(Dual[SIMD[DType.float32, 1]](x, SIMD[DType.float32, 1](1.0)))
+        out_val[tid] = rebind[out_val.ElementType](res.value)
+        out_der[tid] = rebind[out_der.ElementType](res.deriv)
+```
+
 ### Quadrature, ODEs & Optimization
 
 ```mojo
@@ -246,6 +279,19 @@ def main() raises:
 ```
 
 See the **[Manual »](docs/MANUAL.md)** for a full module-by-module guide, and **[examples/ »](examples/)** for complete runnable programs (`bash examples/run_all.sh` after `pixi run --environment default package`).
+
+---
+
+## Tutorials
+
+A 4-part progressive-disclosure sequence walks from everyday SciPy-style workflows to GPU-accelerated `Numeric` kernels:
+
+1. **[Getting Started](docs/tutorials/01_getting_started.md)** ([`examples/tutorial_01_basics.mojo`](examples/tutorial_01_basics.mojo)) — `quad`, `solve_ivp`, `minimize`, `CubicSpline`, `fft`, `linalg.solve`/`eigh`, and `ScijoError`.
+2. **[Sparse Arrays & Large-Scale Linear Algebra](docs/tutorials/02_sparse_and_large_scale.md)** ([`examples/tutorial_02_sparse.mojo`](examples/tutorial_02_sparse.mojo)) — `diags`, `CSRArray`, `spsolve`, preconditioned `cg`/`gmres`, `FunctionLinearOperator`, `eigsh`, and `svds`.
+3. **[Generic Numeric Programming & Autodiff](docs/tutorials/03_generic_numeric_and_autodiff.md)** ([`examples/tutorial_03_numeric_ad.mojo`](examples/tutorial_03_numeric_ad.mojo)) — Write one `[T: Numeric]` kernel and run it on `Float64`, `SIMD`, `Complex`, `Dual` (1st & 2nd derivatives), `Gradient`, `DoubleFloat`, and `Interval`.
+4. **[GPU Acceleration](docs/tutorials/04_gpu_acceleration.md)** ([`examples/tutorial_04_gpu.mojo`](examples/tutorial_04_gpu.mojo)) — Launch the same `[T: Numeric]` kernel on GPU threads (`Float32` and `Dual[Float32]`) via `DeviceContext` + `enqueue_function`.
+
+For a comprehensive reference of every module, see the **[User Manual](docs/MANUAL.md)**.
 
 ---
 
