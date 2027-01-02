@@ -21,6 +21,8 @@ only implements SciPy's defaults (`method="pad"`, `padtype="odd"`,
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
 
+from scijo.errors import ScijoError
+
 # ===----------------------------------------------------------------------=== #
 # Shared helpers
 # ===----------------------------------------------------------------------=== #
@@ -129,8 +131,8 @@ def lfilter[
         The filtered signal, same length as `x`.
 
     Raises:
-        Error: If b, a, or x is not 1-D, or any is empty.
-        Error: If `a[0] == 0`.
+        ScijoError: If b, a, or x is not 1-D, or any is empty.
+        ScijoError: If `a[0] == 0`.
 
     Examples:
         ```mojo
@@ -145,11 +147,11 @@ def lfilter[
         ```
     """
     if b.ndim != 1 or a.ndim != 1 or x.ndim != 1:
-        raise Error("SciJo [lfilter]: b, a, and x must all be 1-D arrays")
+        raise ScijoError.shape("b, a, and x must all be 1-D arrays", "lfilter")
     if b.size == 0 or a.size == 0 or x.size == 0:
-        raise Error("SciJo [lfilter]: b, a, and x must all be non-empty")
+        raise ScijoError.shape("b, a, and x must all be non-empty", "lfilter")
     if a.item(0) == 0:
-        raise Error("SciJo [lfilter]: a[0] must be non-zero")
+        raise ScijoError.domain("a[0] must be non-zero", "lfilter")
 
     var norm_result = _normalize_pad(b, a)
     var b_n = norm_result[0].copy()
@@ -186,7 +188,7 @@ def _lfilter_zi[
         The length-`n - 1` steady-state initial state.
 
     Raises:
-        Error: If `sum(a) == 0` (the filter has a pole at `z = 1`).
+        ScijoError: If `sum(a) == 0` (the filter has a pole at `z = 1`).
     """
     var n = b.size
     if n == 1:
@@ -198,8 +200,8 @@ def _lfilter_zi[
         sum_a += a.item(i)
         sum_b += b.item(i)
     if sum_a == 0:
-        raise Error(
-            "SciJo [filtfilt]: filter is unstable (sum(a) == 0, pole at z = 1)"
+        raise ScijoError.numerical(
+            "filter is unstable (sum(a) == 0, pole at z = 1)", "filtfilt"
         )
     var y_inf = sum_b / sum_a
 
@@ -232,13 +234,12 @@ def _odd_ext[
         The extended signal, length `x.size + 2 * edge`.
 
     Raises:
-        Error: If `edge > x.size - 1`.
+        ScijoError: If `edge > x.size - 1`.
     """
     var L = x.size
     if edge > L - 1:
-        raise Error(
-            "SciJo [filtfilt]: x must be longer than the filter's padding"
-            " length"
+        raise ScijoError.shape(
+            "x must be longer than the filter's padding length", "filtfilt"
         )
 
     var out = NDArray[dtype](Shape(L + 2 * edge))
@@ -279,9 +280,9 @@ def filtfilt[
         The zero-phase filtered signal, same length as `x`.
 
     Raises:
-        Error: If b, a, or x is not 1-D, or any is empty.
-        Error: If `a[0] == 0`, or the filter is unstable (`sum(a) == 0`).
-        Error: If `x` is not longer than the required padding length.
+        ScijoError: If b, a, or x is not 1-D, or any is empty.
+        ScijoError: If `a[0] == 0`, or the filter is unstable (`sum(a) == 0`).
+        ScijoError: If `x` is not longer than the required padding length.
 
     Examples:
         ```mojo
@@ -298,11 +299,11 @@ def filtfilt[
         ```
     """
     if b.ndim != 1 or a.ndim != 1 or x.ndim != 1:
-        raise Error("SciJo [filtfilt]: b, a, and x must all be 1-D arrays")
+        raise ScijoError.shape("b, a, and x must all be 1-D arrays", "filtfilt")
     if b.size == 0 or a.size == 0 or x.size == 0:
-        raise Error("SciJo [filtfilt]: b, a, and x must all be non-empty")
+        raise ScijoError.shape("b, a, and x must all be non-empty", "filtfilt")
     if a.item(0) == 0:
-        raise Error("SciJo [filtfilt]: a[0] must be non-zero")
+        raise ScijoError.domain("a[0] must be non-zero", "filtfilt")
 
     var norm_result = _normalize_pad(b, a)
     var b_n = norm_result[0].copy()
@@ -311,8 +312,8 @@ def filtfilt[
     var edge = 3 * n
 
     if x.size <= edge:
-        raise Error(
-            "SciJo [filtfilt]: x must be longer than 3 * max(len(a), len(b))"
+        raise ScijoError.shape(
+            "x must be longer than 3 * max(len(a), len(b))", "filtfilt"
         )
 
     var ext = _odd_ext(x, edge)

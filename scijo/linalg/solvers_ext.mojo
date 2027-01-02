@@ -26,7 +26,6 @@ from std.math import isfinite
 # ===----------------------------------------------------------------------=== #
 # External
 # ===----------------------------------------------------------------------=== #
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.core.type_aliases import Shape
 from numojo.routines.creation import zeros
@@ -35,6 +34,7 @@ from numojo.routines.manipulation import transpose
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.decompositions import cholesky
 from scijo.linalg.eigen import eigh
 from scijo.linalg.solving import solve_triangular
@@ -48,21 +48,9 @@ from scijo.linalg.solving import solve_triangular
 def _check_square_2d[dtype: DType](A: NDArray[dtype], location: String) raises:
     """Raise unless `A` is a square 2-D matrix."""
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", location)
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The matrix is not square!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The matrix is not square.", location)
 
 
 def _check_rhs[
@@ -70,15 +58,9 @@ def _check_rhs[
 ](b: NDArray[dtype], n: Int, location: String) raises:
     """Raise unless `b` is 1-D or 2-D with leading dimension `n`."""
     if (b.ndim != 1 and b.ndim != 2) or b.shape[0] != n:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message=(
-                    "b must be a 1-D or 2-D array with leading dimension"
-                    " matching A!"
-                ),
-                location=location,
-            )
+        raise ScijoError.shape(
+            "b must be a 1-D or 2-D array with leading dimension matching A.",
+            location,
         )
 
 
@@ -89,8 +71,8 @@ def _check_finite_2d[dtype: DType](A: NDArray[dtype], location: String) raises:
     for i in range(rows):
         for j in range(cols):
             if not isfinite(A.item(i, j)):
-                raise Error(
-                    "SciJo [" + location + "]: matrix entries must be finite"
+                raise ScijoError.domain(
+                    "matrix entries must be finite", location
                 )
 
 
@@ -100,17 +82,15 @@ def _check_finite_rhs[dtype: DType](b: NDArray[dtype], location: String) raises:
         var n = b.shape[0]
         for i in range(n):
             if not isfinite(b.item(i)):
-                raise Error(
-                    "SciJo [" + location + "]: rhs entries must be finite"
-                )
+                raise ScijoError.domain("rhs entries must be finite", location)
     else:
         var rows = b.shape[0]
         var cols = b.shape[1]
         for i in range(rows):
             for j in range(cols):
                 if not isfinite(b.item(i, j)):
-                    raise Error(
-                        "SciJo [" + location + "]: rhs entries must be finite"
+                    raise ScijoError.domain(
+                        "rhs entries must be finite", location
                     )
 
 
@@ -165,7 +145,7 @@ def lu_factor[
         1-D `int64` array of shape `(n,)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix or contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix or contains nonfinite
             entries.
     """
     comptime assert (
@@ -238,7 +218,7 @@ def lu_solve[
         The solution `x`, matching the shape of `b`.
 
     Raises:
-        Error: If `lu` is not a square 2-D matrix, `piv` is not a 1-D
+        ScijoError: If `lu` is not a square 2-D matrix, `piv` is not a 1-D
             array of length `n` with in-range indices, `b` has an invalid
             shape, `trans` is not `0` or `1`, inputs contain nonfinite
             values, or a diagonal entry of `U` is zero.
@@ -247,7 +227,7 @@ def lu_solve[
         dtype.is_floating_point()
     ), "SciJo [lu_solve]: dtype must be floating-point"
     if trans != 0 and trans != 1:
-        raise Error("SciJo [lu_solve]: trans must be 0 or 1")
+        raise ScijoError.invalid_argument("trans must be 0 or 1", "lu_solve")
 
     ref lu = lu_and_piv[0]
     ref piv = lu_and_piv[1]
@@ -255,12 +235,8 @@ def lu_solve[
     _check_square_2d[dtype](lu, "lu_solve")
     var n = lu.shape[0]
     if piv.ndim != 1 or piv.shape[0] != n:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="piv must be a 1-D array with length matching lu!",
-                location="lu_solve",
-            )
+        raise ScijoError.shape(
+            "piv must be a 1-D array with length matching lu.", "lu_solve"
         )
     _check_rhs[dtype](b, n, "lu_solve")
     _check_finite_2d[dtype](lu, "lu_solve")
@@ -269,17 +245,11 @@ def lu_solve[
     for i in range(n):
         var p = Int(piv.item(i))
         if p < 0 or p >= n:
-            raise Error("SciJo [lu_solve]: pivot index out of bounds")
+            raise ScijoError.index("pivot index out of bounds", "lu_solve")
         if lu.item(i, i) == 0:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message=(
-                        "Matrix is singular because a diagonal element of U is"
-                        " zero!"
-                    ),
-                    location="lu_solve",
-                )
+            raise ScijoError.singular(
+                "Matrix is singular because a diagonal element of U is zero.",
+                "lu_solve",
             )
 
     var b_was_1d = b.ndim == 1
@@ -374,7 +344,7 @@ def cho_factor[
         triangle flag.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix, contains nonfinite
+        ScijoError: If `A` is not a square 2-D matrix, contains nonfinite
             entries, or is not positive-definite.
     """
     comptime assert (
@@ -391,7 +361,9 @@ def cho_factor[
     for i in range(n):
         var diag = c.item(i, i)
         if not isfinite(diag) or diag <= 0:
-            raise Error("SciJo [cho_factor]: matrix is not positive-definite")
+            raise ScijoError.domain(
+                "matrix is not positive-definite", "cho_factor"
+            )
     return c^, lower
 
 
@@ -416,7 +388,7 @@ def cho_solve[
         The solution `x`, matching the shape of `b`.
 
     Raises:
-        Error: If `c` is not a square 2-D matrix, `b` has an invalid
+        ScijoError: If `c` is not a square 2-D matrix, `b` has an invalid
             shape, relevant entries are nonfinite, or `c` has a zero
             diagonal element.
     """
@@ -434,15 +406,15 @@ def cho_solve[
         for i in range(n):
             for j in range(i + 1):
                 if not isfinite(c.item(i, j)):
-                    raise Error(
-                        "SciJo [cho_solve]: factor entries must be finite"
+                    raise ScijoError.domain(
+                        "factor entries must be finite", "cho_solve"
                     )
     else:
         for i in range(n):
             for j in range(i, n):
                 if not isfinite(c.item(i, j)):
-                    raise Error(
-                        "SciJo [cho_solve]: factor entries must be finite"
+                    raise ScijoError.domain(
+                        "factor entries must be finite", "cho_solve"
                     )
     _check_finite_rhs[dtype](b, "cho_solve")
 
@@ -494,7 +466,7 @@ def solve_banded[
         The solution `x`, matching the shape of `b`.
 
     Raises:
-        Error: If `l < 0` or `u < 0`, `ab` is not 2-D with shape
+        ScijoError: If `l < 0` or `u < 0`, `ab` is not 2-D with shape
             `(l + u + 1, n)`, `b` has an invalid shape, in-band entries of
             `ab` or entries of `b` are nonfinite, or a zero pivot is
             encountered.
@@ -505,15 +477,13 @@ def solve_banded[
     var l = l_and_u[0]
     var u = l_and_u[1]
     if l < 0 or u < 0:
-        raise Error("SciJo [solve_banded]: bandwidths l and u must be >= 0")
+        raise ScijoError.invalid_argument(
+            "bandwidths l and u must be >= 0", "solve_banded"
+        )
 
     if ab.ndim != 2 or ab.shape[0] != l + u + 1:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="ab must be 2-D with shape (l + u + 1, n)!",
-                location="solve_banded",
-            )
+        raise ScijoError.shape(
+            "ab must be 2-D with shape (l + u + 1, n).", "solve_banded"
         )
 
     var n = ab.shape[1]
@@ -538,8 +508,8 @@ def solve_banded[
         for i in range(i_start, i_end):
             var val = ab.item(u + i - j, j)
             if not isfinite(val):
-                raise Error(
-                    "SciJo [solve_banded]: in-band entries of ab must be finite"
+                raise ScijoError.domain(
+                    "in-band entries of ab must be finite", "solve_banded"
                 )
             work.store((diag + i - j) * n + j, val=val)
 
@@ -559,12 +529,8 @@ def solve_banded[
                 p = i
 
         if max_abs == 0:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message="Banded matrix is singular!",
-                    location="solve_banded",
-                )
+            raise ScijoError.singular(
+                "Banded matrix is singular.", "solve_banded"
             )
 
         if p != k:
@@ -602,12 +568,8 @@ def solve_banded[
     for k in range(n - 1, -1, -1):
         var piv = work.load(diag * n + k)
         if piv == 0:
-            raise Error(
-                NumojoError(
-                    category="value",
-                    message="Banded matrix is singular!",
-                    location="solve_banded",
-                )
+            raise ScijoError.singular(
+                "Banded matrix is singular.", "solve_banded"
             )
         var col_end = min(n, k + l + u + 1)
         for col in range(nrhs):
@@ -639,10 +601,8 @@ def _symmetrize_from_triangle[
             for j in range(i + 1):
                 var value = M.item(i, j)
                 if not isfinite(value):
-                    raise Error(
-                        "SciJo ["
-                        + location
-                        + "]: matrix entries must be finite"
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", location
                     )
                 out.store(i * n + j, val=value)
                 out.store(j * n + i, val=value)
@@ -651,10 +611,8 @@ def _symmetrize_from_triangle[
             for j in range(i, n):
                 var value = M.item(i, j)
                 if not isfinite(value):
-                    raise Error(
-                        "SciJo ["
-                        + location
-                        + "]: matrix entries must be finite"
+                    raise ScijoError.domain(
+                        "matrix entries must be finite", location
                     )
                 out.store(i * n + j, val=value)
                 out.store(j * n + i, val=value)
@@ -700,7 +658,7 @@ def eigh_generalized[
         `B`-orthonormal eigenvectors as columns of `v` of shape `(n, n)`.
 
     Raises:
-        Error: If `A` or `B` is not 2-D, square, or matching in shape; if
+        ScijoError: If `A` or `B` is not 2-D, square, or matching in shape; if
             any entry read is nonfinite; if `B` is not positive-definite;
             or if `eigh` rejects `tol`/`maxsweeps` or fails to converge.
     """
@@ -712,18 +670,18 @@ def eigh_generalized[
 
     var n = A.shape[0]
     if B.shape[0] != n:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="A and B must have the same shape!",
-                location="eigh_generalized",
-            )
+        raise ScijoError.shape(
+            "A and B must have the same shape.", "eigh_generalized"
         )
 
     if maxsweeps <= 0:
-        raise Error("SciJo [eigh_generalized]: maxsweeps must be positive")
+        raise ScijoError.invalid_argument(
+            "maxsweeps must be positive", "eigh_generalized"
+        )
     if not isfinite(tol) or tol <= 0:
-        raise Error("SciJo [eigh_generalized]: tol must be finite and positive")
+        raise ScijoError.invalid_argument(
+            "tol must be finite and positive", "eigh_generalized"
+        )
 
     if n == 0:
         return zeros[dtype](Shape(0)), zeros[dtype](Shape(0, 0))
@@ -735,18 +693,16 @@ def eigh_generalized[
     try:
         L = cholesky[dtype](B_sym, lower=True)
     except e:
-        raise Error(
-            "SciJo [eigh_generalized]: B must be symmetric positive-definite ("
-            + String(e)
-            + ")"
+        raise ScijoError.domain(
+            "B must be symmetric positive-definite (" + String(e) + ")",
+            "eigh_generalized",
         )
 
     for i in range(n):
         var diag = L.item(i, i)
         if not isfinite(diag) or diag <= 0:
-            raise Error(
-                "SciJo [eigh_generalized]: B must be symmetric"
-                " positive-definite"
+            raise ScijoError.domain(
+                "B must be symmetric positive-definite", "eigh_generalized"
             )
 
     # Form C = L^{-1} A L^{-T} using two triangular solves.
@@ -760,8 +716,8 @@ def eigh_generalized[
         for j in range(i + 1):
             var avg = (C_raw.item(i, j) + C_raw.item(j, i)) * half
             if not isfinite(avg):
-                raise Error(
-                    "SciJo [eigh_generalized]: reduced matrix C is nonfinite"
+                raise ScijoError.numerical(
+                    "reduced matrix C is nonfinite", "eigh_generalized"
                 )
             C.store(i * n + j, val=avg)
             C.store(j * n + i, val=avg)
@@ -806,7 +762,7 @@ def eigvalsh_generalized[
         Ascending eigenvalues `w` of shape `(n,)`.
 
     Raises:
-        Error: If `A` or `B` is not 2-D, square, or matching in shape; if
+        ScijoError: If `A` or `B` is not 2-D, square, or matching in shape; if
             any entry read is nonfinite; if `B` is not positive-definite;
             or if `eigh` rejects `tol`/`maxsweeps` or fails to converge.
     """

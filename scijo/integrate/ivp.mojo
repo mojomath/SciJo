@@ -38,7 +38,7 @@ from numojo.routines.creation import empty
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
-from scijo.errors import InvalidArgumentError
+from scijo.errors import ScijoError
 from scijo.integrate.ode_utility import (
     get_ode_error_message,
     _hermite_interp_into,
@@ -154,7 +154,7 @@ def solve_ivp[
         evaluation.
 
     Raises:
-        Error: If the inputs or right-hand-side shape are invalid.
+        ScijoError: If the inputs or right-hand-side shape are invalid.
             Exceptions raised by the callback propagate to the caller.
 
     Examples:
@@ -238,7 +238,7 @@ def solve_ivp[
         evaluation.
 
     Raises:
-        Error: If the inputs or right-hand-side shape are invalid.
+        ScijoError: If the inputs or right-hand-side shape are invalid.
             Exceptions raised by the callback propagate to the caller.
     """
     comptime assert (
@@ -278,9 +278,9 @@ def _prepare_rhs[
     mut values: NDArray[dtype], n: Int
 ) raises -> Bool where dtype.is_floating_point():
     if values.ndim != 1 or len(values) != n:
-        raise Error(
-            "SciJo [solve_ivp]: rhs_func must return a vector of length "
-            + String(n)
+        raise ScijoError.shape(
+            "rhs_func must return a vector of length " + String(n),
+            "solve_ivp",
         )
     if not values.is_c_contiguous():
         values = values.contiguous()
@@ -544,46 +544,52 @@ def _rk45_impl[
     var tf = t_span[1]
     var direction: Scalar[dtype] = 1.0 if tf >= t0 else -1.0
     if not isfinite(t0) or not isfinite(tf):
-        raise InvalidArgumentError(
-            "solve_ivp", "t_span", String(t_span), "finite endpoints"
+        raise ScijoError.domain(
+            "t_span expected finite endpoints, got " + String(t_span),
+            "solve_ivp",
         )
     if y0.ndim != 1 or len(y0) == 0:
-        raise Error(
-            "SciJo [solve_ivp]: y0 must be a nonempty vector of finite values"
+        raise ScijoError.shape(
+            "y0 must be a nonempty vector of finite values", "solve_ivp"
         )
     var y = y0.contiguous()
     if not _all_finite(y):
-        raise Error(
-            "SciJo [solve_ivp]: y0 must be a nonempty vector of finite values"
+        raise ScijoError.domain(
+            "y0 must be a nonempty vector of finite values", "solve_ivp"
         )
     if not isfinite(atol) or atol < 0:
-        raise InvalidArgumentError(
-            "solve_ivp", "atol", String(atol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "atol expected a finite nonnegative tolerance, got " + String(atol),
+            "solve_ivp",
         )
     if not isfinite(rtol) or rtol < 0:
-        raise InvalidArgumentError(
-            "solve_ivp", "rtol", String(rtol), "a finite nonnegative tolerance"
+        raise ScijoError.invalid_argument(
+            "rtol expected a finite nonnegative tolerance, got " + String(rtol),
+            "solve_ivp",
         )
     if atol == 0 and rtol == 0:
-        raise InvalidArgumentError(
-            "solve_ivp", "atol, rtol", "0, 0", "at least one positive tolerance"
+        raise ScijoError.invalid_argument(
+            "atol, rtol expected at least one positive tolerance, got 0, 0",
+            "solve_ivp",
         )
     if maxiter <= 0:
-        raise InvalidArgumentError(
-            "solve_ivp", "maxiter", String(maxiter), "a positive attempt budget"
+        raise ScijoError.invalid_argument(
+            "maxiter expected a positive attempt budget, got "
+            + String(maxiter),
+            "solve_ivp",
         )
     if not isfinite(max_step) or max_step <= 0:
-        raise InvalidArgumentError(
-            "solve_ivp", "max_step", String(max_step), "a finite positive step"
+        raise ScijoError.invalid_argument(
+            "max_step expected a finite positive step, got " + String(max_step),
+            "solve_ivp",
         )
     if first_step and (
         not isfinite(first_step.value()) or first_step.value() <= 0
     ):
-        raise InvalidArgumentError(
+        raise ScijoError.invalid_argument(
+            "first_step expected a finite positive step, got "
+            + String(first_step.value()),
             "solve_ivp",
-            "first_step",
-            String(first_step.value()),
-            "a finite positive step",
         )
 
     var n = len(y0)
@@ -593,7 +599,7 @@ def _rk45_impl[
     var eval_idx = 0
     if t_eval:
         if t_eval.value().ndim != 1:
-            raise Error("SciJo [solve_ivp]: t_eval must be a vector")
+            raise ScijoError.shape("t_eval must be a vector", "solve_ivp")
         var previous = t0
         for j in range(len(t_eval.value())):
             var tj = t_eval.value().item(j)
@@ -602,15 +608,16 @@ def _rk45_impl[
                 or (tj - t0) * direction < 0
                 or (tj - tf) * direction > 0
             ):
-                raise InvalidArgumentError(
-                    "solve_ivp", "t_eval", String(tj), "finite times in t_span"
+                raise ScijoError.domain(
+                    "t_eval expected finite times in t_span, got " + String(tj),
+                    "solve_ivp",
                 )
             if j > 0 and (tj - previous) * direction <= 0:
-                raise InvalidArgumentError(
+                raise ScijoError.invalid_argument(
+                    "t_eval expected strictly ordered times in the integration"
+                    " direction, got "
+                    + String(tj),
                     "solve_ivp",
-                    "t_eval",
-                    String(tj),
-                    "strictly ordered times in the integration direction",
                 )
             if tj == t0:
                 eval_idx = 1

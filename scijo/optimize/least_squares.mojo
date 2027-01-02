@@ -20,6 +20,7 @@ from numojo.routines.manipulation import transpose
 # SciJo
 # ===----------------------------------------------------------------------=== #
 from scijo.differentiate.jacob import jacobian
+from scijo.errors import ScijoError
 from scijo.linalg.norms import norm
 from scijo.linalg.solving import solve
 from scijo.optimize.utility import (
@@ -78,7 +79,7 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget, step or residual shape is invalid.
+        ScijoError: If the initial guess, tolerances, budget, step or residual shape is invalid.
     """
     comptime assert (
         method == "lm"
@@ -130,7 +131,7 @@ def least_squares[
         LeastSquaresResult[dtype] with the solution and diagnostics.
 
     Raises:
-        Error: If the initial guess, tolerances, budget, step or residual shape is invalid.
+        ScijoError: If the initial guess, tolerances, budget, step or residual shape is invalid.
     """
 
     def _with_args(
@@ -175,8 +176,8 @@ def _levenberg_marquardt[
     var n = len(x)
     var r = f(x, args)
     if r.ndim != 1 or r.size == 0:
-        raise Error(
-            "SciJo [least_squares]: expected a nonempty residual vector"
+        raise ScijoError.shape(
+            "expected a nonempty residual vector", "least_squares"
         )
     var nfev = 1
     var njev = 0
@@ -194,7 +195,7 @@ def _levenberg_marquardt[
         nfev += 1 + 2 * n
         njev += 1
         if J.shape[0] != r.size:
-            raise Error("SciJo [least_squares]: residual length changed")
+            raise ScijoError.shape("residual length changed", "least_squares")
         if not _all_finite(J):
             return LeastSquaresResult[dtype](
                 x^, r^, cost, it, nfev, False, "non-finite Jacobian", "lm", njev
@@ -259,7 +260,9 @@ def _levenberg_marquardt[
             r_new = f(x_new, args)
             nfev += 1
             if r_new.ndim != 1 or r_new.size != r.size:
-                raise Error("SciJo [least_squares]: residual shape changed")
+                raise ScijoError.shape(
+                    "residual shape changed", "least_squares"
+                )
             cost_new = 0.5 * norm(r_new) ** 2
             if not isfinite(cost_new):
                 return LeastSquaresResult[dtype](

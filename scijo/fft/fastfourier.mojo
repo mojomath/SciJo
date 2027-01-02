@@ -48,6 +48,8 @@ from numojo.core.ndarray import NDArray
 from numojo.core.type_aliases import CScalar
 from numojo.routines.constants import Constants
 
+from scijo.errors import ScijoError
+
 # ===----------------------------------------------------------------------=== #
 # FFT
 # ===----------------------------------------------------------------------=== #
@@ -76,7 +78,7 @@ def fft[
         shape and dtype.
 
     Raises:
-        Error: If the input array is not 1-dimensional or is empty.
+        ScijoError: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo
@@ -89,11 +91,11 @@ def fft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("SciJo [fft]: FFT currently only supports 1D arrays")
+        raise ScijoError.shape("FFT currently only supports 1D arrays", "fft")
 
     var n: Int = arr.shape[0]
     if n == 0:
-        raise Error("SciJo [fft]: input must be non-empty")
+        raise ScijoError.shape("input must be non-empty", "fft")
     if n == 1:
         return ComplexNDArray[cdtype](re=arr._re.copy(), im=arr._im.copy())
 
@@ -282,7 +284,7 @@ def rfft[
         non-redundant frequency components.
 
     Raises:
-        Error: If the input array is not 1-dimensional or is empty.
+        ScijoError: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo
@@ -296,11 +298,11 @@ def rfft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("SciJo [rfft]: rfft currently only supports 1D arrays")
+        raise ScijoError.shape("rfft currently only supports 1D arrays", "rfft")
 
     var n = arr.shape[0]
     if n == 0:
-        raise Error("SciJo [rfft]: input must be non-empty")
+        raise ScijoError.shape("input must be non-empty", "rfft")
     var complex_input = ComplexNDArray[cdtype](NDArrayShape(n))
     for i in range(n):
         complex_input.unsafe_store(
@@ -351,7 +353,7 @@ def irfft[
         Real-valued NDArray of length ``n`` (or the default above).
 
     Raises:
-        Error: If the input array is not 1-dimensional or the output length
+        ScijoError: If the input array is not 1-dimensional or the output length
             is not positive.
 
     Examples:
@@ -366,7 +368,9 @@ def irfft[
         ```
     """
     if arr.ndim != 1:
-        raise Error("SciJo [irfft]: irfft currently only supports 1D arrays")
+        raise ScijoError.shape(
+            "irfft currently only supports 1D arrays", "irfft"
+        )
 
     var m = arr.shape[0]
     var full_n: Int
@@ -376,7 +380,9 @@ def irfft[
         full_n = 2 * (m - 1)
 
     if full_n <= 0:
-        raise Error("SciJo [irfft]: output length must be positive")
+        raise ScijoError.invalid_argument(
+            "output length must be positive", "irfft"
+        )
 
     # Copy the usable bins, zero-fill missing bins, and mirror the positive
     # frequencies except for the self-paired Nyquist bin of even lengths.
@@ -421,14 +427,14 @@ def _ifft_unnormalized[
         ComplexNDArray containing the unnormalized inverse FFT of the input array.
 
     Raises:
-        Error: If the input array is not 1-dimensional or is empty.
+        ScijoError: If the input array is not 1-dimensional or is empty.
     """
     if arr.ndim != 1:
-        raise Error("SciJo [ifft]: IFFT currently only supports 1D arrays")
+        raise ScijoError.shape("IFFT currently only supports 1D arrays", "ifft")
 
     var n: Int = arr.shape[0]
     if n == 0:
-        raise Error("SciJo [ifft]: input must be non-empty")
+        raise ScijoError.shape("input must be non-empty", "ifft")
     if n == 1:
         return ComplexNDArray[cdtype](re=arr._re.copy(), im=arr._im.copy())
 
@@ -514,7 +520,7 @@ def ifft[
         shape and dtype.
 
     Raises:
-        Error: If the input array is not 1-dimensional or is empty.
+        ScijoError: If the input array is not 1-dimensional or is empty.
 
     Examples:
         ```mojo

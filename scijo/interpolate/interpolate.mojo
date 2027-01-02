@@ -37,6 +37,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.interpolate.utility import (
     _binary_search,
     _validate_interpolation_input,
@@ -102,7 +103,7 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
                        bounds_error is False. If None, extrapolate linearly.
 
         Raises:
-            Error: If x and y have different lengths, have fewer than 2 points,
+            ScijoError: If x and y have different lengths, have fewer than 2 points,
                    or x is not strictly increasing.
         """
         _validate_interpolation_input(x, y)
@@ -124,7 +125,7 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             The interpolated value at xi.
 
         Raises:
-            Error: If bounds_error is True and xi is outside data range.
+            ScijoError: If bounds_error is True and xi is outside data range.
         """
 
         var x_min = self.x.unsafe_load(0)
@@ -132,14 +133,15 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
 
         if xi < x_min or xi > x_max:
             if self.bounds_error:
-                raise Error(
+                raise ScijoError.domain(
                     "Interpolation point "
                     + String(xi)
                     + " is outside data range ["
                     + String(x_min)
                     + ", "
                     + String(x_max)
-                    + "]"
+                    + "]",
+                    "LinearInterpolator.__call__",
                 )
             if self.fill_value:
                 return self.fill_value.value()
@@ -169,7 +171,7 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             Array of interpolated values with the same shape as xi.
 
         Raises:
-            Error: If bounds_error is True and any point in xi is outside data range.
+            ScijoError: If bounds_error is True and any point in xi is outside data range.
         """
         var result: NDArray[Self.dtype] = zeros[Self.dtype](xi.shape)
         var x_min: Scalar[Self.dtype] = self.x.unsafe_load(0)
@@ -180,14 +182,15 @@ struct LinearInterpolator[dtype: DType = DType.float64](Copyable, Movable):
 
             if x_val < x_min or x_val > x_max:
                 if self.bounds_error:
-                    raise Error(
+                    raise ScijoError.domain(
                         "Interpolation point "
                         + String(x_val)
                         + " is outside data range ["
                         + String(x_min)
                         + ", "
                         + String(x_max)
-                        + "]"
+                        + "]",
+                        "LinearInterpolator.__call__",
                     )
                 if self.fill_value:
                     result.unsafe_store(i, self.fill_value.value())
@@ -256,11 +259,12 @@ struct CubicSpline[dtype: DType = DType.float64, bc_type: String = "natural"](
             y: Y-coordinates of the data points, same length as x.
 
         Raises:
-            Error: If inputs are invalid or bc_type is unsupported.
+            ScijoError: If inputs are invalid or bc_type is unsupported.
         """
         comptime if Self.bc_type != "natural":
-            raise Error(
-                "CubicSpline only supports bc_type='natural' currently."
+            raise ScijoError.invalid_argument(
+                "CubicSpline only supports bc_type='natural' currently.",
+                "CubicSpline",
             )
 
         _validate_interpolation_input(x, y)
@@ -452,7 +456,7 @@ struct Akima1DInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             y: Y-coordinates of the data points, same length as x.
 
         Raises:
-            Error: If inputs are invalid.
+            ScijoError: If inputs are invalid.
         """
         _validate_interpolation_input(x, y)
         var n = x.size
@@ -710,7 +714,7 @@ struct PchipInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             y: Y-coordinates of the data points, same length as x.
 
         Raises:
-            Error: If inputs are invalid.
+            ScijoError: If inputs are invalid.
         """
         _validate_interpolation_input(x, y)
         self.x = x.copy()
@@ -816,7 +820,7 @@ def pchip_interpolate[
         NDArray of interpolated values at the points xi.
 
     Raises:
-        Error: If x and y have different lengths, have fewer than 2 points,
+        ScijoError: If x and y have different lengths, have fewer than 2 points,
             or x is not strictly increasing.
 
     Examples:
@@ -866,7 +870,7 @@ def interp1d[
         A callable LinearInterpolator object.
 
     Raises:
-        Error: If x and y have different lengths, have fewer than 2 points,
+        ScijoError: If x and y have different lengths, have fewer than 2 points,
             or x is not strictly increasing.
 
     Examples:
@@ -923,7 +927,7 @@ def interp[
         NDArray of interpolated values at the points xi.
 
     Raises:
-        Error: If inputs are invalid or method/fill_method is unsupported.
+        ScijoError: If inputs are invalid or method/fill_method is unsupported.
 
     Examples:
         ```mojo
@@ -950,13 +954,14 @@ def interp[
     elif type == "pchip" and fill_method == "interpolate":
         return _interp1d_pchip_interpolate(xi, x, y)
     else:
-        raise Error(
+        raise ScijoError.invalid_argument(
             String(
                 "Invalid interpolation method: {} with fill_method: {}."
                 " Supported: type='linear' with fill_method='interpolate' or"
                 " 'extrapolate', and type='cubic'/'akima'/'pchip' with"
                 " fill_method='interpolate'"
-            ).format(type, fill_method)
+            ).format(type, fill_method),
+            "interp1d",
         )
 
 
@@ -1447,7 +1452,7 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
                 extrapolate through the nearest boundary interval.
 
         Raises:
-            Error: If method is unsupported, if points/values are
+            ScijoError: If method is unsupported, if points/values are
                 inconsistent in shape, or if an axis contains nonfinite
                 coordinates or is not strictly monotonic.
 
@@ -1458,40 +1463,58 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             Self.dtype.is_floating_point()
         ), "RegularGridInterpolator requires a floating-point dtype"
         if method != "linear" and method != "nearest":
-            raise Error(
-                "method must be 'linear' or 'nearest', got '" + method + "'"
+            raise ScijoError.invalid_argument(
+                "method must be 'linear' or 'nearest', got '" + method + "'",
+                "RegularGridInterpolator",
             )
 
         var ndim = len(points)
         if ndim == 0:
-            raise Error("points must contain at least one axis")
+            raise ScijoError.shape(
+                "points must contain at least one axis",
+                "RegularGridInterpolator",
+            )
         if values.ndim != ndim:
-            raise Error("values must have one dimension per entry in points")
+            raise ScijoError.shape(
+                "values must have one dimension per entry in points",
+                "RegularGridInterpolator",
+            )
 
         for d in range(ndim):
             if points[d].ndim != 1:
-                raise Error("each axis in points must be 1-D")
+                raise ScijoError.shape(
+                    "each axis in points must be 1-D",
+                    "RegularGridInterpolator",
+                )
             if points[d].size == 0:
-                raise Error("each axis in points must contain at least 1 point")
+                raise ScijoError.shape(
+                    "each axis in points must contain at least 1 point",
+                    "RegularGridInterpolator",
+                )
             if points[d].size != values.shape[d]:
-                raise Error(
+                raise ScijoError.shape(
                     "points["
                     + String(d)
                     + "] length must match values.shape["
                     + String(d)
-                    + "]"
+                    + "]",
+                    "RegularGridInterpolator",
                 )
             for i in range(points[d].size):
                 if not isfinite(points[d].item(i)):
-                    raise Error(
-                        "each axis in points must contain only finite"
-                        " coordinates"
+                    raise ScijoError.domain(
+                        (
+                            "each axis in points must contain only finite"
+                            " coordinates"
+                        ),
+                        "RegularGridInterpolator",
                     )
             if points[d].size > 1:
                 var ascending = points[d].item(1) > points[d].item(0)
                 if points[d].item(1) == points[d].item(0):
-                    raise Error(
-                        "each axis in points must be strictly monotonic"
+                    raise ScijoError.domain(
+                        "each axis in points must be strictly monotonic",
+                        "RegularGridInterpolator",
                     )
                 for i in range(2, points[d].size):
                     var previous = points[d].item(i - 1)
@@ -1499,8 +1522,9 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
                     if (ascending and current <= previous) or (
                         not ascending and current >= previous
                     ):
-                        raise Error(
-                            "each axis in points must be strictly monotonic"
+                        raise ScijoError.domain(
+                            "each axis in points must be strictly monotonic",
+                            "RegularGridInterpolator",
                         )
 
         self.points = points.copy()
@@ -1524,25 +1548,31 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             The interpolated value at xi.
 
         Raises:
-            Error: If xi's length doesn't match ndim, or if bounds_error is
+            ScijoError: If xi's length doesn't match ndim, or if bounds_error is
                 True and xi is outside the grid domain.
         """
         if len(xi) != self.ndim:
-            raise Error("xi must have length ndim")
+            raise ScijoError.shape(
+                "xi must have length ndim", "RegularGridInterpolator.__call__"
+            )
 
         # NaN takes precedence over a finite out-of-bounds coordinate
         # on another axis, including when a singleton axis is constant.
         for d in range(self.ndim):
             if isnan(xi[d]):
                 if self.bounds_error:
-                    raise Error(
-                        "SciJo [RegularGridInterpolator]: NaN query coordinate"
+                    raise ScijoError.domain(
+                        "NaN query coordinate",
+                        "RegularGridInterpolator.__call__",
                     )
                 return xi[d]
 
         if not _rgi_in_bounds(self.points, xi, self.ndim):
             if self.bounds_error:
-                raise Error("Interpolation point is outside the grid domain")
+                raise ScijoError.domain(
+                    "Interpolation point is outside the grid domain",
+                    "RegularGridInterpolator.__call__",
+                )
             if self.fill_value:
                 return self.fill_value.value()
 
@@ -1563,12 +1593,15 @@ struct RegularGridInterpolator[dtype: DType = DType.float64](Copyable, Movable):
             with shape `(ndim,)` returns shape `(1,)`.
 
         Raises:
-            Error: If xi's last dimension doesn't match `ndim`, or if
+            ScijoError: If xi's last dimension doesn't match `ndim`, or if
                 bounds_error is True and any row of xi is outside the grid
                 domain.
         """
         if xi.ndim == 0 or xi.shape[xi.ndim - 1] != self.ndim:
-            raise Error("xi must have shape (..., ndim)")
+            raise ScijoError.shape(
+                "xi must have shape (..., ndim)",
+                "RegularGridInterpolator.__call__",
+            )
 
         var output_shape = List[Int]()
         for d in range(xi.ndim - 1):
@@ -1624,7 +1657,7 @@ def interpn[
         shape `(ndim,)` returns shape `(1,)`.
 
     Raises:
-        Error: If method is unsupported, if points/values/xi are
+        ScijoError: If method is unsupported, if points/values/xi are
             inconsistent in shape, or if bounds_error is True and any
             query point is outside the grid domain.
     """

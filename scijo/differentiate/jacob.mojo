@@ -35,6 +35,8 @@ from numojo.routines.creation import zeros
 # ===----------------------------------------------------------------------=== #
 from max.algorithm.backend.cpu import parallelize
 
+from scijo.errors import ScijoError, ScijoErrorKind
+
 
 def jacobian[
     dtype: DType,
@@ -70,7 +72,7 @@ def jacobian[
         where m is the output dimension and n is the input dimension.
 
     Raises:
-        Error: If the callback fails or returns an invalid shape. If multiple
+        ScijoError: If the callback fails or returns an invalid shape. If multiple
             columns fail, the lowest failing column is reported.
 
     Examples:
@@ -89,16 +91,19 @@ def jacobian[
     var n: Int = len(x)
     var f0: NDArray[dtype] = jacob_func(x, args)
     if f0.ndim != 1:
-        raise Error("SciJo [jacobian]: expected a 1-D callback output")
+        raise ScijoError.shape("expected a 1-D callback output", "jacobian")
     var m: Int = len(f0)
 
     var jacob: NDArray[dtype] = zeros[dtype](Shape(m, n))
     # Each worker owns one slot. Never resize the list during parallel work.
     var errors = List[Optional[String]](length=n, fill=None)
+    var error_kinds = List[ScijoErrorKind](
+        length=n, fill=ScijoErrorKind.numerical
+    )
 
     def closure(
         j: Int,
-    ) {jacob_func, x, mut jacob, step, args, m, n, mut errors}:
+    ) {jacob_func, x, mut jacob, step, args, m, n, mut errors, mut error_kinds}:
         try:
             var x_plus = x.copy()
             var x_minus = x.copy()
@@ -106,14 +111,18 @@ def jacobian[
             x_minus.store(j, val=x.load(j) - step)
             var f_plus = jacob_func(x_plus, args)
             if f_plus.ndim != 1 or len(f_plus) != m:
-                raise Error(
+                error_kinds[j] = ScijoErrorKind.shape
+                errors[j] = (
                     "expected a vector of length " + String(m) + " at x + step"
                 )
+                return
             var f_minus = jacob_func(x_minus, args)
             if f_minus.ndim != 1 or len(f_minus) != m:
-                raise Error(
+                error_kinds[j] = ScijoErrorKind.shape
+                errors[j] = (
                     "expected a vector of length " + String(m) + " at x - step"
                 )
+                return
 
             var col: NDArray[dtype] = (f_plus - f_minus) / (2.0 * step)
 
@@ -126,11 +135,10 @@ def jacobian[
 
     for j in range(n):
         if errors[j]:
-            raise Error(
-                "SciJo [jacobian]: column "
-                + String(j)
-                + ": "
-                + errors[j].value()
+            raise ScijoError(
+                error_kinds[j],
+                "column " + String(j) + ": " + errors[j].value(),
+                "jacobian",
             )
 
     return jacob^
@@ -170,7 +178,7 @@ def jacobian[
         where m is the output dimension and n is the input dimension.
 
     Raises:
-        Error: If the callback fails or returns an invalid shape. If multiple
+        ScijoError: If the callback fails or returns an invalid shape. If multiple
             columns fail, the lowest failing column is reported.
 
     Examples:

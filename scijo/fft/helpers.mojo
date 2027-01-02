@@ -22,6 +22,8 @@ Examples
 from numojo.core import Shape
 from numojo.core.ndarray import NDArray
 
+from scijo.errors import ScijoError
+
 # ===----------------------------------------------------------------------=== #
 # fftfreq
 # ===----------------------------------------------------------------------=== #
@@ -48,7 +50,7 @@ def fftfreq[
         NDArray of shape (n,) containing the frequency bin centres.
 
     Raises:
-        Error: If n <= 0 or d == 0.
+        ScijoError: If n <= 0 or d == 0.
 
     Examples:
         ```mojo
@@ -64,9 +66,11 @@ def fftfreq[
         dtype.is_floating_point()
     ), "SciJo [fftfreq]: dtype must be floating-point"
     if n <= 0:
-        raise Error("SciJo [fftfreq]: n must be positive, got " + String(n))
+        raise ScijoError.invalid_argument(
+            "n must be positive, got " + String(n), "fftfreq"
+        )
     if d == 0:
-        raise Error("SciJo [fftfreq]: d must be non-zero")
+        raise ScijoError.domain("d must be non-zero", "fftfreq")
 
     var result = NDArray[dtype](Shape(n))
     # For odd n, the positive/zero block has (n+1)//2 entries: index n//2
@@ -110,7 +114,7 @@ def rfftfreq[
         NDArray of shape (n//2 + 1,) containing the non-negative frequency bins.
 
     Raises:
-        Error: If n <= 0 or d == 0.
+        ScijoError: If n <= 0 or d == 0.
 
     Examples:
         ```mojo
@@ -124,9 +128,11 @@ def rfftfreq[
         dtype.is_floating_point()
     ), "SciJo [rfftfreq]: dtype must be floating-point"
     if n <= 0:
-        raise Error("SciJo [rfftfreq]: n must be positive, got " + String(n))
+        raise ScijoError.invalid_argument(
+            "n must be positive, got " + String(n), "rfftfreq"
+        )
     if d == 0:
-        raise Error("SciJo [rfftfreq]: d must be non-zero")
+        raise ScijoError.domain("d must be non-zero", "rfftfreq")
 
     var out_len = n // 2 + 1
     var result = NDArray[dtype](Shape(out_len))
@@ -165,7 +171,7 @@ def fftshift[
         Shifted array with the same shape as x.
 
     Raises:
-        Error: If x is not 1-dimensional.
+        ScijoError: If x is not 1-dimensional.
 
     Examples:
         ```mojo
@@ -176,7 +182,7 @@ def fftshift[
         ```
     """
     if x.ndim != 1:
-        raise Error("SciJo [fftshift]: only 1-D arrays are supported")
+        raise ScijoError.shape("only 1-D arrays are supported", "fftshift")
 
     var n = x.size
     var result = NDArray[dtype](x.shape)
@@ -214,7 +220,7 @@ def ifftshift[
         Array with zero-frequency component restored to index 0.
 
     Raises:
-        Error: If x is not 1-dimensional.
+        ScijoError: If x is not 1-dimensional.
 
     Examples:
         ```mojo
@@ -226,7 +232,7 @@ def ifftshift[
         ```
     """
     if x.ndim != 1:
-        raise Error("SciJo [ifftshift]: only 1-D arrays are supported")
+        raise ScijoError.shape("only 1-D arrays are supported", "ifftshift")
 
     var n = x.size
     var result = NDArray[dtype](x.shape)
@@ -257,7 +263,7 @@ def next_fast_len(n: Int) raises -> Int:
         Smallest power of 2 that is >= n.
 
     Raises:
-        Error: If n <= 0 or the result cannot be represented as an Int.
+        ScijoError: If n <= 0 or the result cannot be represented as an Int.
 
     Examples:
         ```mojo
@@ -269,8 +275,8 @@ def next_fast_len(n: Int) raises -> Int:
         ```
     """
     if n <= 0:
-        raise Error(
-            "SciJo [next_fast_len]: n must be positive, got " + String(n)
+        raise ScijoError.invalid_argument(
+            "n must be positive, got " + String(n), "next_fast_len"
         )
     if n == 1:
         return 1
@@ -280,6 +286,8 @@ def next_fast_len(n: Int) raises -> Int:
     var p = 1
     while p < n:
         if p > max_before_shift:
-            raise Error("SciJo [next_fast_len]: result exceeds Int range")
+            raise ScijoError.numerical(
+                "result exceeds Int range", "next_fast_len"
+            )
         p <<= 1
     return p

@@ -542,8 +542,8 @@ def test_validation_precedes_callback() raises:
             else:
                 _ = derivative[sj.f64, step_direction=-1](f, 1.0, order=0)
         except e:
-            assert_equal(e.operation, "derivative")
-            assert_equal(e.argument, arguments[i])
+            assert_equal(e.location.or_else(""), "derivative")
+            assert_true(arguments[i] in e.message)
             continue
         raise Error("Expected invalid derivative input for " + arguments[i])
     assert_equal(calls, 0)
@@ -575,8 +575,8 @@ def test_derivative_iteration_budget_alias() raises:
             else:
                 _ = derivative[sj.f64](plain, 1.0, maxiter=1, max_iter=1)
         except err:
-            assert_equal(err.operation, "derivative")
-            assert_equal(err.argument, "maxiter")
+            assert_equal(err.location.or_else(""), "derivative")
+            assert_true("maxiter" in err.message)
             continue
         raise Error("Expected conflicting derivative iteration keywords")
 

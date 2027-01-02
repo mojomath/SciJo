@@ -6,6 +6,7 @@ from std.utils.numerics import nan
 from std.testing import (
     assert_almost_equal,
     assert_equal,
+    assert_true,
     TestSuite,
 )
 
@@ -178,8 +179,8 @@ def test_bisect_invalid_bracket_raises() raises:
     try:
         var _ = bisect[sj.f64](g[sj.f64], None, (0.0, 1.0))
     except e:
-        assert_equal(e.operation, "bisect")
-        assert_equal(e.argument, "bracket")
+        assert_equal(e.location.or_else(""), "bisect")
+        assert_true("bracket" in e.message)
         return
     raise Error("Expected an invalid bracket error")
 
@@ -217,7 +218,7 @@ def test_validation_precedes_objective() raises:
                 "x1",
                 "bracket",
             ]
-            assert_equal(e.argument, names[i])
+            assert_true(names[i] in e.message)
             continue
         raise Error("Expected validation to reject the input")
     assert_equal(calls, 0)

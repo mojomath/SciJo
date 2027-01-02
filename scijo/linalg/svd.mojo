@@ -23,10 +23,13 @@ from std.math import isfinite, sqrt
 # External
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import zeros
 
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from ._jacobi import _hypot
 from ._validation import _validate_rcond
 from std.utils.numerics import inf
@@ -76,9 +79,8 @@ def _svd_tall[
 
                 converged = False
                 if sweeps == maxsweeps:
-                    raise Error(
-                        "SciJo [svd]: Jacobi failed to converge within"
-                        " maxsweeps"
+                    raise ScijoError.convergence(
+                        "Jacobi failed to converge within maxsweeps", "svd"
                     )
 
                 # A common scale cancels from the rotation formula.
@@ -179,23 +181,19 @@ def svd[
         A tuple `(U, s, Vt)` of shapes `(m, k)`, `(k,)`, `(k, n)`.
 
     Raises:
-        Error: If the shape or settings are invalid, an entry read from
+        ScijoError: If the shape or settings are invalid, an entry read from
             the matrix is nonfinite, or Jacobi fails to converge within
             the sweep budget.
     """
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location="svd",
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", "svd")
 
     if maxsweeps <= 0:
-        raise Error("SciJo [svd]: maxsweeps must be positive")
+        raise ScijoError.invalid_argument("maxsweeps must be positive", "svd")
     if not isfinite(tol) or tol <= 0:
-        raise Error("SciJo [svd]: tol must be finite and positive")
+        raise ScijoError.invalid_argument(
+            "tol must be finite and positive", "svd"
+        )
 
     var m = A.shape[0]
     var n = A.shape[1]
@@ -203,7 +201,7 @@ def svd[
     for i in range(m):
         for j in range(n):
             if not isfinite(A.item(i, j)):
-                raise Error("SciJo [svd]: matrix entries must be finite")
+                raise ScijoError.domain("matrix entries must be finite", "svd")
 
     if m >= n:
         var result = _svd_tall[dtype](A, maxsweeps, tol)
@@ -317,10 +315,10 @@ def cond[dtype: DType](A: NDArray[dtype]) raises -> Scalar[dtype]:
         value is zero.
 
     Raises:
-        Error: If the matrix has no singular values or the SVD fails.
+        ScijoError: If the matrix has no singular values or the SVD fails.
     """
     if A.ndim != 2 or A.size == 0:
-        raise Error("SciJo [cond]: expected a nonempty matrix")
+        raise ScijoError.shape("expected a nonempty 2-D matrix", "cond")
     var s = svdvals[dtype](A)
     # svdvals returns values in descending order.
     var smallest = s.load(len(s) - 1)

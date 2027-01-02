@@ -28,10 +28,13 @@ from std.math import isfinite, sqrt
 # External
 # ===----------------------------------------------------------------------=== #
 from numojo.core import Shape
-from numojo.core.error import NumojoError
 from numojo.core.ndarray import NDArray
 from numojo.routines.creation import eye, zeros
 
+# ===----------------------------------------------------------------------=== #
+# SciJo
+# ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from ._jacobi import _hypot
 
 
@@ -54,21 +57,9 @@ def _validate_real_square[
 ](A: NDArray[dtype], location: String) raises -> Tuple[Int, NDArray[dtype]]:
     """Validate that `A` is 2-D, square, and finite, returning `(n, copy)`."""
     if A.ndim != 2:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The array is not 2-dimensional!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The array is not 2-dimensional.", location)
     if A.shape[0] != A.shape[1]:
-        raise Error(
-            NumojoError(
-                category="shape",
-                message="The matrix is not square!",
-                location=location,
-            )
-        )
+        raise ScijoError.shape("The matrix is not square.", location)
 
     var n = A.shape[0]
     var work = zeros[dtype](Shape(n, n))
@@ -76,8 +67,8 @@ def _validate_real_square[
         for j in range(n):
             var value = A.item(i, j)
             if not isfinite(value):
-                raise Error(
-                    "SciJo [" + location + "]: matrix entries must be finite"
+                raise ScijoError.domain(
+                    "matrix entries must be finite", location
                 )
             work.store(i * n + j, val=value)
     return n, work^
@@ -405,7 +396,7 @@ def hessenberg[
         A tuple `(H, Q)` of shapes `(n, n)` and `(n, n)`.
 
     Raises:
-        Error: If `A` is not 2-dimensional, not square, or contains
+        ScijoError: If `A` is not 2-dimensional, not square, or contains
             nonfinite entries.
     """
     comptime assert (
@@ -542,7 +533,7 @@ def schur[
         A tuple `(T, Z)` of shapes `(n, n)` and `(n, n)`.
 
     Raises:
-        Error: If `A` is not 2-dimensional, not square, or contains
+        ScijoError: If `A` is not 2-dimensional, not square, or contains
             nonfinite entries; if `tol` or `maxiter` is invalid; or if
             the QR iteration fails to converge within `maxiter`.
     """
@@ -551,9 +542,13 @@ def schur[
     ), "SciJo [schur]: dtype must be floating-point"
 
     if not isfinite(tol) or tol < 0:
-        raise Error("SciJo [schur]: tol must be finite and nonnegative")
+        raise ScijoError.invalid_argument(
+            "tol must be finite and nonnegative", "schur"
+        )
     if maxiter < 0:
-        raise Error("SciJo [schur]: maxiter must be nonnegative")
+        raise ScijoError.invalid_argument(
+            "maxiter must be nonnegative", "schur"
+        )
 
     var hess = hessenberg[dtype](A)
     var T = hess[0].copy()
@@ -597,11 +592,11 @@ def schur[
             continue
 
         if total_iter >= iter_limit:
-            raise Error(
-                "SciJo [schur]: QR iteration failed to converge within"
-                " maxiter ("
+            raise ScijoError.convergence(
+                "QR iteration failed to converge within maxiter ("
                 + String(iter_limit)
-                + ")"
+                + ")",
+                "schur",
             )
 
         total_iter += 1

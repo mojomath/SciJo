@@ -22,6 +22,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.signal.utility import _trim_to_mode
 
 # ===----------------------------------------------------------------------=== #
@@ -57,8 +58,8 @@ def convolve[
         The convolution of `a` and `b`, trimmed to `mode`.
 
     Raises:
-        Error: If a or b is not 1-D, or either is empty.
-        Error: If mode is not one of `"full"`, `"same"`, `"valid"`.
+        ScijoError: If a or b is not 1-D, or either is empty.
+        ScijoError: If mode is not one of `"full"`, `"same"`, `"valid"`.
 
     Examples:
         ```mojo
@@ -72,9 +73,9 @@ def convolve[
         ```
     """
     if a.ndim != 1 or b.ndim != 1:
-        raise Error("SciJo [convolve]: a and b must both be 1-D arrays")
+        raise ScijoError.shape("a and b must both be 1-D arrays", "convolve")
     if a.size == 0 or b.size == 0:
-        raise Error("SciJo [convolve]: a and b must both be non-empty")
+        raise ScijoError.shape("a and b must both be non-empty", "convolve")
 
     var n_a = a.size
     var n_b = b.size
@@ -122,8 +123,8 @@ def correlate[
         The cross-correlation of `a` and `b`, trimmed to `mode`.
 
     Raises:
-        Error: If a or b is not 1-D, or either is empty.
-        Error: If mode is not one of `"full"`, `"same"`, `"valid"`.
+        ScijoError: If a or b is not 1-D, or either is empty.
+        ScijoError: If mode is not one of `"full"`, `"same"`, `"valid"`.
 
     Examples:
         ```mojo
@@ -137,9 +138,9 @@ def correlate[
         ```
     """
     if a.ndim != 1 or b.ndim != 1:
-        raise Error("SciJo [correlate]: a and b must both be 1-D arrays")
+        raise ScijoError.shape("a and b must both be 1-D arrays", "correlate")
     if a.size == 0 or b.size == 0:
-        raise Error("SciJo [correlate]: a and b must both be non-empty")
+        raise ScijoError.shape("a and b must both be non-empty", "correlate")
 
     var n_a = a.size
     var n_b = b.size

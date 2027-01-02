@@ -42,6 +42,7 @@ from numojo.routines.manipulation import transpose
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.linalg.eigen import eigh
 from ._validation import _validate_rcond
 from scijo.linalg.norms import norm
@@ -74,10 +75,10 @@ def expm[
         The matrix exponential of `A`, of shape `(n, n)`.
 
     Raises:
-        Error: If `A` is not a square 2-D matrix.
+        ScijoError: If `A` is not a square 2-D matrix.
     """
     if A.ndim != 2 or A.shape[0] != A.shape[1]:
-        raise Error("expm requires a square 2-D matrix")
+        raise ScijoError.shape("expm requires a square 2-D matrix", "expm")
 
     var n = A.shape[0]
     var normA = Float64(norm[dtype](A, ord="1"))
@@ -146,17 +147,21 @@ def block_diag[
         every array placed on the diagonal and zeros elsewhere.
 
     Raises:
-        Error: If arrays is empty, or any array is not 2-D.
+        ScijoError: If arrays is empty, or any array is not 2-D.
     """
     var k = len(arrays)
     if k == 0:
-        raise Error("block_diag requires at least one array")
+        raise ScijoError.shape(
+            "block_diag requires at least one array", "block_diag"
+        )
 
     var total_rows = 0
     var total_cols = 0
     for i in range(k):
         if arrays[i].ndim != 2:
-            raise Error("block_diag requires every array to be 2-D")
+            raise ScijoError.shape(
+                "block_diag requires every array to be 2-D", "block_diag"
+            )
         total_rows += arrays[i].shape[0]
         total_cols += arrays[i].shape[1]
 
@@ -207,19 +212,23 @@ def toeplitz[
         else `n = m`.
 
     Raises:
-        Error: If c or r is empty or not one-dimensional.
+        ScijoError: If c or r is empty or not one-dimensional.
     """
     if c.ndim != 1 or (r and r.value().ndim != 1):
-        raise Error("SciJo [toeplitz]: c and r must be one-dimensional")
+        raise ScijoError.shape("c and r must be one-dimensional", "toeplitz")
     if c.size == 0:
-        raise Error("toeplitz requires a non-empty first column")
+        raise ScijoError.shape(
+            "toeplitz requires a non-empty first column", "toeplitz"
+        )
 
     var m = c.size
     var n: Int
     var row: NDArray[dtype]
     if r:
         if r.value().size == 0:
-            raise Error("toeplitz requires a non-empty first row")
+            raise ScijoError.shape(
+                "toeplitz requires a non-empty first row", "toeplitz"
+            )
         n = r.value().size
         row = r.value().copy()
     else:
@@ -283,10 +292,10 @@ def null_space[
         `k` is the null space dimension.
 
     Raises:
-        Error: If A is not 2-D or rcond is negative or nonfinite.
+        ScijoError: If A is not 2-D or rcond is negative or nonfinite.
     """
     if A.ndim != 2:
-        raise Error("null_space requires a 2-D matrix")
+        raise ScijoError.shape("null_space requires a 2-D matrix", "null_space")
 
     var m = A.shape[0]
     var n = A.shape[1]
@@ -345,10 +354,10 @@ def orth[
         is the rank of `A`, ordered by decreasing singular value.
 
     Raises:
-        Error: If A is not 2-D or rcond is negative or nonfinite.
+        ScijoError: If A is not 2-D or rcond is negative or nonfinite.
     """
     if A.ndim != 2:
-        raise Error("orth requires a 2-D matrix")
+        raise ScijoError.shape("orth requires a 2-D matrix", "orth")
 
     var m = A.shape[0]
     var n = A.shape[1]

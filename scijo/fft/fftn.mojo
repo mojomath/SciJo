@@ -39,6 +39,7 @@ from numojo.core.type_aliases import CScalar
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.fft.fastfourier import (
     _ifft_unnormalized,
     fft,
@@ -55,11 +56,12 @@ def _normalize_axis(axis: Int, ndim: Int) raises -> Int:
     if a < 0:
         a += ndim
     if a < 0 or a >= ndim:
-        raise Error(
-            "SciJo [fftn]: axis "
+        raise ScijoError.index(
+            "axis "
             + String(axis)
             + " is out of bounds for an array of dimension "
-            + String(ndim)
+            + String(ndim),
+            "fftn",
         )
     return a
 
@@ -113,7 +115,7 @@ def _fft_along_axis[
     var ndim = arr.ndim
     var n = arr.shape[axis]
     if n == 0:
-        raise Error("SciJo [fftn]: transformed axes must be non-empty")
+        raise ScijoError.shape("transformed axes must be non-empty", "fftn")
     var result = ComplexNDArray[cdtype](arr.shape)
     var num_lines = arr.size // n
 
@@ -174,7 +176,7 @@ def fftn[
         shape and dtype.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero.
+        ScijoError: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -220,7 +222,7 @@ def ifftn[
         shape and dtype.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero.
+        ScijoError: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -279,7 +281,7 @@ def fft2[
         ComplexNDArray containing the 2-D FFT of the input array.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero.
+        ScijoError: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo
@@ -317,7 +319,7 @@ def ifft2[
         ComplexNDArray containing the 2-D IFFT of the input array.
 
     Raises:
-        Error: If a requested axis is out of bounds or has length zero.
+        ScijoError: If a requested axis is out of bounds or has length zero.
 
     Examples:
         ```mojo

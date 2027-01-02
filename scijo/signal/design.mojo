@@ -30,6 +30,7 @@ from numojo.core.ndarray import NDArray
 # ===----------------------------------------------------------------------=== #
 # SciJo
 # ===----------------------------------------------------------------------=== #
+from scijo.errors import ScijoError
 from scijo.signal.utility import FilterCoeffs
 
 # ===----------------------------------------------------------------------=== #
@@ -190,9 +191,12 @@ def _zpk_to_tf_real[
         if Scalar[dtype](abs(c.im.cast[dtype]())) > tol * max(
             Scalar[dtype](1), Scalar[dtype](abs(c.re.cast[dtype]()))
         ):
-            raise Error(
-                "SciJo [butter]: internal error - non-negligible imaginary"
-                " part in numerator coefficients"
+            raise ScijoError.numerical(
+                (
+                    "internal error - non-negligible imaginary part in"
+                    " numerator coefficients"
+                ),
+                "butter",
             )
         b.store(i, val=c.re.cast[dtype]())
 
@@ -202,9 +206,12 @@ def _zpk_to_tf_real[
         if Scalar[dtype](abs(c.im.cast[dtype]())) > tol * max(
             Scalar[dtype](1), Scalar[dtype](abs(c.re.cast[dtype]()))
         ):
-            raise Error(
-                "SciJo [butter]: internal error - non-negligible imaginary"
-                " part in denominator coefficients"
+            raise ScijoError.numerical(
+                (
+                    "internal error - non-negligible imaginary part in"
+                    " denominator coefficients"
+                ),
+                "butter",
             )
         a.store(i, val=c.re.cast[dtype]())
 
@@ -248,9 +255,9 @@ def butter[
         The `(b, a)` transfer-function coefficients, as a `FilterCoeffs`.
 
     Raises:
-        Error: If `N < 1`.
-        Error: If `Wn` is not in `(0, 1)`.
-        Error: If `btype` is not `"low"` or `"high"`.
+        ScijoError: If `N < 1`.
+        ScijoError: If `Wn` is not in `(0, 1)`.
+        ScijoError: If `btype` is not `"low"` or `"high"`.
 
     Examples:
         ```mojo
@@ -261,15 +268,16 @@ def butter[
         ```
     """
     if N < 1:
-        raise Error("SciJo [butter]: N must be >= 1")
+        raise ScijoError.invalid_argument("N must be >= 1", "butter")
     if not (Wn > 0 and Wn < 1):
-        raise Error("SciJo [butter]: Wn must be in (0, 1)")
+        raise ScijoError.domain("Wn must be in (0, 1)", "butter")
     if btype != "low" and btype != "high":
-        raise Error(
-            "SciJo [butter]: btype must be 'low' or 'high' (bandpass/"
-            "bandstop are not implemented), got '"
+        raise ScijoError.invalid_argument(
+            "btype must be 'low' or 'high' (bandpass/bandstop are not"
+            " implemented), got '"
             + btype
-            + "'"
+            + "'",
+            "butter",
         )
 
     var poles = _buttap[cdtype](N)
