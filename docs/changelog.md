@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and follows Semantic Versioning.
 
+## [Unreleased]
+### Added
+- **`scijo.integrate`**:
+  - `solve_ivp` methods `RK23` (Bogacki–Shampine 3(2)), `DOP853`
+    (Dormand–Prince 8(5,3)), and the implicit stiff solvers `Radau`
+    (3-stage Radau IIA, order 5) and `BDF` (variable-order 1–5 NDF with the
+    Shampine–Reichelt κ coefficients), alongside the existing `RK45`.
+  - Analytic Jacobian overloads `solve_ivp(rhs, jac, t_span, y0[, args])` for
+    `Radau`/`BDF`; without `jac`, a forward-difference Jacobian is used.
+  - Dense output: `dense_output=True` fills `OdeResult.sol` with an
+    `OdeSolution` callable at a scalar time or a 1-D array of times
+    (continuous extensions of every method, extrapolating outside the span).
+  - `OdeResult` gains `njev`, `nlu`, and `sol`.
+  - `quad_vec` and `QuadVecResult`: adaptive Gauss–Kronrod (`gk21`/`gk15`)
+    integration of array-valued functions with `"2"`/`"max"` error norms,
+    breakpoints (`points`), semi-infinite and infinite ranges, and `args`.
+
+### Changed
+- `solve_ivp` with `RK45` now evaluates `t_eval` samples from the
+  Dormand–Prince continuous extension instead of cubic Hermite
+  interpolation, and applies SciPy's minimum-step and post-rejection
+  step-growth rules.
+
 ## [v0.6.0] - 2027-01-02
 ### Added
 - **`scijo.errors`**:

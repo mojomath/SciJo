@@ -11,6 +11,8 @@ fixed-sample integration rules for discrete data.
 Available Functions
 -------------------
 - `quad`        — General-purpose adaptive quadrature (Gauss-Kronrod).
+- `quad_vec`    — Adaptive Gauss-Kronrod quadrature of array-valued
+                  functions (finite, semi-infinite, and infinite ranges).
 - `fixed_quad`  — Fixed-order Gauss-Legendre quadrature (no adaptivity).
 - `dblquad`     — Double integral over a region bounded by functions of x.
 - `tplquad`     — Triple integral over a region bounded by functions of x, y.
@@ -18,7 +20,9 @@ Available Functions
 - `trapezoid`   — Composite trapezoidal rule for discrete data.
 - `simpson`     — Simpson's rule for discrete data.
 - `romb`        — Romberg integration with Richardson extrapolation.
-- `solve_ivp`   — Initial value problem solver (RK45/Dormand-Prince).
+- `solve_ivp`   — Initial value problem solver: explicit `RK23`, `RK45`,
+                  `DOP853` and implicit (stiff) `Radau`, `BDF`, with optional
+                  analytic Jacobian and dense output (`OdeSolution`).
 
 QAG Rule Constants (use as `qag_rule=` when `method="qag"`)
 ------------------------------------------------------------
@@ -66,7 +70,14 @@ from .fixed_sample import (
     trapezoid,
 )
 from .ivp import solve_ivp
-from .ode_utility import OdeResult
+from .ode_utility import (
+    OdeResult,
+    OdeSolution,
+)
+from .quad_vec import (
+    quad_vec,
+    QuadVecResult,
+)
 from .quadrature import (
     QAG_GK15,
     QAG_GK21,
