@@ -28,6 +28,29 @@ The format is based on "Keep a Changelog" and follows Semantic Versioning.
     `solve_continuous_are` (Laub's Schur method with block reordering), and
     `solve_discrete_are` (Structure-preserving Doubling Algorithm, supporting
     singular `A`).
+- **`scijo.sparse`**:
+  - `COOArray`, `CSRArray`, and `CSCArray` with validated construction,
+    `from_dense`, conversions in O(nnz + m + n) (counting sort), canonical
+    form (`sort_indices`, `sum_duplicates`, `eliminate_zeros`), `transpose`,
+    `diagonal(k)`, `trace`, and `get`.
+  - Sparse products and arithmetic: `matvec`, `rmatvec`, `matmat`,
+    `rmatmat`, Gustavson SpGEMM `matmul`, `add`, `sub`, `scale`, and `norm`
+    (`"fro"`, `"1"`, `"inf"`), following `scipy.sparse` semantics. Products
+    read and write `NDArray` operands directly, with no intermediate copies.
+  - Operator overloading on `CSRArray` / `CSCArray`: `A @ x` (1-D) and
+    `A @ X` (2-D), sparse `A @ B`, `A + B`, `A - B`, `-A`, `A * alpha`,
+    `alpha * A`, and `A[i, j]`; `COOArray` supports `@`, unary `-`, and
+    scalar `*`.
+  - Constructors `eye`, `identity`, `diags`, and `block_diag`.
+  - Composable `LinearOperator` trait modelled on
+    `scipy.sparse.linalg.LinearOperator`: `matvec` / `rmatvec` plus default
+    column-wise `matmat` / `rmatmat`. Concrete `MatrixLinearOperator`
+    (`aslinearoperator`), `DiagonalLinearOperator`,
+    `IdentityLinearOperator`, and matrix-free `FunctionLinearOperator`;
+    lazy `AdjointLinearOperator`, `ScaledLinearOperator`,
+    `SumLinearOperator`, and `ProductLinearOperator` with helpers
+    `adjoint_operator`, `scaled_operator`, `sum_operator`, and
+    `product_operator`. All sparse formats conform.
 
 ## [v0.5.1] - 2026-12-31
 ### Added
